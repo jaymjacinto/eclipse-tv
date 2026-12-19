@@ -1,0 +1,164 @@
+package com.nuvio.tv
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+
+internal val LocalEclipseMenu = staticCompositionLocalOf<(() -> Unit)?> { null }
+internal val LocalViewerId = staticCompositionLocalOf { 1 }
+internal val LocalViewer = staticCompositionLocalOf { "" }
+internal val accents = listOf(Spotlight.mint, Color(0xFF8CD6FF),Color(0xFFCCAAFF),Color(0xFFFF8989),Color(0xFFFFD279))
+internal var Lagoon by mutableStateOf(accents.first())
+@Composable
+internal fun EclipseChoice(label: String, modifier: Modifier = Modifier, selected: Boolean = false, action: () -> Unit) {
+    var focused by remember { mutableStateOf(false) }
+    Box(modifier.onFocusChanged { focused = it.isFocused }
+        .background(if (focused) Lagoon else if (selected) androidx.compose.ui.graphics.lerp(Spotlight.panel, Lagoon, .17f) else Color(0xFF101B24), RoundedCornerShape(7.dp))
+        .clickable(onClick = action).padding(horizontal = 12.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = if (focused) Color.Black else if (selected) Lagoon else Color.White,
+            fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requesters: Map<String, FocusRequester>,
+
+    enabled: Boolean, opacity: () -> Float, onProfile: () -> Unit,
+    onClose: () -> Unit, onSelect: (String) -> Unit) {
+    val manager = androidx.compose.ui.platform.LocalFocusManager.current
+    val hide = com.nuvio.tv.ui.screens.home.Look.read("hide") == 1 && !enabled &&
+        selected == com.nuvio.tv.ui.navigation.Screen.Home.route
+    val visibility = androidx.compose.animation.core.animateFloatAsState(if (hide) 0f else 1f,
+        androidx.compose.animation.core.tween(com.nuvio.tv.ui.screens.home.Look.duration(180)),label = "Home navigation")
+    val veil = when (com.nuvio.tv.ui.screens.home.Look.read("veil")) {
+        0 -> 0f
+        2 -> .90f
+        3 -> 1f
+        else -> .58f
+    }
+    var inside by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity() * visibility.value }
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Spotlight.ink.copy(alpha = veil),
+                Spotlight.ink.copy(alpha = if (veil == 1f) veil else veil * .7f),
+                Spotlight.ink.copy(alpha = if (veil == 1f) veil else 0f))))
+        .padding(horizontal = 22.dp, vertical = 10.dp)
+        .onFocusChanged { inside = it.hasFocus }.focusGroup()
+        .onPreviewKeyEvent { e ->
+            if (!enabled || e.type != KeyEventType.KeyDown) false else when (e.key) {
+                Key.DirectionUp -> true
+                Key.DirectionDown -> { onClose(); true }
+                Key.DirectionLeft -> { manager.moveFocus(FocusDirection.Left); true }
+                Key.DirectionRight -> { manager.moveFocus(FocusDirection.Right); true }
+                else -> false
+            }
+        }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(122.dp).height(26.dp))
+        Spacer(Modifier.width(14.dp))
+        Row(
+            Modifier.weight(1f)
+                .background(Spotlight.ink.copy(alpha = .76f), RoundedCornerShape(50))
+                .border(1.dp, Spotlight.white.copy(alpha = .16f), RoundedCornerShape(50))
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            val settings = com.nuvio.tv.ui.navigation.Screen.Settings.route
+            items.filterNot { it.route == settings }.forEach { item ->
+                EclipseTab(item.label, Modifier.weight(if (item.route == com.nuvio.tv.ui.navigation.Screen.CollectionHub.route) 1.42f else 1f).focusRequester(requesters.getValue(item.route))
+                    .focusProperties { canFocus = enabled }, !inside && selected == item.route) { onSelect(item.route) }
+            }
+            items.firstOrNull { it.route == settings }?.let { item ->
+                EclipseTab(item.label, Modifier.weight(if (item.route == com.nuvio.tv.ui.navigation.Screen.CollectionHub.route) 1.42f else 1f).focusRequester(requesters.getValue(item.route))
+                    .focusProperties { canFocus = enabled }, !inside && selected == item.route) { onSelect(item.route) }
+            }
+            EclipseTab("Profiles", Modifier.width(72.dp).focusProperties { canFocus = enabled }, action = onProfile)
+        }
+        QuickGear(enabled)
+        val clock by produceState(initialValue = "") {
+            val format = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+            while (true) {
+                value = format.format(java.util.Date())
+                kotlinx.coroutines.delay(60000 - System.currentTimeMillis() % 60000)
+            }
+        }
+        Text(clock, color = Spotlight.white, fontSize = 13.sp, modifier = Modifier.padding(start = 7.dp))
+    }
+}
+
+@Composable
+private fun EclipseTab(label: String, modifier: Modifier, selected: Boolean = false, action: () -> Unit) {
+    var focus by remember { mutableStateOf(false) }
+    val lit = focus || selected
+    val tint = Lagoon
+    val intensity = androidx.compose.animation.core.animateFloatAsState(
+        if (lit) 1f else 0f, androidx.compose.animation.core.tween(
+            com.nuvio.tv.ui.screens.home.Look.duration(110)), label = "Spotlight")
+    Box(modifier.onFocusChanged { focus = it.isFocused }
+        .drawBehind {
+            val a = intensity.value
+            if (a > 0f) {
+                for (layer in 1..4) {
+                    val outset = layer * 1.5.dp.toPx()
+                    drawRoundRect(tint.copy(alpha = a * .065f),
+                        androidx.compose.ui.geometry.Offset(-outset, -outset),
+                        androidx.compose.ui.geometry.Size(size.width + outset * 2, size.height + outset * 2),
+                        androidx.compose.ui.geometry.CornerRadius(size.height / 2 + outset))
+                }
+            }
+        }
+        .background(if (lit) tint else Color.Transparent, RoundedCornerShape(50))
+        .clickable(onClick = action).padding(horizontal = 3.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = if (lit) Color.Black else Spotlight.white,
+            fontWeight = if (lit) FontWeight.Bold else FontWeight.SemiBold,
+            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun QuickGear(enabled: Boolean) {
+    val gear = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    var returning by remember { mutableStateOf(false) }
+    Box(Modifier.size(34.dp).focusRequester(gear).focusProperties { canFocus = enabled }
+        .onFocusChanged { focused = it.isFocused }
+        .background(if (focused) Lagoon else Color.Transparent, androidx.compose.foundation.shape.CircleShape)
+        .clickable { open = true }, contentAlignment = Alignment.Center) {
+        androidx.tv.material3.Icon(Icons.Outlined.Settings, contentDescription = "Quick settings",
+            tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(21.dp))
+    }
+    if (open) com.nuvio.tv.ui.screens.home.QuickPanel {
+        returning = true
+        open = false
+    }
+    LaunchedEffect(returning, enabled, open) {
+        if (returning && !open) {
+            if (enabled) {
+                withFrameNanos { }
+                gear.requestFocus()
+            }
+            returning = false
+        }
+    }
+}

@@ -1,0 +1,431 @@
+# Eclipse 1.0 · December 19, 2026
+
+Modified NuvioTV fork. Build 1107 adds the default Eclipse update host and restore action, preserves explicit channel and address choices, and presents Eclipse 1.0 in About. See RELEASE.md for current distribution instructions. Earlier instructions below are historical.
+
+# Eclipse RC3 · Release test
+
+Build 1106 · 1.1.2-rc.3 · Android TV and Google TV
+
+RC3 keeps RC2's navigation timings. The intro uses the saved motion setting and adds no startup timer. Alternate launcher artwork now matches the Eclipse icon picker. Home can fall back to another image for the focused title after a failed load. Collections retries initial focus for up to three frames. About shows the version, build and update setup state.
+
+## Choose how to install
+
+**Manual** — open Eclipse-1106.apk on the TV and choose Update. Cancel if Android asks to uninstall. No Cloudflare setup is required.
+
+**Test the updater** — leave RC2 installed until you finish the steps below. Installing RC3 first means you will see “up to date” when testing this feed.
+
+## Set up an R2 test bucket
+
+The public development URL exposes the files to anyone with their addresses. Use this only if you want to distribute the test files publicly. Do not put keys, passwords, private media or account information in the bucket. The Eclipse metadata Worker is a different service. Leave it unchanged.
+
+1. On your computer, extract Eclipse-RC3-Cloudflare.zip. Open the Upload folder. Keep the APK and source ZIP intact.
+2. Sign in at https://dash.cloudflare.com/ and select your account. Open Storage & databases → R2 Object Storage → Overview. Review any subscription or billing prompt before accepting. Create a new bucket named eclipse-updates and use the default location.
+3. In the new bucket, open Objects and choose Upload. Select the FILES inside Upload. Put them at the top level, without a folder or prefix. The root must contain Eclipse-1106.apk, Eclipse-RC3-source.zip, stable.json and beta.json. For future updates publish the new APK and matching source before replacing beta.json. Never replace a working stable feed with this empty stable.json.
+4. Check that the bucket contains only the intended files. If you accept public access, open bucket Settings → Public Development URL → Enable. Type allow and choose Allow. Copy the resulting HTTPS address ending in r2.dev. For production use a custom domain and do not cache the feed files.
+5. In a private browser window open that address with /beta.json appended. It should contain versionCode 1106. Try /Eclipse-1106.apk on the same host to verify that it downloads. No account sign-in or redirect should be required.
+6. On RC2, open Settings → About. Choose Beta under Update channel. Under Eclipse update address, enter just the public address, such as https://pub-EXAMPLE.r2.dev with your actual subdomain. Omit /beta.json. Save and choose Check for updates if necessary.
+7. Review the RC3 notes, download and confirm the Android installation. If prompted, allow Eclipse to install apps. Reopen About and verify build 1106. A second check should find no newer release.
+
+## Troubleshooting
+
+- If you see an access error, check public access and exact filename capitalization. An HTML login page is not an update feed.
+- If no update appears, check that you selected Beta and still have RC2 (1105) installed. Stable is empty for this test.
+- If verification fails, use the matching APK and beta.json from the same kit. Keep your installed app and data intact.
+- Disconnect the TV by clearing its update address. Disable the public development URL in R2 to stop public access through that address.
+
+## Device checks
+
+Verify PIN and normal profiles, all launcher choices, Home artwork, fast scrolling, opening Collections after switching profiles, a movie, a series episode, subtitles, resume and account sync. An actual Android install and playback need a device.
+
+## Project
+
+Eclipse is a modified Nuvio TV project. Matching source, build files and upstream license are in Eclipse-RC3-source.zip. Build using assembleFullDebug with debuggable=false, the configured metadata relay and your own signing environment. Run scripts/check-rc.sh with Kotlin/JVM and Python 3. Never distribute your signing credentials.
+
+Cloudflare documentation
+- https://developers.cloudflare.com/r2/buckets/create-buckets/
+- https://developers.cloudflare.com/r2/objects/upload-objects/
+- https://developers.cloudflare.com/r2/buckets/public-buckets/
+# Eclipse RC2 · Performance test
+
+Android TV and Google TV · 1.1.2-rc.2 · 1105 · tv.eclipse.preview.cinema
+
+## Install
+
+Open Eclipse-1105.apk and choose Update over RC1. If asked to uninstall, cancel to protect local data. No server is required for manual installation.
+
+## Changes to try
+
+- In Modern Home, move one card at a time, then hold left or right. The hero now waits 145 ms after a deliberate step and 260 ms after a rapid repeat. RC1 used 450 and 400 ms respectively. These are configured delays. Device response also depends on decoding, network and rendering.
+- During a vertical scroll, the hero waits for scrolling to finish if necessary. Artwork prefetch uses the card dimensions and revision-zero key, and skips the redundant initial request for the first card. Pending horizontal prefetch waits briefly before queuing a neighboring card.
+- Collections groups writes during repeated remote presses and flushes remaining positions on leaving. Covers use display-based decode requests up to the previous 440 × 660 target. On a 306-pixel card the requested size is 320 × 480. Actual image memory depends on the decoder.
+- Low-memory TVs limit simultaneous image decoding and network requests. This can trade some initial loading speed for less contention.
+- Automatic profile entry requests only the selected catalog background. Editing profiles still loads the available backgrounds. Profile themes no longer restart their observers on name or avatar changes alone.
+
+## Test the RC1 updater
+
+If using a configured test server, upload Eclipse-1105.apk and Eclipse-RC2-source.zip to its root, followed by the new beta.json. Retain the corresponding source for each build. Do not overwrite a newer feed. For a new server see RC1.md for the address setup, using the RC2 files instead of the RC1 files. The included stable.json is an empty placeholder for a new test server only. No remote files are changed by building this archive.
+
+Keep RC1 on the test TV until the feed is ready. Choose Settings → About → Beta and Check for updates. Review the notes, download, then confirm the Android installation. After installing RC2, the same feed should report no newer update.
+
+## Before publishing
+
+Test cold start, profile switching including PINs, artwork after fast scrolling in both directions, progress after playback, returning from a collection and restart. Compare against RC1 on the same TV with the same profile and network. Check memory and frame times on device. Standalone Kotlin checks cover logic only.
+
+Modified from Nuvio TV. See LICENSE and README-UPSTREAM.md. Run scripts/check-rc.sh with Kotlin/JVM and Python 3. The universal TV test build uses assembleFullDebug with debuggable=false and private signing credentials supplied outside the project.
+# Eclipse RC1 · Android TV and Google TV
+
+Build 1104 · 1.1.2-rc.1 · tv.eclipse.preview.cinema · December 19, 2026
+
+## Install on your TV
+
+Open Eclipse-1104.apk on the TV and select Update over RT4. Cancel if Android asks you to uninstall first. You can use Eclipse without setting up an update address. This is the first version that supports this feed, so install it manually.
+
+## Optional Cloudflare setup for the owner
+
+R2 stores the APK and two small files that tell Eclipse which version to offer. This setup makes the uploaded files public. Skip it for private testing. Keep your TMDB Worker separate. Never upload a signing key, passwords or account data. Check any billing prompts before enabling R2.
+
+1. Open https://dash.cloudflare.com and go to Storage & databases → R2 Object Storage → Overview. Create an empty bucket for Eclipse releases only.
+2. Open the bucket. Under Objects, choose Upload. Put Eclipse-1104.apk, Eclipse-RC1-source.zip and this RC1.md in the root. Upload beta.json and stable.json last. Extract the setup zip first. Do not upload the setup zip itself.
+3. For testing, go to the bucket’s Settings → Public Development URL → Enable. Type allow and select Allow. Copy the HTTPS address ending in r2.dev. Anyone with the URL can access those objects. Use an R2 custom domain for production. Avoid caching the two JSON files.
+4. Open that address with /beta.json added in a browser. Confirm versionCode is 1104. The APK must be accessible at /Eclipse-1104.apk on the same host without redirects or login.
+5. On each TV open Eclipse → Settings → About → Eclipse update address. Enter just the HTTPS host with no path. Choose Save. Use the Beta channel and Check for updates. RC1 should report that it is current. Stable has no release yet. Saving an empty address disconnects the TV.
+6. With notifications enabled Eclipse checks on app startup. A newer version offers release notes and a download. Android may ask you to allow installs from Eclipse before it shows the installation prompt. Confirm the update yourself.
+
+## Future releases
+
+Keep the same signing identity and package. Increment both the version code and semantic version. A possible next build is 1105 and 1.1.2-rc.2. Use the Android SDK build tools on PATH and run this in a staging directory.
+
+    python3 make-feed.py Eclipse-1105.apk beta "Describe changes here"
+
+Upload the corresponding source, APK and then the generated beta.json. For a stable release use a plain version like 1.1.2 and generate stable.json. Generate beta.json too if that channel should also see the stable release. Never change an existing signed APK in place. Retain the source alongside each download. The included CI workflow uses a disposable key, so its APK cannot update this build.
+
+## TV checks before wider distribution
+
+- Update from RT4. Check sign-in, profiles, each profile’s accent, addons, Xperience rows and progress.
+- Use Search, Library and Settings with the remote. Play a movie and a series episode. Resume after restarting and check sync on a second device.
+- Check a slow network and an offline startup. Confirm browsing still works if the feed is unavailable.
+- Test the full upgrade to a newer signed APK on a spare TV, including cancel, retry, release notes and the Android confirmation screen.
+
+## Source and references
+
+Eclipse is a modified Nuvio TV project. The matching source for this release is Eclipse-RC1-source.zip, including LICENSE and upstream notices. Retain notices and review distribution rights and external service terms before public distribution. The test build uses the existing Eclipse TMDB relay. No new relay is required.
+
+Cloudflare instructions are at https://developers.cloudflare.com/r2/buckets/public-buckets/ and https://developers.cloudflare.com/r2/objects/upload-objects/.
+# Eclipse RT4 · Cinematic Spotlight
+
+Eclipse-RT4.apk · Android TV and Google TV · tv.eclipse.preview.cinema · 1103 · 1.1.1-eclipse.rt4
+
+Open the universal test APK on a TV with RT3 installed and choose Update. If Android asks you to uninstall first, cancel to protect your local data.
+
+- Modern Home places title information directly over the shaded artwork. The new section headings use spaced uppercase lettering. Remote actions stay on the content cards.
+- The floating navigation bar groups tabs inside a pill with the profile's selected accent. Quick settings and the clock sit outside it.
+- Details keeps playback, watchlist and existing metadata, with a narrower synopsis and a darker fade for text contrast.
+- Collections keeps your Xperience groups and gives neighboring cards a gentle perspective. Low-memory mode skips the tilt.
+- The new crescent and star mark and bold lettering appear across the app. Use Settings → Appearance → Customize Eclipse to change the in-app accent. The TV launcher uses mint.
+
+On a TV, check focus when moving down from the navigation, returning to Home from a title and switching Collections rows. Try a second profile to check its saved accent.
+
+## Previous test builds
+
+# Eclipse Spotlight • RT3 Accents
+
+Install Eclipse-Spotlight-RT3-Accents.apk over RT2. This is the RT3 test package with synchronized accents. The app reads each profile's saved RT2 accent before falling back to Mint. Go to Settings → Appearance → Customize Eclipse → Eclipse accent to choose Mint, Ice blue, Purple, Red or Gold. The accent controls the in-app logo ring, buttons, selection, focus rings, glows, row markers and progress. Profile themes keep their surfaces, while the Eclipse accent takes priority over theme highlight colors. The external TV launcher and pre-profile system splash use the default branding.
+
+Check on TV by switching between two profiles with different colors, returning from playback, opening Quick settings and restarting. AccentChecks.kt checks all 65 palette combinations. AccentResourcesCheck.py checks the ring and lettering in the five logo resources.
+
+# Eclipse Spotlight • Release Test 3
+
+Eclipse-Spotlight-RT3.apk • tv.eclipse.preview.cinema • 1102 • 1.1.1-eclipse.rt3
+
+Install using Update over RT2. If Android offers only an uninstall, cancel to preserve local data. This is the universal fullDebug TV test variant.
+
+## Appearance
+
+Settings → Appearance → Customize Eclipse or Quick gear → Customize Eclipse.
+
+- The C header highlights the focused tab in mint. When the focus returns to content it marks the current page. Profiles remains in the tab row. The avatar has been removed from the header.
+- Navigation background offers Clear, Soft (default), Dark and Solid. Home navigation offers Always visible and Auto-hide.
+- Ink, Graphite, Midnight, Obsidian and Carbon replace RT2's photographic backgrounds. Profiles defaults to Graphite and Collections to Midnight. These choices are independent and apply across profiles on this device.
+- App colors defaults to Spotlight, including for an update. Use profile theme restores the previously saved theme. Selecting a theme in Appearance also switches back to profile themes. Mint is the default for profiles with no saved accent. Optional accent choices are profile-specific.
+- The Art Deco wordmark is an original double-line vector. Color targets sampled from the C mockup are #76F9BD, #020203, #091016 and #FCFDFD. Translucent overlays, gradients, user settings and display calibration affect perceived colors. Content artwork and service, subtitle and status colors remain independent.
+
+## TV checks
+
+1. Verify an in-place update retains your library, profiles, playback progress and Xperience rows.
+2. Move the remote across all labels, then down and back up. Check Quick gear, clock, Back and Home auto-hide.
+3. Try the five backgrounds independently and restart. Check small lettering at normal viewing distance.
+4. On light and dark Home artwork, verify readability and compare the four navigation backgrounds. Check card focus, Quick settings, Settings, playback overlays and subtitle selection.
+
+## Earlier changes
+
+# Eclipse Halo • Release Test 2
+
+Eclipse-Halo-RT2.apk • tv.eclipse.preview.cinema • 1101 • 1.1.1-eclipse.rt2
+
+Use Update over RT1. Keep the existing installation to preserve local profiles, settings and progress. If prompted to uninstall, cancel. This is a signed universal Android TV test build using the fullDebug variant.
+
+Profiles opens with Lunar Rim. Collections opens with Aurora. To change either one, use Settings → Appearance → Customize Eclipse or open the Quick gear from Home, then Customize Eclipse. The two selections apply to this TV across profiles. Each offers Lunar Rim, Aurora, Totality and Black. All three backgrounds are local resources.
+
+## TV checks
+
+- With the TV offline, verify that the local background still appears on the profile picker. Check profile focus, editing, the PIN prompt and large profile lists.
+- On Home, test the floating navigation bar, long titles and multi-line descriptions. Move quickly through Continue Watching, press OK on the selected card, then return and check focus.
+- In Collections, verify the selected folder name above each row, the Xperience covers, left/right movement, up/down transitions and return from an open folder. Test rows with fewer than five items as well as long rows.
+- Under Settings, check that the selected rail item, current page and active focus are easy to distinguish. Review totals and individual profile counts. Test changing each background independently and reopening the app.
+- Confirm that accounts, plugins, addons, player settings and watch history still work after the update.
+
+## Earlier changes
+
+# Eclipse Halo • Release Test 1
+
+Install Eclipse-Halo-RT1.apk over Preview 14.2 and choose Update. Keep your existing installation in place. If Android asks for an uninstall, cancel and check your installed version first.
+
+This is a signed universal TV test package. The internal application ID stays tv.eclipse.preview.cinema, with version code 1100 and version name 1.1.1-eclipse.rt1. The visible app label is Eclipse. It uses the existing fullDebug test configuration. Public release packaging and store certification are outside this test.
+
+## Changes
+
+The Halo ring and custom wordmark appear on startup, profiles, navigation and pause. The launcher uses the ring and TV banner. Personal themes and accent overrides remain available. The default palette combines a black canvas, dark green-gray panels, ivory text and mint focus. Text weights, corner radii, selection states, transitions, dialogs and loading effects are shared across screens. The layout keeps horizontal navigation, the Quick gear on Home, vertical profiles and separate Xperience rows.
+
+## TV acceptance checks
+
+1. Update in place. Confirm the correct existing account, profiles, addons, watch progress and library. Do not reset app data. Some TV launchers cache old artwork.
+2. Start cold and then reopen. Verify the right-side logo stays clear of profile names. Test a locked profile, editing, avatar selection, switching and Back.
+3. Move across the navigation bar with the remote. Check the focus indicator against bright artwork. Open Quick, change one setting, close it and confirm focus returns. Restore the original setting.
+4. On Home, check Continue Watching, titles with long descriptions, fast scrolling, card sizes and Cinema Mode. Test reduced motion and custom accents.
+5. In Collections verify each Xperience row and cover, including animated art, order, edge coverage and focus restoration. Confirm no collection rows appear on Home.
+6. Test Discover, Search, Library filters, posters and the details page. Check cast, episode selection and the stream list. Check a title without a logo as well as one with artwork.
+7. Play a title. Check pause, resume, seek, audio, subtitles, next episode, progress and Back under both light and dark scenes.
+8. Visit settings, account, plugins, addons and dialogs. Check focus contrast, text cropping and cancellation. Repeat with a second profile and compare scrolling and launch behavior on a lower-memory device.
+
+## Earlier changes
+
+# Eclipse Preview 14.2 · Collection covers
+
+Install Eclipse-14.2-Covers.apk over Preview 14.1. Application ID tv.eclipse.preview.cinema, version code 1099.
+
+Static covers and focused animations use a centered crop so artwork reaches the card border without stretching. Artwork edges may be trimmed. Separate logo overlays retain their original fit. This change leaves the carousel spacing, focus outline, title labels, source order and Quick settings intact.
+
+CoverChecks.kt compares five source sizes in the single-row and multi-row TV layouts using Compose ContentScale. On a TV check both focused and neighboring cards, including after an animated cover loads. Borders embedded in the image file itself may remain.
+
+## Earlier changes
+
+# Eclipse Preview 14.1 · Quick settings
+
+Install Eclipse-14.1-Quick.apk over Preview 14. Package tv.eclipse.preview.cinema, version 1098.
+
+On Modern Home, move Up into navigation and Right to the gear beside the clock. Press OK. Use Up and Down to switch rows. Left and Right change the current value. OK cycles forward. These four controls save immediately to the same preferences used under Settings → Appearance → Customize Eclipse.
+
+- Cinema Mode sets the idle timer. It pauses while the panel is open.
+- Artwork selects Auto, Performance, Balanced, Cinematic or OLED.
+- Motion controls selected browsing transitions.
+- Backdrop sets darkness for supported views.
+
+Home card sizes opens the existing preview and save dialog. Customize Eclipse opens the full personalization menu. Back from either returns to the shortcut. Back from Quick settings closes the panel and requests focus on the gear.
+
+For TV testing, verify remote focus with navigation auto-hide enabled, a long clock format, a custom accent and a second profile. Check that the selected Home title remains visible after closing. QuickChecks.kt tests direction and wrapping with CinemaRules.kt. A TV is required for physical remote testing.
+
+## Previous changes
+
+# Eclipse Preview 14 · Cinema Mode
+
+Android TV and Google TV • tv.eclipse.preview.cinema • 1097 • signed test build
+
+Install Eclipse-14-Cinema.apk as an update to Preview 13.1. Your player, profile sync and Xperience configuration are unchanged.
+
+## Start here
+
+Under Settings → Appearance → Customize Eclipse, choose Cinema Mode and a delay of 10, 20 or 30 seconds. It starts disabled. On Modern Home, focus a title, move out of the top navigation, and leave the remote idle. The selected title takes over the screen when no preview trailer is playing. Press and release a navigation key to dismiss it. The two-minute Ambient screen yields to Cinema Mode when enabled.
+
+Home navigation can hide as focus moves into the rows. Up from the top row brings it back. Motion controls apply to selected browsing transitions, including artwork changes, the navigation underline and horizontal collection movement. Backdrop darkness and corners apply to supported browsing views. Density presets set the active profile's category sizes while retaining specific row overrides. The other new presentation settings apply to this TV. Startup animation and sound controls remain under Appearance.
+
+## Browse
+
+- Home uses larger title logos, ellipses for overflow when auto-scroll is off and a finish estimate based on remaining runtime where available. Continue Watching retains its episode badges and long-press menu.
+- Collections remembers the last browsed folder ID per row and local profile. A–Z sorting applies inside rows only. Switch back to Xperience order to restore the configured order. Artwork follows the Preview 13.1 fallback rules.
+- Movie and series details place metadata and a three-line expandable synopsis above the action buttons. Look for the larger portraits, season selector and episode progress. Available credits, ratings and recommendations depend on your provider.
+
+## Testing
+
+On a TV, check Up and Down around long descriptions, returning from Cinema Mode, profile changes, folder position after relaunch, playback, slow-loading images and performance. The three concept images use illustrative artwork. No sample titles or collections are included.
+
+The Kotlin checks cover artwork fallback, row navigation, sizing presets, idle thresholds, motion timing and folder restoration. The source archive excludes the signing key. Use the existing shared Worker build instructions below.
+
+## Previous changes
+
+# Eclipse Preview 13.1 · Collection artwork
+
+Install Eclipse-13.1-Artwork.apk over Preview 13. Package tv.eclipse.preview.cinema, version code 1096.
+
+The carousel now displays the configured folder cover first and fits it inside the card to keep the edges visible. Wide or square covers may have margins. If the cover is absent or fails, the card tries the folder backdrop, then the collection backdrop. The logo can appear over fallback art. A folder label remains if no artwork loads. The full-screen background uses its own list of images, beginning with the folder backdrop.
+
+When a folder has an enabled focus animation, leave it highlighted for 300 ms to request the animation over the static art. Low-memory TVs and Performance mode keep the still image. No collection data is edited and no stock covers are added. A gradient built into the supplied cover will still appear.
+
+Check Action, History and Romantic Comedy against the covers configured in Xperience. No profile reset is required. Run CollectionArtChecks.kt with CollectionArt.kt and ArtworkCandidates.kt to check URL ordering, fallback and animation eligibility.
+
+## Earlier changes
+
+# Eclipse Preview 13 · Android TV and Google TV
+
+Install Eclipse-13-Polish.apk as an update to Preview 12. Package tv.eclipse.preview.cinema, version code 1095. This is a signed preview build.
+
+## Changes
+
+- Modern Home has a revised artwork gradient, more room above Continue Watching and slimmer progress bars. The active profile avatar appears beside the clock. A short underline indicates the current tab and a longer white underline follows remote focus.
+- Collections stays next to Home and uses your saved folders. Each group keeps its own carousel. The last group is saved locally by profile number. Larger angled cards and a crossfading backdrop use the artwork supplied by your profile. No service artwork or sample content from the concept art is bundled.
+- Profiles keeps the vertical list and plain logo. The active profile shows Last used. Focus adds an outline and a slight avatar zoom.
+- Quick settings are under Settings → Appearance → Customize Eclipse. Performance is the former Lite artwork preset with reduced effects in Collections. Low-memory devices also skip those effects. The playback UI is unchanged.
+
+## TV checks
+
+1. Open Home. Check the avatar and move focus across the navigation bar. Check long descriptions at your preferred card sizes.
+2. Open Collections and move across and between two rows. Reopen the app and check that the last group returns. Switch profiles to check separation.
+3. Compare Performance and Auto under Customize Eclipse. Check navigation and playback on the target TV.
+
+The included EclipseChecks.kt and CarouselChecks.kt exercise sizing, artwork choice, low-memory defaults and carousel navigation. Screen layout, performance, remote focus and sign-in require device testing. The source archive excludes signing credentials. For the shared metadata service supply the eclipseWorker property described in the earlier notes.
+
+## Previous release notes
+
+# Eclipse Preview 12 · Collection rows
+
+Android TV and Google TV • tv.eclipse.preview.cinema • 1094
+
+Install over Preview 11. In the Modern navigation bar, Collections follows Home. Every nonempty collection from the active profile appears as a separate carousel with its saved title and folder order. Unnamed rows use a numbered heading. This view adds no sample content and does not modify your Xperience data.
+Home omits collection rows, including pinned rows. The Collections tab reads the original profile data independently.
+
+
+- Press Left or Right to browse folders within the current row. The counter applies to that row only.
+- Press Down or Up to switch collections. Each row keeps its own position. Up on the first row returns to the Modern navigation bar.
+- Press OK to open the selected folder.
+- With multiple collections, the next row peeks into view. A single collection keeps the larger cards.
+
+CarouselChecks.kt and CarouselWindow.kt can be compiled together with Kotlin/JVM. The checks cover row labels, short lists, wraparound, independent positions and collection reordering. Physical TV focus and sync still need on-device testing.
+
+## Historical release notes
+
+# Eclipse Preview 11 · Collections
+
+Android TV and Google TV • tv.eclipse.preview.cinema • 1093
+
+Install as an update over Preview 10. Select Collections between Library and Settings in the Modern top bar. This tab replaces Picks. Home sizing, the player and shared TMDB configuration are unchanged.
+
+## Using the carousel
+
+- Add folders in Xperience for the same account and profile. Reopen the app for startup sync after editing. The carousel reads the profile's existing Collections store, including locally imported folders. It never seeds examples or changes remote configuration.
+- Folders appear in stored order across groups. Left and Right move between them. OK opens the original folder detail view. Up returns to the Modern top bar. Five or more folders wrap around, while smaller lists stop at the ends.
+- For the closest match to the concept, use a hero backdrop and transparent title logo. The portrait display crops background art. If a logo is absent, Eclipse can use the folder cover over the backdrop or show the title. Actual artwork comes from your configuration.
+- Low-memory TVs use instant movement and skip the extra backdrop, glow and reflections. Other TVs use a 185 ms transition and a delayed backdrop.
+- Sync retains local collections if the remote list is empty. To remove a stale folder, use the existing Collections management screen. This preview does not change sync or deletion behavior.
+
+## Checks
+
+CarouselChecks.kt runs alongside CarouselWindow.kt with Kotlin/JVM. It covers empty lists, short lists, negative positions, wrapping and the seven-slot rendering bound. Test focus, artwork, profile switching and playback on a physical TV before release. Use the Gradle property described below for the shared metadata Worker. Signing credentials are excluded.
+
+## Previous release notes
+
+# Eclipse Preview 10 · Cinematic Home
+
+Android TV and Google TV • Eclipse 10 Cinema • tv.eclipse.preview.cinema • 1092
+
+Install alongside Preview 9. The previous test signing key was unavailable. Local preferences do not move automatically. Sign in to the existing Nuvio account to access cloud profiles. Keep your older installation until you have checked the new one.
+
+## On the TV
+
+1. Open Home in the Modern layout and let the catalogs load.
+2. Go to Settings → Appearance → Cinematic Home. Choose a category or a loaded Home row on the left. Move right and press OK on a size. The sample artwork updates immediately. This is a scaled preview and actual dimensions depend on your layout and poster shape.
+3. Move up to Save to apply to the current profile on this TV. Back or Cancel discards pending edits. Inherit clears an individual override. Reset all restores the original Preview 10 sizes in the preview until saved.
+
+Movie banners start 35% larger than Preview 9. Series and Continue Watching start 20% larger. Continue Watching also controls Upcoming. The sizing panel applies to Modern Home only. The other home layouts retain their own sizing. The mint border and short focus zoom are suppressed on fast scroll for catalog tiles. Default sizes assume the Modern landscape setting for movies.
+
+Picks in the top bar opens catalog browsing with type, genre, runtime, shuffle and new releases. Spotlight ranking and the history-based exclusions have been removed. The four player screen and overlay files match Eclipse Preview 6. The Preview 7 floating controls, format overlay, seek preview and changes to subtitle selection have been reverted. Smart Play and shared TMDB remain.
+
+## Rebuild
+
+Use the Preview 9 instructions below for shared TMDB. Supply the chosen production Worker origin as a Gradle property. A signing key is intentionally excluded. Do not distribute secrets with the source. Earlier build numbers, package names and installation instructions are historical.
+
+# Eclipse 9 Test · Android TV · December 18, 2026
+
+This is an update for Eclipse 8 Test. Keep the installed version and choose Update. Preview 7 is a separate package. The test application ID is tv.eclipse.preview.test8 and the version code is 1091.
+
+## TMDB on a shared TV
+
+Open Settings → Integrations → TMDB → TMDB access. Enter a v3 API key or API Read Access Token and choose Test and save. Eclipse validates the credential against the TMDB configuration endpoint. A successful save enables enrichment and credits for the active profile. Other profiles share this installation's credential and can turn on enrichment separately. Reopen the title after setup. Credits and portraits depend on available metadata.
+
+Eclipse stores the credential encrypted with Android Keystore on this installation. It is not part of Nuvio profile synchronization. To remove it, open TMDB access and choose Remove key. Each separate installation needs its own configuration for TMDB features. The APK contains no shared TMDB credential. Do not commit API keys, tokens or signing keys. Use a separate authenticated service for a future managed project credential.
+
+AccessChecks.kt is a standalone JVM check for request construction using synthetic credentials. It sends no live requests.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## Earlier build notes
+
+# Eclipse 8 Test · Android TV · December 18, 2026
+
+This separate test app uses tv.eclipse.preview.test8 (1090). Keep Preview 7 installed. Local data and profiles do not transfer between apps. Signing into the same Nuvio account may sync changes. Avoid deleting profiles or changing settings on the server when testing.
+
+* Profiles retain the vertical list. A static Eclipse wordmark replaces the scenes. Stored profile backgrounds are left untouched.
+* Spotlight replaces Picks. Cards try backdrops, banners and posters across matching catalog IDs in the active profile. They retain the title if every source fails.
+* Details includes name-only directors and actors. For missing or failed portraits, enable Quick → Wikipedia portraits before opening a title. This option is off by default and applies to this installation. It sends credit names to English Wikipedia and loads thumbnails from Wikimedia. Namesakes can be ambiguous. Missing images retain initials. This test build does not include attribution for individual photos. Review attribution and provider terms before distribution.
+* For a remote check, open Home Alone and compare its director and three leads. Open Spotlight from a synced profile, move through several cards, switch profiles and repeat. Check that moving from Spotlight to Settings takes one press when both tabs are available.
+
+Use JDK 21 and the Android SDK versions below. Build with bash gradlew :app:assembleFullDebug and a local signing configuration. The optional -PeclipseSideBySide=false selects the original application ID and requires the original signing certificate to update Preview 7. No signing keys are included.
+
+## Previous versions
+
+Eclipse Preview 7, modified December 18, 2026 from Nuvio TV 1.1.1
+app/build.gradle.kts
+app/src/debug/res/values/strings.xml
+app/src/main/AndroidManifest.xml
+app/src/main/java/com/nuvio/tv/MainActivity.kt
+app/src/main/java/com/nuvio/tv/NuvioApplication.kt
+app/src/main/java/com/nuvio/tv/core/player/StreamAutoPlaySelector.kt
+app/src/main/java/com/nuvio/tv/data/local/LayoutPreferenceDataStore.kt
+app/src/main/java/com/nuvio/tv/data/remote/supabase/AvatarRepository.kt
+app/src/main/java/com/nuvio/tv/ui/components/AvatarPickerGrid.kt
+app/src/main/java/com/nuvio/tv/ui/components/ProfileAvatarCircle.kt
+app/src/main/java/com/nuvio/tv/ui/components/StartupSplashScreen.kt
+app/src/main/java/com/nuvio/tv/ui/screens/detail/CastSection.kt
+app/src/main/java/com/nuvio/tv/ui/screens/detail/EpisodesSection.kt
+app/src/main/java/com/nuvio/tv/ui/screens/detail/HeroSection.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/HomeScreen.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/HomeUiState.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeContent.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeHero.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeModels.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomePresentation.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRows.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/ModernHomeRowsList.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/AudioSelectionOverlay.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/NextEpisodeEndPromptOverlay.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/PauseOverlay.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeController.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerErrorRecovery.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerInitialization.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerRuntimeControllerStreams.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/PlayerScreen.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/PostPlayOverlay.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/SubtitleSelectionOverlay.kt
+app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionScreen.kt
+app/src/main/java/com/nuvio/tv/ui/screens/profile/ProfileSelectionViewModel.kt
+app/src/main/java/com/nuvio/tv/ui/screens/settings/AboutScreen.kt
+app/src/main/java/com/nuvio/tv/ui/screens/settings/LayoutCardSettings.kt
+app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsDesignSystem.kt
+app/src/main/java/com/nuvio/tv/ui/screens/settings/SettingsScreen.kt
+app/src/main/java/com/nuvio/tv/ui/screens/settings/ThemeSettingsScreen.kt
+app/src/main/java/com/nuvio/tv/ui/theme/ThemeBranding.kt
+app/src/main/java/com/nuvio/tv/ui/theme/ThemeColors.kt
+app/src/main/res/values/strings.xml
+app/src/main/java/com/nuvio/tv/EclipseTopBar.kt
+app/src/main/java/com/nuvio/tv/core/player/EclipseSmart.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/EclipseBrowse.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/EclipseExtras.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/EclipseHubs.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/EclipseLayout.kt
+app/src/main/java/com/nuvio/tv/ui/screens/home/EclipsePreferences.kt
+app/src/main/java/com/nuvio/tv/ui/screens/player/EclipsePlayer.kt
+app/src/main/res/drawable/eclipse_banner.xml
+app/src/main/res/drawable/eclipse_icon.xml
+app/src/main/res/drawable/eclipse_wordmark.xml
+app/src/main/res/drawable-nodpi/eclipse_forest.png
+app/src/main/res/drawable-nodpi/eclipse_orbit.png
+app/src/main/res/drawable-nodpi/eclipse_violet.png
+app/src/main/res/values/eclipse.xml

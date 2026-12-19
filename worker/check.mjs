@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import worker from './Eclipse-Worker.js';
+const key='1'.repeat(32);
+const token='a.b.c';
+const env = {TMDB_API_KEY:key};
+let result, code=200, calls=0;
+globalThis.fetch = async (url, options) => {
+  calls++;
+  result={url,options};
+  return Response.json({images:{secure_base_url:'https://image.tmdb.org/'}},{status:code});
+};
+const call=(path,config=env,method='GET')=>worker.fetch(new Request('https://test.example'+path,{method}),config,{});
+assert.equal((await call('/',{})).status,503);
+assert.equal(await (await call('/')).text(),'Eclipse connected to TMDB');
+assert.equal(result.url.searchParams.get('api_key'),key);
+assert.equal(result.options.redirect,'manual');
+assert.equal((await call('/3/movie/771/credits?language=en-US',{TMDB_API_KEY:token})).status,200);
+assert.equal(result.options.headers.get('Authorization'),'Bearer '+token);
+assert.equal(result.url.searchParams.has('api_key'),false);
+assert.equal(result.url.origin,'https://api.themoviedb.org');
+for (const p of ['/3/account','/3/authentication/token/new','/3/movie/1?api_key=secret','/3/movie/1?url=https://example.org','/3/movie/1?language=en&language=fr','/3/search/movie','/3/tv/1%2Fcredits']) assert.ok((await call(p)).status>=400);
+assert.equal((await call('/',env,'POST')).status,405);
+assert.equal(calls,2);
+code=401;
+assert.equal((await call('/')).status,502);
+assert.equal((await call('/',{...env,LIMITER:{limit:async()=>({success:false})}})).status,429);
+console.log('Worker checks passed');
