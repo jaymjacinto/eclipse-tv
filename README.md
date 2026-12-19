@@ -1,42 +1,108 @@
-<img src="app/src/main/res/drawable-nodpi/app_logo_wordmark.png" alt="Eclipse" width="280">
+<p align="center">
+  <img src="assets/eclipse/banner.png" width="100%" alt="Eclipse for Android TV and Google TV">
+</p>
 
-# Eclipse 1.0 for Android TV and Google TV
+<p align="center">
+  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1107.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.0 APK (156 MB)"></a>
+  &nbsp;
+  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.0.0"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.0, build 1107"></a>
+</p>
+<p align="center">
+  <strong>Downloader code &nbsp; <a href="https://aftv.news/1403477">1403477</a></strong> &nbsp; · &nbsp;
+  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/latest">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
+</p>
 
-Browse your library with a TV remote. Home puts Continue Watching first. Collections keeps your Xperience rows together on a separate screen. Choose an accent, a minimalist background and card sizes that suit your display.
+## Eclipse TV
 
-Eclipse is an independent fork of [NuvioTV](https://github.com/NuvioMedia/NuvioTV). It has no affiliation with Nuvio. Bring your own media sources.
+Pick up an episode from **Continue Watching**, browse your Xperience collections in their own tab, or switch profiles with your remote. Each viewer can choose a background, an accent color and card sizes that are easy to read from the couch.
 
-## Install or update
+Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
 
-- **New installation** — Open the [signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1107.apk) on your TV after publication. Approve the Android installation prompt.
-- **Existing Eclipse installation** — In Settings → About, check for updates. Both Stable and Beta carry build 1107 at launch. If Android asks you to uninstall, cancel and check the installed package and signer first.
-- **Version** — About identifies this release as Eclipse 1.0. Android shows 1.1.2 (1107) to continue the version sequence from 1.1.2-rc.3 (1106).
+## Explore the interface
 
-Fresh installs use Stable. Upgrades keep the saved channel and update address, including a deliberately cleared address. Under Eclipse update address, choose Restore default and save to reconnect. To disable the feed, clear the address and save.
+<table>
+<tr>
+<td width="50%"><a href="assets/eclipse/Home.png"><img src="assets/eclipse/Home.png" width="100%" alt="Home with a featured title above the Continue Watching row"></a><br><strong>Home</strong> · See what’s left to watch.</td>
+<td width="50%"><a href="assets/eclipse/Collections.png"><img src="assets/eclipse/Collections.png" width="100%" alt="Collections arranged in separate Streaming and Genres rows"></a><br><strong>Collections</strong> · Browse your Xperience rows.</td>
+</tr>
+<tr>
+<td><a href="assets/eclipse/Movie.png"><img src="assets/eclipse/Movie.png" width="100%" alt="Movie details with a synopsis, playback controls and cast portraits"></a><br><strong>Movies</strong> · Explore the cast or watch a trailer.</td>
+<td><a href="assets/eclipse/Series.png"><img src="assets/eclipse/Series.png" width="100%" alt="Series details with season selection and episode thumbnails"></a><br><strong>Series</strong> · Choose a season or resume an episode.</td>
+</tr>
+</table>
 
-## Data and services
+*Design concepts from development. The released interface and available artwork can vary.*
+
+## Install on your TV
+
+<img align="right" src="assets/eclipse/release-qr.png" width="144" alt="QR code for the latest GitHub release">
+
+1. Open **Downloader** on your TV and enter **1403477** for Eclipse 1.0.
+2. Check that the file is **Eclipse-1107.apk**, then open it.
+3. Approve the Android installation prompt and launch **Eclipse**.
+
+You can also [download the signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1107.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+
+<br clear="right">
+
+### Already using Eclipse?
+
+Open **Settings → About → Check for updates**. Fresh installs start on Stable. Upgrades keep your saved channel and update address. If Android asks you to uninstall, cancel and check the installed package and signing certificate before continuing.
+
+<details>
+<summary>Version, compatibility and APK verification</summary>
+
+Eclipse 1.0 appears in Android as **1.1.2 (1107)** to continue the sequence from RC3. The universal APK includes ARM64, ARMv7, x86 and x86_64.
+
+- Package ID is <code>tv.eclipse.preview.cinema</code>.
+- File size is 156,255,466 bytes.
+- SHA-256 for <code>Eclipse-1107.apk</code>
+
+```text
+2f0cdd5f5db7c33d54d6fd6c47a017d01b957edc4b22b1358620612819a08328
+```
+
+</details>
+
+## Help and feedback
+
+[Search open issues](https://github.com/jaymjacinto/eclipse-tv/issues) or [file a bug report](https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml). Include the TV model, Android version, Eclipse build and steps to reproduce the problem. Remove email addresses, sign-in codes, tokens and private source URLs from screenshots and logs.
+
+<details>
+<summary>Update settings and privacy</summary>
+
+Under **Settings → About → Eclipse update address**, choose **Restore default** and save to reconnect. Clear the address and save to disable the feed.
 
 Update checks contact the configured host for the selected channel. Downloads request the APK by build number. The host receives standard web request information including the device IP address. The default host uses a Cloudflare R2 development endpoint and may be rate limited. Account sync, add-ons and metadata providers contact their respective services. Metadata requests through the Eclipse Worker can include title identifiers and search terms. Keep private API keys on the server.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
 
-## Build from source
+</details>
+
+<details>
+<summary>Build Eclipse from source</summary>
 
 Use JDK 21, Android SDK 36 and the included Gradle wrapper. Set ANDROID_HOME to the SDK directory. For a local test build use a disposable debug signature on a separate device.
 
 ```sh
-CI_USE_DEBUG_SIGNING=true ./gradlew :app:assembleFullRelease
+CI_USE_DEBUG_SIGNING=true bash ./gradlew :app:assembleFullRelease
 ```
 
 For release builds, unset CI_USE_DEBUG_SIGNING. Supply your own NUVIO_RELEASE_STORE_FILE, NUVIO_RELEASE_KEY_ALIAS, NUVIO_RELEASE_STORE_PASSWORD and NUVIO_RELEASE_KEY_PASSWORD through the environment. Configure the metadata relay with the Gradle property shown below. Fork maintainers should deploy their own Worker and change the update host, application ID and feed signer check before distributing builds.
 
 ```sh
-./gradlew :app:assembleFullRelease -PeclipseWorker=https://eclipse-tmdb.jaymjmedia.workers.dev
+bash ./gradlew :app:assembleFullRelease -PeclipseWorker=https://your-worker.example.com
 ```
 
 Run `bash scripts/check-rc.sh` with Python 3 and the Kotlin CLI. Privately signed local builds cannot update installations signed by another key.
 
-## Source and credits
+</details>
+
+## Credits and license
+
+Eclipse builds on the work of the [Nuvio TV contributors](https://github.com/NuvioMedia/NuvioTV/graphs/contributors) and is independently maintained. Eclipse is unaffiliated with Nuvio.
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [Release instructions](RELEASE.md) · [Change history](ECLIPSE-CHANGES.txt) · [Upstream credits](README-UPSTREAM.md) · [GPL v3 license](LICENSE)
 
