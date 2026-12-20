@@ -165,6 +165,20 @@ class ProfileSyncService @Inject constructor(
         }
     }
 
+    // Read only the required PIN columns. Do not merge or delete local profiles during startup.
+    internal suspend fun readStartupProfiles(): Map<Int, Boolean>? = withContext(Dispatchers.IO) {
+        try {
+            val rows = withJwtRefreshRetry { postgrest.rpc("sync_pull_profiles") }
+                .decodeList<SupabaseProfileLockState>()
+            rows.associate { it.profileIndex to it.pinEnabled }.takeIf { it.size == rows.size }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Startup profile lookup failed")
+            null
+        }
+    }
+
     suspend fun pullProfileLockStates(): Result<Map<Int, Boolean>> = withContext(Dispatchers.IO) {
         try {
             val response = withJwtRefreshRetry {
@@ -172,6 +186,7 @@ class ProfileSyncService @Inject constructor(
             }
             val remote = response.decodeList<SupabaseProfileLockState>()
             val result = remote.associate { it.profileIndex to it.pinEnabled }
+            check(result.size == remote.size)
             Result.success(result)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to pull profile lock states", e)

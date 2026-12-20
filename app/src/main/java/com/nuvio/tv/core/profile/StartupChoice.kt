@@ -13,3 +13,12 @@ internal data class StartupChoice(
     fun permits(locks: Map<Int, Boolean>?) = eligible() && locks?.get(activeId) == false &&
         (remember && selectedBefore || locks.keys == ids.toSet())
 }
+
+// A local default exists even before Nuvio has any profile rows. Only accept this
+// case after both authenticated reads confirm no rows and no saved PIN is known.
+internal fun StartupChoice.permitsDefault(
+    locks: Map<Int, Boolean>?,
+    remoteProfiles: Map<Int, Boolean>?,
+    knownPin: Boolean
+): Boolean = skipSingle && activeId == 1 && ids == listOf(1) &&
+    locks?.isEmpty() == true && remoteProfiles?.isEmpty() == true && !knownPin

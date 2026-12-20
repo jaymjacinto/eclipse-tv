@@ -146,6 +146,7 @@ import com.nuvio.tv.core.deeplink.DeepLinkParser
 import com.nuvio.tv.core.player.PlayerWindowBackdrop
 import com.nuvio.tv.core.party.PartyRepository
 import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.core.profile.permitsDefault
 import com.nuvio.tv.core.sync.ProfileSyncService
 import com.nuvio.tv.core.sync.StartupSyncService
 import com.nuvio.tv.core.tracking.TrackingProgressRefreshCoordinator
@@ -296,6 +297,9 @@ open class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var profileSyncService: ProfileSyncService
+
+    @Inject
+    lateinit var startupLocks: com.nuvio.tv.data.local.ProfileLockStateDataStore
 
     @Inject
     lateinit var profileManager: ProfileManager
@@ -449,7 +453,6 @@ open class MainActivity : ComponentActivity() {
             val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
             val startupLoadingState = remember(activeProfileId, startupSession) { StartupLoadingState() }
             val profiles by profileManager.profiles.collectAsState()
-            val startupChoice by profileManager.startupChoice.collectAsState()
             val activeProfile = remember(activeProfileId, profiles) {
                 profiles.firstOrNull { it.id == activeProfileId }
             }
@@ -463,11 +466,40 @@ open class MainActivity : ComponentActivity() {
                     return@LaunchedEffect
                 }
                 val account = authState
-                val ready = kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                var reason = "PIN check timed out"
+                val ready = kotlinx.coroutines.withTimeoutOrNull(8500L) {
                     val choice = profileManager.startupChoice.filterNotNull().first()
-                    if (!choice.eligible()) return@withTimeoutOrNull null
-                    val locks = profileSyncService.pullProfileLockStates().getOrNull()
-                    if (!choice.permits(locks)) return@withTimeoutOrNull null
+                    if (!choice.eligible()) {
+                        reason = if (choice.ids.size == 1) "Check Skip single profile in Settings" else ""
+                        return@withTimeoutOrNull null
+                    }
+                    val locks = kotlinx.coroutines.withTimeoutOrNull(4200L) {
+                        profileSyncService.pullProfileLockStates().getOrNull()
+                    }
+                    if (locks?.get(choice.activeId) == true) {
+                        reason = ""
+                        return@withTimeoutOrNull null
+                    }
+                    if (!choice.permits(locks)) {
+                        if (!locks.isNullOrEmpty()) {
+                            reason = "Profile list changed"
+                            return@withTimeoutOrNull null
+                        }
+                        val remote = profileSyncService.readStartupProfiles()
+                        val implicitDefault = choice.permitsDefault(locks, remote,
+                            startupLocks.pinEnabled.first()[choice.activeId] == true)
+                        if (!choice.permits(remote) && !implicitDefault) {
+                            reason = when {
+                                remote == null -> "Could not verify profile PIN status"
+                                remote[choice.activeId] == true -> ""
+                                else -> "Profile list could not be confirmed"
+                            }
+                            return@withTimeoutOrNull null
+                        }
+                    }
+                    reason = "Profile changed during startup"
+                    profileManager.activeProfileId.first { it == choice.activeId }
+                    profileManager.profiles.first { rows -> rows.map { it.id } == choice.ids }
                     choice
                 }
                 if (ready != null && ready == profileManager.startupChoice.value &&
@@ -478,6 +510,8 @@ open class MainActivity : ComponentActivity() {
                     splashTriggered = true
                     hasSelectedProfileThisSession = true
                     startupSyncService.requestSyncNow()
+                } else if (reason.isNotEmpty() && !profileSwitchedManually && !hasSelectedProfileThisSession) {
+                    Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
                 }
                 resolvingProfile = false
                 if (hasSelectedProfileThisSession && !profileSwitchedManually) {
