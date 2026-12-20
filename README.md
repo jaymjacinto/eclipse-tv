@@ -79,6 +79,12 @@ Android shows **1.2.1 (1114)**. The universal APK includes ARM64, ARMv7, x86 and
 
 </details>
 
+## Trakt integration
+
+Eclipse TV uses Trakt but is not endorsed or certified by Trakt.
+
+Trakt sign-in is planned for Eclipse 1.2.2 and is not available in the public 1.2.1 build. See the [Eclipse TV privacy policy](PRIVACY.md) for details about account linking, playback tracking and disconnecting.
+
 ## Help and feedback
 
 [Search open issues](https://github.com/jaymjacinto/eclipse-tv/issues) or [file a bug report](https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml). Include the TV model, Android version, Eclipse build and steps to reproduce the problem. Remove email addresses, sign-in codes, tokens and private source URLs from screenshots and logs.
