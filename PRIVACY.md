@@ -2,7 +2,7 @@
 
 Updated December 20, 2026
 
-Eclipse TV is an independent Android TV and Google TV app based on Nuvio TV. This policy covers the app, including the optional Trakt integration being tested for version 1.2.2. Available services vary by build and by the features you enable.
+Eclipse TV is an independent Android TV and Google TV app based on Nuvio TV. This policy covers the app, including optional Trakt, SIMKL and MDBList connections. Available services vary by build and by the features you enable.
 
 ## On your TV
 
@@ -17,6 +17,12 @@ To connect, approve the code shown on your TV on Trakt’s website. You enter yo
 When connected, Eclipse can retrieve your watch history, playback progress, watchlist and personal lists. Playback tracking sends movie or episode identifiers, playback events and progress to Trakt. Marking titles watched or editing lists can change your Trakt account. Browsing can also request public data such as related titles and comments. Trakt handles this information under its privacy policy.
 
 Disconnecting Trakt in Eclipse clears local authorization and requests token revocation. If the TV was offline or the request failed, review connected apps in your Trakt account and revoke access there. Disconnecting does not erase history or lists already saved on Trakt.
+
+## SIMKL and MDBList
+
+You can link each service by approving a code on its website. Eclipse stores authorization tokens for the active profile. Connected trackers can receive title and episode identifiers, playback progress and watched activity even if you select another source for Library or Continue Watching. Eclipse may retrieve lists and history or send changes you make to supported lists. Each service processes these details under its own privacy policy.
+
+Disconnect services you no longer want to use in Settings → Tracking. You can also revoke access on the provider’s website. Previously synced activity may remain there.
 
 ## Other services
 

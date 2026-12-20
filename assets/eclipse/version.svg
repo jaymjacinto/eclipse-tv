@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="300" height="60" viewBox="0 0 300 60">
 <rect width="300" height="60" rx="14" fill="#142835"/>
 <circle cx="29" cy="30" r="7" fill="#76f8c9"/>
-<text x="42" y="39" font-family="Arial,sans-serif" font-size="22" font-weight="600" fill="#eaf7ff">Stable 1.2.1</text>
+<text x="45" y="38" font-family="Arial,sans-serif" font-size="20" font-weight="600" fill="#eaf7ff">Stable 1.2.2</text>
 <path d="M175 14v32" stroke="#55717c" stroke-width="2"/>
-<text x="237" y="39" text-anchor="middle" font-family="Arial,sans-serif" font-size="24" fill="#92f7db">1114</text>
+<text x="237" y="39" text-anchor="middle" font-family="Arial,sans-serif" font-size="24" fill="#92f7db">1120</text>
 </svg>
