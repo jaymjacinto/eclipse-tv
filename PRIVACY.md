@@ -1,0 +1,34 @@
+# Eclipse TV privacy policy
+
+Updated December 20, 2026
+
+Eclipse TV is an independent Android TV and Google TV app based on Nuvio TV. This policy covers the app, including the optional Trakt integration being tested for version 1.2.2. Available services vary by build and by the features you enable.
+
+## On your TV
+
+Eclipse stores profile preferences, library items, viewing history, playback positions, cached artwork and service sign-in information on your device. It uses these to display your library, resume playback and keep you signed in. If you enable Android TV home screen integration, titles and artwork may appear outside the app where other people using the TV can see them.
+
+## Trakt
+
+Eclipse TV uses Trakt but is not endorsed or certified by Trakt.
+
+To connect, approve the code shown on your TV on Trakt’s website. You enter your Trakt credentials there. Eclipse stores access and refresh tokens and account identifiers such as your Trakt username in the active profile’s local storage.
+
+When connected, Eclipse can retrieve your watch history, playback progress, watchlist and personal lists. Playback tracking sends movie or episode identifiers, playback events and progress to Trakt. Marking titles watched or editing lists can change your Trakt account. Browsing can also request public data such as related titles and comments. Trakt handles this information under its privacy policy.
+
+Disconnecting Trakt in Eclipse clears local authorization and requests token revocation. If the TV was offline or the request failed, review connected apps in your Trakt account and revoke access there. Disconnecting does not erase history or lists already saved on Trakt.
+
+## Other services
+
+- **Account sync.** When you use a Nuvio account, the account service can store profiles, preferences, library items, watch activity, add-on configuration and supported provider credentials so your settings work across devices. What syncs depends on the profile and selected services.
+- **Search, artwork and playback.** Metadata providers such as TMDB, the Eclipse metadata relay, add-ons and media servers may receive search terms, title identifiers, language preferences and requests for images, subtitles or playback. Configured providers may also receive credentials needed for their service. Choose providers you trust.
+- **Updates.** Checking for updates contacts the configured update host. Downloads request a specific app build. Clear the Eclipse update address under Settings → About to disable the feed.
+- **Diagnostics.** In builds configured for Sentry, enabling error reporting can send crash details, device and app versions and recent diagnostic events to Sentry.
+
+Services you contact can see your IP address and request details. Each service controls its own storage and retention. Review its privacy settings before connecting.
+
+## Removing data and getting help
+
+Device data can remain until replaced, cleared or removed. To remove all local profiles, cached data and sign-ins, use Android TV’s app settings to clear Eclipse TV storage. This resets the app for everyone on that device. Data on connected services can return when you sign in again. To remove remote records, use the relevant service’s account controls or contact that provider.
+
+For privacy questions, [contact the maintainer through GitHub Issues](https://github.com/jaymjacinto/eclipse-tv/issues). Issues are public. Keep personal details, sign-in codes, private URLs, tokens and unredacted logs out of posts.
