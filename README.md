@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2 APK (156 MB)"></a>
+  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1114.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2.1 APK (156 MB)"></a>
   &nbsp;
-  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.2.0"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2, build 1110"></a>
+  <a href="RELEASE.md"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2.1, build 1114"></a>
 </p>
 <p align="center">
-  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk">Download 1.2</a></strong> &nbsp; · &nbsp;
-  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/latest">Release notes</a> &nbsp; · &nbsp;
+  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1114.apk">Download 1.2.1</a></strong> &nbsp; · &nbsp;
+  <a href="RELEASE.md">Release notes</a> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
 
@@ -23,9 +23,11 @@ Pick up an episode from **Continue Watching**, browse your Xperience collections
 
 Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
 
-## New in Eclipse 1.2
+## New in Eclipse 1.2.1
 
-**Sync your setup.** Sign into Nuvio and open **Settings → Account → Eclipse Sync**. Start on the TV you want to copy. Choose **Sync now**, wait for confirmation, then select **Restore** on the second TV using the same account and profile. Turn on **Automatic** on each TV for future changes. On first sync, existing cloud choices take priority. To deliberately replace them, select **Upload**.
+**Original Home backdrops.** Continue Watching and catalog rows now show the selected title’s dedicated backdrop. TMDB artwork can load before credits, ratings and trailers finish.
+
+**Sync your setup.** Sign into Nuvio, choose any profile and open **Settings → Appearance → Eclipse Sync**. Start on the TV you want to copy. Choose **Sync now**, wait for confirmation, then select **Restore** on the second TV using the same account and profile. Turn on **Automatic** on each TV for future changes. On first sync, existing cloud choices take priority. To deliberately replace them, select **Upload**.
 
 **Mix banners and posters.** Open **Settings → Appearance → Collections** and choose **Custom**. Preview the size and format for each Xperience row, then choose **Save**. You can also select Automatic, Banners or Posters for every row. If Collections is empty, check the synced Xperience folders on that profile.
 
@@ -54,7 +56,7 @@ Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/Nuvio
 2. Enter **[9396881](https://aftv.news/9396881)** in the URL field and select **Go**.
 3. When `Eclipse-Latest.apk` finishes downloading, select **Install**, then **Open**.
 
-You can also [download the signed 1.2.0 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+You can also [download the signed 1.2.1 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1114.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
 <br clear="right">
 
@@ -65,14 +67,14 @@ Open **Settings → About → Check for updates**. Fresh installs start on Stabl
 <details>
 <summary>Version, compatibility and APK verification</summary>
 
-Android shows **1.2.0 (1110)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
+Android shows **1.2.1 (1114)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
 
 - Package ID is <code>tv.eclipse.preview.cinema</code>.
 - File size is 156,317,054 bytes.
-- SHA-256 for <code>Eclipse-1110.apk</code>
+- SHA-256 for <code>Eclipse-1114.apk</code>
 
 ```text
-08b90fcf4e03211275037ce5bbb3c4fd96eb49e37e911f89f38ad5b5b90f93f4
+93e29d703e3e7744283ae438d380355b5d2c2feecc1fcb929abe13d2042c4735
 ```
 
 </details>
@@ -120,4 +122,4 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [Release instructions](RELEASE.md) · [Change history](ECLIPSE-CHANGES.txt) · [Upstream credits](README-UPSTREAM.md) · [GPL v3 license](LICENSE)
 
-The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.0-source.zip) accompanies the published APK. See the included notices for third-party components.
+The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.1-1114-source.zip) accompanies the published APK. See the included notices for third-party components.

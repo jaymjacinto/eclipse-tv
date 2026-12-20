@@ -1,18 +1,11 @@
-# Eclipse 1.2.0 · Build 1110
+# Eclipse 1.2.1 — Artwork & Performance Update
 
-[Download the Android TV and Google TV APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk) · [Source code](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.0-source.zip)
+[Download Eclipse for Android TV and Google TV](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1114.apk) · [Source code](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.1-1114-source.zip)
 
-- **Eclipse Sync** lets you copy selected appearance preferences between TVs using the same Nuvio profile. Open **Settings → Account → Eclipse Sync**. Choose **Sync now** on the first TV and **Restore** on the second. Automatic sync is optional on each device.
-- **Collections** supports Automatic, Banners, Posters and Custom. Preview each row under **Settings → Appearance → Collections**. For a mixed layout, try banners for Streaming and posters for Genres.
-- **What's New** appears once on Home after updating. Dismiss it with Got it or Back.
-- Eclipse now reuses recent row identifiers while scrolling and avoids redundant writes after a sync.
+- Home keeps the large backdrop matched to the selected title in Continue Watching and catalog rows. Posters and episode thumbnails stay on their cards.
+- TMDB backdrops can appear while credits, ratings and trailers are still loading.
+- Each Nuvio profile can sync its own appearance settings. Open **Settings → Appearance → Eclipse Sync** on each TV and select the same profile.
 
-Existing users can open **Settings → About → Check for updates**. Install over your current version. If Android asks you to uninstall, cancel and check the signing certificate.
+To update, open **Settings → About → Check for updates**. For a new installation, enter **9396881** in Downloader.
 
-**APK SHA-256**
-
-```text
-08b90fcf4e03211275037ce5bbb3c4fd96eb49e37e911f89f38ad5b5b90f93f4
-```
-
-Eclipse is an independent Nuvio TV fork. Bring your own media sources.
+Build 1114 · APK SHA-256 `93e29d703e3e7744283ae438d380355b5d2c2feecc1fcb929abe13d2042c4735`
