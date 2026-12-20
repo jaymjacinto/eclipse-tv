@@ -13,6 +13,10 @@
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
 
+<p align="center">
+  <strong>Downloader code <a href="https://aftv.news/9396881">9396881</a></strong>
+</p>
+
 ## Eclipse TV
 
 Pick up an episode from **Continue Watching**, browse your Xperience collections in their own tab, or switch profiles with your remote. Each viewer can choose a background, an accent color and card sizes that are easy to read from the couch.
@@ -46,11 +50,11 @@ Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/Nuvio
 
 <img align="right" src="assets/eclipse/release-qr.png" width="144" alt="QR code for the latest GitHub release">
 
-1. Open [the signed installer](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk) on your TV or transfer the APK from your phone.
-2. Check that the file is **Eclipse-1110.apk**, then open it.
-3. Approve the Android installation prompt and launch **Eclipse**.
+1. Open **Downloader** on your Android TV or Google TV.
+2. Enter **[9396881](https://aftv.news/9396881)** in the URL field and select **Go**.
+3. When `Eclipse-Latest.apk` finishes downloading, select **Install**, then **Open**.
 
-You can also [download the signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+You can also [download the signed 1.2.0 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
 <br clear="right">
 
