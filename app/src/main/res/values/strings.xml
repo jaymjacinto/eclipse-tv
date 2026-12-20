@@ -446,7 +446,7 @@
     <string name="licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="licenses_attributions_tmdb_body">Nuvio uses the TMDB API for movie and TV metadata, artwork, trailers, cast, production details, collections, and recommendations. This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
     <string name="licenses_attributions_trakt_title">Trakt</string>
-    <string name="licenses_attributions_trakt_body">Nuvio connects to Trakt for account authentication, watched history, progress sync, library data, ratings, lists, and comments. Nuvio is not affiliated with or endorsed by Trakt.</string>
+    <string name="licenses_attributions_trakt_body">Eclipse TV connects to Trakt for account authentication, watched history, progress sync, library data, ratings, lists, and comments. Eclipse TV uses Trakt but is not endorsed or certified by Trakt.</string>
     <string name="licenses_attributions_simkl_title">Simkl</string>
     <string name="licenses_attributions_simkl_body">Nuvio connects to Simkl for account authentication, watchlists, watched history, playback progress, and scrobbling. Movie, TV, and anime tracking data is provided by Simkl. Nuvio is not affiliated with or endorsed by Simkl.</string>
     <string name="licenses_attributions_premiumize_title">Premiumize</string>
@@ -483,7 +483,7 @@
     <string name="tracking_accounts_title">Accounts</string>
     <string name="tracking_accounts_subtitle">Connect and manage tracking services</string>
     <string name="tracking_sources_title">Sources</string>
-    <string name="tracking_sources_subtitle">Choose where Nuvio reads your library and watch progress. Playback scrobbles to every connected service.</string>
+    <string name="tracking_sources_subtitle">Choose where Eclipse TV reads your library and watch progress. Playback scrobbles to every connected service.</string>
     <string name="tracking_trakt_features_title">Trakt features</string>
     <string name="tracking_trakt_features_subtitle">Trakt-specific history, reviews, and recommendations</string>
     <string name="tracking_simkl_features_title">Simkl features</string>
@@ -1243,7 +1243,7 @@
     <string name="mdblist_last_synced">Last synced %1$s</string>
     <string name="mdblist_disconnect_title">Disconnect MDBList?</string>
     <string name="mdblist_disconnect_subtitle">Stop sending watch updates from this profile. Your MDBList history is kept.</string>
-    <string name="mdblist_missing_client">MDBList connection is unavailable in this build.</string>
+    <string name="mdblist_missing_client">MDBList sign-in needs an Eclipse app registration. Check for an update when available.</string>
     <string name="mdblist_invalid_response">MDBList returned an incomplete response. Please try again.</string>
     <string name="mdblist_code_expired">This code has expired. Try again to get a new code.</string>
     <string name="mdblist_access_denied">Connection was declined. Try again to connect your account.</string>
@@ -1523,7 +1523,7 @@
     <string name="trakt_code_expires">Code expires in %1$s</string>
     <string name="trakt_token_refreshes">Trakt access token refreshes in %1$s</string>
     <string name="trakt_login_instruction">Press Login to start Trakt device authentication. A QR code will appear here.</string>
-    <string name="trakt_missing_credentials">Missing TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET in local.properties.</string>
+    <string name="trakt_missing_credentials">Trakt sign-in needs an Eclipse app registration. Check for an update when available.</string>
     <string name="trakt_watch_progress_title">Watch Progress</string>
     <string name="trakt_watch_progress_subtitle">Choose which progress source powers resume and continue watching</string>
     <string name="trakt_watch_progress_dialog_title">Watch Progress</string>
@@ -2515,7 +2515,7 @@
     <string name="trakt_error_code_expired">Device code expired. Start again.</string>
     <string name="trakt_error_code_used">Device code already used. Start again.</string>
     <string name="trakt_error_denied">Authorization denied on Trakt.</string>
-    <string name="trakt_error_missing_credentials">Missing TRAKT credentials</string>
+    <string name="trakt_error_missing_credentials">Trakt sign-in needs an Eclipse app registration. Check for an update when available.</string>
     <string name="trakt_error_network_retry">Network error, please try again</string>
     <string name="trakt_error_network_will_retry">Network error, will retry</string>
     <string name="trakt_error_rate_limited_minutes">Trakt is rate limiting requests. Try again in ~%1$d min</string>
@@ -3042,7 +3042,7 @@
     <string name="simkl_sync_info_library_statuses">Shows placed in Simkl’s On Hold or Dropped lists are hidden from Continue Watching. They remain hidden for as long as they stay in either list.</string>
     <string name="simkl_sync_info_docs">Read the Simkl sync guide</string>
     <string name="error_open_browser_failed">Failed to open browser</string>
-    <string name="simkl_missing_credentials">Missing SIMKL_CLIENT_ID</string>
+    <string name="simkl_missing_credentials">SIMKL sign-in needs an Eclipse app registration. Check for an update when available.</string>
     <string name="simkl_status_enter_code">Enter the code on Simkl to finish connecting</string>
     <string name="simkl_status_waiting">Waiting for Simkl approval…</string>
     <string name="simkl_status_connected">Connected to Simkl</string>

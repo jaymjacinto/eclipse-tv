@@ -21,6 +21,10 @@ class ProfileSettingsViewModel @Inject constructor(
     private val profileSyncService: ProfileSyncService
 ) : ViewModel() {
 
+    internal val startupChoice = profileManager.startupChoice
+    fun setSkipSingle(enabled: Boolean) { viewModelScope.launch { profileManager.setSkipSingle(enabled) } }
+    fun setRememberLast(enabled: Boolean) { viewModelScope.launch { profileManager.setRememberLastProfileEnabled(enabled) } }
+
     val profiles: StateFlow<List<UserProfile>> = profileManager.profiles
 
     val isPrimaryProfileActive: StateFlow<Boolean> = profileManager.activeProfileId

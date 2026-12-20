@@ -215,6 +215,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -447,41 +449,38 @@ open class MainActivity : ComponentActivity() {
             val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
             val startupLoadingState = remember(activeProfileId, startupSession) { StartupLoadingState() }
             val profiles by profileManager.profiles.collectAsState()
-            val hasEverSelectedProfile by profileManager.hasEverSelectedProfile.collectAsState()
-            val rememberLastProfileEnabled by profileManager.rememberLastProfileEnabled.collectAsState()
+            val startupChoice by profileManager.startupChoice.collectAsState()
             val activeProfile = remember(activeProfileId, profiles) {
                 profiles.firstOrNull { it.id == activeProfileId }
             }
-            var profilePinStates by remember { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
-
-            LaunchedEffect(authState, profiles) {
-                if (authState is AuthState.FullAccount) {
-                    profileSyncService.pullProfileLockStates()
-                        .onSuccess { profilePinStates = it }
-                        .onFailure { profilePinStates = emptyMap() }
-                } else {
-                    profilePinStates = emptyMap()
-                }
-            }
-
-            val activeProfileHasPin = remember(activeProfileId, profilePinStates) {
-                profilePinStates[activeProfileId] == true
-            }
-
             var profileSwitchedManually by remember { mutableStateOf(false) }
-            val shouldAutoSelectProfile = rememberLastProfileEnabled &&
-                hasEverSelectedProfile && !activeProfileHasPin &&
-                !hasSelectedProfileThisSession && !profileSwitchedManually
-            if (shouldAutoSelectProfile && !splashTriggered) {
-                splashTriggered = true
-                hasSelectedProfileThisSession = true
-            }
-            LaunchedEffect(shouldAutoSelectProfile) {
-                if (shouldAutoSelectProfile) {
-                    if (authManager.authState.value is AuthState.FullAccount) {
-                        startupSyncService.requestSyncNow()
-                    }
-                    // Preload profile background catalog so the splash can show it
+            var resolvingProfile by remember(authState, startupSession) { mutableStateOf(true) }
+            LaunchedEffect(authState, startupSession, profileSwitchedManually, hasSeenAuthQrOnFirstLaunch) {
+                if (authState is AuthState.Loading || hasSeenAuthQrOnFirstLaunch == null) return@LaunchedEffect
+                if (authState !is AuthState.FullAccount || hasSelectedProfileThisSession ||
+                    profileSwitchedManually || splashTriggered || hasSeenAuthQrOnFirstLaunch != true) {
+                    resolvingProfile = false
+                    return@LaunchedEffect
+                }
+                val account = authState
+                val ready = kotlinx.coroutines.withTimeoutOrNull(3500L) {
+                    val choice = profileManager.startupChoice.filterNotNull().first()
+                    if (!choice.eligible()) return@withTimeoutOrNull null
+                    val locks = profileSyncService.pullProfileLockStates().getOrNull()
+                    if (!choice.permits(locks)) return@withTimeoutOrNull null
+                    choice
+                }
+                if (ready != null && ready == profileManager.startupChoice.value &&
+                    ready.activeId == profileManager.activeProfileId.value &&
+                    ready.ids == profileManager.profiles.value.map { it.id } &&
+                    authManager.authState.value == account && !profileSwitchedManually &&
+                    !hasSelectedProfileThisSession && !splashTriggered) {
+                    splashTriggered = true
+                    hasSelectedProfileThisSession = true
+                    startupSyncService.requestSyncNow()
+                }
+                resolvingProfile = false
+                if (hasSelectedProfileThisSession && !profileSwitchedManually) {
                     activeProfile?.profileBackgroundId?.let {
                         profileBackgroundRepository.loadSelectedAndPreload(it, preloadOthers = false)
                     }
@@ -746,7 +745,7 @@ open class MainActivity : ComponentActivity() {
                     val surfaceContentReady = hasSeenAuthQrOnFirstLaunch != null &&
                         authState !is AuthState.Loading
 
-                    if (!surfaceContentReady) {
+                    if (!surfaceContentReady || (resolvingProfile && !hasSelectedProfileThisSession && !profileSwitchedManually)) {
                         // Still loading auth state; nothing to show yet.
                     } else if (
                         BuildConfig.SUPABASE_URL.isNotBlank() && hasSeenAuthQrOnFirstLaunch == false &&

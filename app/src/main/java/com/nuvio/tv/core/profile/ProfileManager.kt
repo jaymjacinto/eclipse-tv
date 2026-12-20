@@ -45,6 +45,10 @@ class ProfileManager @Inject constructor(
     val rememberLastProfileEnabled: StateFlow<Boolean> = profileDataStore.rememberLastProfileEnabled
         .stateIn(scope, SharingStarted.Eagerly, false)
 
+    internal val startupChoice = profileDataStore.startupChoice
+        .stateIn(scope, SharingStarted.Eagerly, null)
+    suspend fun setSkipSingle(enabled: Boolean) = profileDataStore.setSkipSingle(enabled)
+
     val confirmExitEnabled: StateFlow<Boolean> = profileDataStore.confirmExitEnabled
         .stateIn(scope, SharingStarted.Eagerly, false)
 

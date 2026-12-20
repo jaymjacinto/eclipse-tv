@@ -39,6 +39,7 @@ class ProfileDataStore @Inject constructor(
     private val activeProfileIdKey = intPreferencesKey("active_profile_id")
     private val hasEverSelectedProfileKey = booleanPreferencesKey("profile_has_ever_selected")
     private val rememberLastProfileEnabledKey = booleanPreferencesKey("remember_last_profile_enabled")
+    private val skipSingleKey = booleanPreferencesKey("eclipse_skip_single")
     private val confirmExitEnabledKey = booleanPreferencesKey("confirm_exit_enabled")
     private val startupSplashEnabledKey = booleanPreferencesKey("startup_splash_enabled")
 
@@ -63,6 +64,20 @@ class ProfileDataStore @Inject constructor(
 
     val rememberLastProfileEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[rememberLastProfileEnabledKey] ?: false
+    }
+
+    internal val startupChoice = dataStore.data.map { prefs ->
+        com.nuvio.tv.core.profile.StartupChoice(
+            prefs[activeProfileIdKey] ?: 1,
+            parseProfiles(prefs[profilesJsonKey]).map { it.id },
+            prefs[hasEverSelectedProfileKey] ?: false,
+            prefs[rememberLastProfileEnabledKey] ?: false,
+            prefs[skipSingleKey] ?: true
+        )
+    }
+
+    suspend fun setSkipSingle(enabled: Boolean) {
+        dataStore.edit { it[skipSingleKey] = enabled }
     }
 
     val confirmExitEnabled: Flow<Boolean> = dataStore.data.map { prefs ->

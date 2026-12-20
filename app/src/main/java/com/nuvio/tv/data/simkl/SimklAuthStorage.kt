@@ -9,8 +9,15 @@ data class SimklAuthScope(
 
 data class SimklAuthorization(
     val scope: SimklAuthScope,
-    val accessToken: String
-)
+    val accessToken: String,
+    val refreshToken: String? = null,
+    val expiresAt: Long = Long.MAX_VALUE
+) {
+    override fun toString() = "SimklAuthorization(scope=$scope)"
+}
+
+@kotlinx.serialization.Serializable
+internal class SimklGrant(val access: String, val refresh: String, val expires: Long)
 
 interface SimklAuthStorage {
     val state: StateFlow<SimklAuthState>
@@ -25,6 +32,7 @@ interface SimklAuthStorage {
         scope: SimklAuthScope = currentScope()
     ): Boolean
     fun completePinAuthorization(token: String, scope: SimklAuthScope): Boolean
+    fun saveGrant(auth: SimklAuthorization, expected: String? = null): Boolean
     fun saveIdentity(
         username: String?,
         accountId: Long?,

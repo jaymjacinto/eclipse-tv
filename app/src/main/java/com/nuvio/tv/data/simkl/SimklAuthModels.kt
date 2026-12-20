@@ -81,7 +81,8 @@ internal fun simklSettingsRefreshAction(
 
 @Serializable
 internal data class SimklPinResponse(
-    val result: String? = null,
+    val error: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
     val message: String? = null,
     @SerialName("device_code") val deviceCode: String? = null,
     @SerialName("user_code") val userCode: String? = null,

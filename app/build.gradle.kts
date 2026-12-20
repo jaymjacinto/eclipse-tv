@@ -103,6 +103,20 @@ val sentryMappingUploadEnabled = sentryAuthToken != null && sentryOrg != null &&
 
 fun env(name: String): String? = providers.environmentVariable(name).orNull
 
+// Only public OAuth client IDs belong in the TV binary.
+val trackerIds = listOf("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "MDBLIST_CLIENT_ID").associateWith { name ->
+    env(name)?.trim()?.takeIf { it.isNotEmpty() } ?: resolveProperty(devProperties, localProperties, name)
+}
+val missingTrackers = trackerIds.filterValues { it.isBlank() }.keys.joinToString()
+val allowIncompletePreview = providers.gradleProperty("eclipseOfflinePreview").orNull == "true"
+tasks.matching { it.name in setOf("preFullReleaseBuild", "prePlaystoreReleaseBuild") }.configureEach {
+    doFirst {
+        check(missingTrackers.isEmpty() || allowIncompletePreview) {
+            "Release blocked. Missing public IDs: $missingTrackers"
+        }
+    }
+}
+
 fun truthy(value: String?): Boolean {
     return value.equals("true", ignoreCase = true) ||
         value.equals("1", ignoreCase = true) ||
@@ -140,21 +154,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1114
-        versionName = "1.2.1"
+        versionCode = 1118
+        versionName = "1.2.2"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
         buildConfigField("String", "TRAILER_API_URL", "\"${localProperties.getProperty("TRAILER_API_URL", "")}\"")
         buildConfigField("String", "IMDB_RATINGS_API_BASE_URL", "\"${localProperties.getProperty("IMDB_RATINGS_API_BASE_URL", "")}\"")
         buildConfigField("String", "IMDB_TAPFRAME_API_BASE_URL", "\"${localProperties.getProperty("IMDB_TAPFRAME_API_BASE_URL", "")}\"")
-        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${localProperties.getProperty("TRAKT_CLIENT_ID", "")}\"")
-        buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${localProperties.getProperty("TRAKT_CLIENT_SECRET", "")}\"")
+        buildConfigField("String", "TRAKT_CLIENT_ID", buildConfigString(trackerIds.getValue("TRAKT_CLIENT_ID")))
         buildConfigField("String", "TRAKT_API_URL", "\"${localProperties.getProperty("TRAKT_API_URL", "https://api.trakt.tv/")}\"")
         buildConfigField("String", "TRAKT_REDIRECT_URI", "\"${localProperties.getProperty("TRAKT_REDIRECT_URI", "urn:ietf:wg:oauth:2.0:oob")}\"")
-        buildConfigField("String", "SIMKL_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_CLIENT_ID")))
-        buildConfigField("String", "SIMKL_APP_NAME", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_APP_NAME", "nuvio")))
-        buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(resolveProperty(devProperties, localProperties, "MDBLIST_CLIENT_ID")))
+        buildConfigField("String", "SIMKL_CLIENT_ID", buildConfigString(trackerIds.getValue("SIMKL_CLIENT_ID")))
+        buildConfigField("String", "SIMKL_APP_NAME", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_APP_NAME", "eclipse")))
+        buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(trackerIds.getValue("MDBLIST_CLIENT_ID")))
         // Supply only the public origin, never the Worker secret.
         val relay = providers.gradleProperty("eclipseWorker").orNull.orEmpty().trim().trimEnd('/')
         require(relay.isEmpty() || Regex("https://[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev").matches(relay)) {

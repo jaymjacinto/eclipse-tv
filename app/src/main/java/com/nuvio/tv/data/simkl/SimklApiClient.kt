@@ -70,9 +70,43 @@ class SimklApiClient(
     private val onUnauthorized: (SimklAuthorization) -> Unit,
     private val nowEpochMs: () -> Long = System::currentTimeMillis,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
-    private val retryJitterMs: () -> Long = { Random.nextLong(RETRY_JITTER_BOUND_MS + 1L) }
+    private val retryJitterMs: () -> Long = { Random.nextLong(RETRY_JITTER_BOUND_MS + 1L) },
+    private val saveRefresh: (SimklAuthorization, String?) -> Boolean = { _, _ -> false }
 ) {
     private val requestMutex = Mutex()
+    private val blockedUntil = mutableMapOf<Int, Long>()
+
+    internal suspend fun oauth(endpoint: String, fields: Map<String, String>) =
+        requestMutex.withLock { sendForm(endpoint, fields) }
+
+    private suspend fun sendForm(endpoint: String, fields: Map<String, String>): SimklRawHttpResponse {
+        val body = (fields + ("client_id" to configuration.clientId)).entries.joinToString("&") {
+            it.key + "=" + java.net.URLEncoder.encode(it.value, "UTF-8")
+        }
+        return executeRateLimited(SimklHttpMethod.POST) {
+            engine.execute("POST", configuration.baseUrl + "/oauth2/" + endpoint,
+                simklRequestHeaders(configuration) + ("Content-Type" to "application/x-www-form-urlencoded"), body)
+        }
+    }
+
+    // Runs inside requestMutex. Re-read the profile before committing a replacement.
+    private suspend fun renew(old: SimklAuthorization): SimklAuthorization {
+        val refresh = old.refreshToken ?: throw SimklApiException(401, null, "Reconnect SIMKL")
+        if (authorization() != old) throw SimklApiException(409, null, "Profile changed")
+        val response = sendForm("token", mapOf("grant_type" to "refresh_token", "refresh_token" to refresh))
+        if (response.status !in 200..299) {
+            if (response.errorCode(json) == "invalid_grant") onUnauthorized(old)
+            throw response.toApiException(json)
+        }
+        val value = json.decodeFromString<SimklPinResponse>(response.body)
+        val token = value.accessToken?.takeIf { it.isNotBlank() }
+        val seconds = value.expiresIn?.takeIf { it in 1L..31536000L }
+        if (token == null || seconds == null) throw SimklApiException(502, null, "Incomplete token response")
+        val updated = old.copy(accessToken = token, refreshToken = value.refreshToken?.takeIf { it.isNotBlank() } ?: refresh,
+            expiresAt = nowEpochMs() + seconds * 1000L)
+        if (!saveRefresh(updated, old.accessToken)) throw SimklApiException(409, null, "Session changed")
+        return updated
+    }
     private val json = Json { ignoreUnknownKeys = true }
     private var nextGetAtEpochMs = 0L
     private var nextPostAtEpochMs = 0L
@@ -96,7 +130,7 @@ class SimklApiClient(
                         (nowEpochMs() - queuedAtEpochMs).coerceAtLeast(0L)
                 )
             }
-            val requestAuthorization = if (request.requiresAuthentication) {
+            var requestAuthorization = if (request.requiresAuthentication) {
                 authorization()?.takeIf { it.accessToken.isNotBlank() }
                     ?.also { current ->
                         if (expectedAuthScope != null && current.scope != expectedAuthScope) {
@@ -111,23 +145,43 @@ class SimklApiClient(
             } else {
                 null
             }
-            val token = requestAuthorization?.accessToken
+            val profile = requestAuthorization?.scope?.profileId
+            if (profile != null && (blockedUntil[profile] ?: 0L) > nowEpochMs())
+                throw SimklApiException(429, "user_limit_exceeded", "SIMKL daily limit reached")
+            var renewed = false
+            requestAuthorization?.let {
+                if (it.refreshToken != null && it.expiresAt <= nowEpochMs() + 3600000L) {
+                    requestAuthorization = renew(it)
+                    renewed = true
+                }
+            }
             val maxAttempts = if (request.retryPolicy == SimklRetryPolicy.NEVER) 1 else MAX_ATTEMPTS
             var syncWriteLockRetried = false
             repeat(maxAttempts) { attempt ->
-                val response = try {
-                    executeRateLimited(request.method) {
+                suspend fun send(): SimklRawHttpResponse = executeRateLimited(request.method) {
+                        if (requestAuthorization != null && authorization() != requestAuthorization)
+                            throw SimklApiException(409, null, "Profile changed")
                         engine.execute(
                             method = request.method.name,
                             url = buildSimklApiUrl(configuration, request.path, request.query),
                             headers = simklRequestHeaders(
                                 configuration = configuration,
-                                accessToken = token,
+                                accessToken = requestAuthorization?.accessToken,
                                 contentTypeJson = request.method != SimklHttpMethod.GET
                             ),
                             body = request.body
                         )
                     }
+                val response = try {
+                    val first = send()
+                    val auth = requestAuthorization
+                    if (first.status == 401 && auth?.refreshToken != null && !renewed) {
+                        requestAuthorization = renew(auth)
+                        renewed = true
+                        send()
+                    } else first
+                } catch (error: SimklApiException) {
+                    throw error
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {
@@ -138,6 +192,11 @@ class SimklApiClient(
                     return@repeat
                 }
 
+                if (profile != null && response.status == 429 && response.errorCode(json) == "user_limit_exceeded") {
+                    val seconds = response.headers.headerValue("Retry-After")?.toLongOrNull()?.coerceIn(1, 86400) ?: 3600L
+                    blockedUntil[profile] = nowEpochMs() + seconds * 1000L
+                    throw response.toApiException(json)
+                }
                 logSyncResponse(request, response, attempt + 1)
                 if (request.path.startsWith("/scrobble/")) {
                     Log.d(

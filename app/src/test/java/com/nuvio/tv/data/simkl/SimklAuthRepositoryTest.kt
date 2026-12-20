@@ -16,13 +16,13 @@ class SimklAuthRepositoryTest {
         val harness = Harness(
             response(
                 200,
-                """{"result":"OK","device_code":"DEVICE_CODE","user_code":"A1B2C","verification_uri":"https://simkl.com/pin","expires_in":900,"interval":5}"""
+                """{"result":"OK","device_code":"DEVICE_CODE","user_code":"ABCD-EFGH","verification_uri":"https://simkl.com/pin","expires_in":900,"interval":5}"""
             )
         )
 
         val session = harness.repository.startPinAuth()
 
-        assertEquals("A1B2C", session.userCode)
+        assertEquals("ABCD-EFGH", session.userCode)
         assertEquals("https://simkl.com/pin", session.verificationUri)
         assertEquals(900_000L, session.expiresAtEpochMs)
         assertEquals(5, session.intervalSeconds)
@@ -32,21 +32,21 @@ class SimklAuthRepositoryTest {
 
     @Test
     fun `pending poll keeps the original pin session`() = runTest {
-        val harness = Harness(response(200, """{"result":"KO","message":"Authorization pending"}"""))
-        harness.storage.savePinSession(session())
+        val harness = Harness(response(400, """{"error":"authorization_pending"}"""))
+        harness.begin()
 
         assertEquals(SimklPinPollResult.Pending, harness.repository.pollPin())
-        assertEquals("ABCDE", harness.storage.state.value.pinSession?.userCode)
+        assertEquals("ABCD-EFGH", harness.storage.state.value.pinSession?.userCode)
         assertFalse(harness.storage.state.value.isAuthenticated)
     }
 
     @Test
     fun `approved pin stores token clears code and loads identity`() = runTest {
         val harness = Harness(
-            response(200, """{"result":"OK","access_token":"secret-token"}"""),
+            response(200, """{"expires_in":604800,"refresh_token":"refresh","access_token":"secret-token"}"""),
             response(200, """{"user":{"name":"viewer"},"account":{"id":42}}""")
         )
-        harness.storage.savePinSession(session())
+        harness.begin()
 
         assertEquals(SimklPinPollResult.Authorized, harness.repository.pollPin())
 
@@ -61,10 +61,10 @@ class SimklAuthRepositoryTest {
     @Test
     fun `approved pin remains connected when identity fetch fails`() = runTest {
         val harness = Harness(
-            response(200, """{"result":"OK","access_token":"secret-token"}"""),
+            response(200, """{"expires_in":604800,"refresh_token":"refresh","access_token":"secret-token"}"""),
             response(400, """{"error":"settings_unavailable"}""")
         )
-        harness.storage.savePinSession(session())
+        harness.begin()
 
         assertEquals(SimklPinPollResult.Authorized, harness.repository.pollPin())
         assertTrue(harness.storage.state.value.isAuthenticated)
@@ -93,7 +93,7 @@ class SimklAuthRepositoryTest {
                 """{"result":"OK","device_code":"DEVICE_CODE","user_code":"ZZZZZ","verification_uri":"https://simkl.com/pin","expires_in":900,"interval":5}"""
             )
         )
-        harness.storage.savePinSession(session())
+        harness.begin()
 
         assertEquals(SimklPinPollResult.Invalidated, harness.repository.pollPin())
         assertNull(harness.storage.state.value.pinSession)
@@ -124,11 +124,10 @@ class SimklAuthRepositoryTest {
     }
 
     @Test
-    fun `disconnect removes identity pin and access token`() {
-        val harness = Harness()
+    fun `disconnect removes identity pin and access token`() = runTest {
+        val harness = Harness(response(200))
         harness.storage.completePinAuthorization("token", harness.storage.currentScope())
         harness.storage.saveIdentity("viewer", 42)
-        harness.storage.savePinSession(session())
 
         harness.repository.disconnect()
 
@@ -138,8 +137,8 @@ class SimklAuthRepositoryTest {
 
     @Test
     fun `approved pin is discarded when the active profile changes during polling`() = runTest {
-        val harness = Harness(response(200, """{"result":"OK","access_token":"profile-one-token"}"""))
-        harness.storage.savePinSession(session())
+        val harness = Harness(response(200, """{"expires_in":604800,"refresh_token":"refresh","access_token":"profile-one-token"}"""))
+        harness.begin()
         harness.engine.beforeResponse = { harness.storage.switchProfile(2) }
 
         assertEquals(SimklPinPollResult.Invalidated, harness.repository.pollPin())
@@ -169,6 +168,58 @@ class SimklAuthRepositoryTest {
         assertNull(harness.storage.state.value.error)
     }
 
+    @Test
+    fun `v2 code is private and slow down extends polling interval`() = runTest {
+        val h = Harness(response(400, """{"error":"slow_down"}"""), response(400, """{"error":"access_denied"}"""))
+        h.begin()
+        assertTrue(h.engine.requests.first().body.contains("scope=media%3Aread+media%3Awrite"))
+        assertEquals(SimklPinPollResult.Pending, h.repository.pollPin())
+        val req = h.engine.requests.last()
+        assertEquals("POST", req.method)
+        assertEquals("https://api.simkl.com/oauth2/token", req.url)
+        assertTrue(req.body.contains("device_code=device-private"))
+        assertFalse(req.body.contains("ABCD-EFGH"))
+        h.now += 5000
+        assertEquals(SimklPinPollResult.Pending, h.repository.pollPin())
+        assertEquals(2, h.engine.requests.size)
+        h.now += 5000
+        assertEquals(SimklPinPollResult.Invalidated, h.repository.pollPin())
+        assertNull(h.storage.accessToken())
+    }
+
+    @Test
+    fun `refresh on unauthorized and reuse new token`() = runTest {
+        val h = Harness(response(401),response(200, """{"access_token":"updated","expires_in":604800}"""),response(200))
+        h.storage.saveGrant(SimklAuthorization(h.storage.currentScope(), "old", "refresh", 99999999L))
+        h.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/sync/activities"))
+        assertEquals("updated", h.storage.accessToken())
+        assertEquals("Bearer updated", h.engine.requests.last().headers["Authorization"])
+        assertEquals("refresh",h.storage.authorization()?.refreshToken)
+    }
+
+    @Test
+    fun `invalid grant removes expired credentials but transient failure does not`() = runTest {
+        val h = Harness(response(503), response(400, """{"error":"invalid_grant"}"""))
+        h.storage.saveGrant(SimklAuthorization(h.storage.currentScope(), "old", "refresh", 1L))
+        repeat(2) {
+            val failure = runCatching { h.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")) }
+            assertTrue(failure.isFailure)
+            assertEquals(it == 0, h.storage.state.value.isAuthenticated)
+        }
+    }
+
+    @Test
+    fun `daily quota respects retry after without retry storm`() = runTest {
+        val h = Harness(SimklRawHttpResponse(429, """{"error":"user_limit_exceeded"}""", mapOf("Retry-After" to "120")), response(200))
+        h.storage.completePinAuthorization("token",h.storage.currentScope())
+        repeat(2) {
+            assertTrue(runCatching { h.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")) }.isFailure)
+        }
+        assertEquals(1,h.engine.requests.size)
+        h.now += 121000
+        assertEquals(200,h.client.execute(SimklApiRequest(SimklHttpMethod.GET,"/sync/activities")).status)
+    }
+
     private class Harness(
         vararg responses: SimklRawHttpResponse,
         configuration: SimklApiConfiguration = SimklApiConfiguration("client-id", "nuvio", "1.0")
@@ -180,6 +231,7 @@ class SimklAuthRepositoryTest {
             engine = engine,
             configuration = configuration,
             authorization = storage::authorization,
+            saveRefresh = storage::saveGrant,
             onUnauthorized = { authorization ->
                 storage.clearAuth(
                     error = SimklAuthError.AUTHORIZATION_REVOKED,
@@ -191,6 +243,11 @@ class SimklAuthRepositoryTest {
             sleep = { now += it },
             retryJitterMs = { 0L }
         )
+        suspend fun begin() {
+            engine.begin()
+            repository.startPinAuth()
+            now += 5000L
+        }
         val repository = SimklAuthRepository(client, configuration, storage) { now }
     }
 
@@ -207,7 +264,7 @@ class SimklAuthRepositoryTest {
 
         override fun authorization(): SimklAuthorization? {
             val token = currentProfile().token ?: return null
-            return SimklAuthorization(currentScope(), token)
+            return grant?.takeIf { it.scope == currentScope() && it.accessToken == token } ?: SimklAuthorization(currentScope(), token)
         }
 
         override fun savePinSession(session: SimklPinSession, scope: SimklAuthScope): Boolean =
@@ -220,6 +277,12 @@ class SimklAuthRepositoryTest {
                 profile.state = profile.state.copy(pinSession = null, error = error)
             }
 
+        private var grant: SimklAuthorization? = null
+        override fun saveGrant(auth: SimklAuthorization, expected: String?): Boolean {
+            if (!isCurrent(auth.scope) || currentProfile().token != expected) return false
+            grant = auth
+            return completePinAuthorization(auth.accessToken, auth.scope)
+        }
         override fun completePinAuthorization(token: String, scope: SimklAuthScope): Boolean =
             mutate(scope) { profile ->
                 profile.token = token
@@ -313,6 +376,9 @@ class SimklAuthRepositoryTest {
 
     private class RecordingEngine(vararg responses: SimklRawHttpResponse) : SimklHttpEngine {
         private val responses = ArrayDeque(responses.toList())
+        fun begin() {
+            responses.addFirst(SimklRawHttpResponse(200, """{"device_code":"device-private","user_code":"ABCD-EFGH","verification_uri":"https://simkl.com/pin","expires_in":900,"interval":5}"""))
+        }
         val requests = mutableListOf<Request>()
         var beforeResponse: ((Int) -> Unit)? = null
 
