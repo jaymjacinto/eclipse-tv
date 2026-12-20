@@ -133,6 +133,7 @@ fun HeroContentSection(
     onTruncationChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
     val cinema = remember(meta.id) { mutableStateOf(false) }
     if (cinema.value) com.nuvio.tv.ui.screens.home.EclipseCountdown(meta.name,
         close = { cinema.value = false },
@@ -319,7 +320,7 @@ fun HeroContentSection(
                             enabled = isPlayEnabled,
                             onClick = {
                                 if (meta.type == ContentType.MOVIE &&
-                                    com.nuvio.tv.ui.screens.home.EclipseBrowse.prefs(context).getBoolean("cinema", false))
+                                    eclipseStyle.prefs.getBoolean("cinema", false))
                                     cinema.value = true
                                 else onPlayClick()
                             },

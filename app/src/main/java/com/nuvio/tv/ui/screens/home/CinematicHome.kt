@@ -35,12 +35,12 @@ internal object CinemaHome {
     var revision by mutableIntStateOf(0)
     var rows = emptyList<CinemaRow>()
     var owner = -1
-    private fun prefs(context:Context, id:Int) = context.getSharedPreferences("cinema_home_$id",0)
-    fun read(context:Context, id:Int) = prefs(context,id).all.mapNotNull { (key,value) ->
+    fun read(prefs: android.content.SharedPreferences) = prefs.all.filterKeys { it.startsWith("home_") || it.startsWith("@") }.mapNotNull { (key,value) ->
         CinemaSize.entries.find { it.name == value }?.let { key to it }
     }.toMap()
-    fun save(context:Context,id:Int,values:Map<String,CinemaSize>) {
-        val changes = prefs(context,id).edit().clear()
+    fun save(prefs:android.content.SharedPreferences,values:Map<String,CinemaSize>) {
+        val changes = prefs.edit()
+        read(prefs).keys.forEach { changes.remove(it) }
         values.forEach { (key,size) -> changes.putString(key,size.name) }
         changes.apply()
         revision++
@@ -52,7 +52,7 @@ internal fun HeroCarouselRow.cinemaGroup() = when {
     !eclipseWideRow(true,apiType) -> SHOWS
     else -> FILMS
 }
-internal fun HeroCarouselRow.cinemaKey() = if (cinemaGroup()==RESUME) RESUME else "row:$key"
+internal fun HeroCarouselRow.cinemaKey() = if (cinemaGroup()==RESUME) RESUME else "home_"+com.nuvio.tv.styleId(key)
 
 @Composable
 internal fun CinemaSettings(close:()->Unit) {
@@ -64,7 +64,8 @@ internal fun CinemaSettings(close:()->Unit) {
             CinemaRow(group,name,group,rows.firstOrNull { it.group==group }?.images.orEmpty())
         } + rows.filter { it.group!=RESUME }.distinctBy { it.key }
     }
-    var draft by remember(id) { mutableStateOf(CinemaHome.read(context,id)) }
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
+    var draft by remember(eclipseStyle) { mutableStateOf(CinemaHome.read(eclipseStyle.prefs)) }
     var selected by remember(id) { mutableStateOf(choices.first()) }
     val current = draft.sizeFor(selected.key,selected.group)
     val initial = remember { FocusRequester() }
@@ -77,7 +78,7 @@ internal fun CinemaSettings(close:()->Unit) {
                 Spacer(Modifier.width(8.dp))
                 EclipseChoice("Cancel",action=close)
                 Spacer(Modifier.width(8.dp))
-                EclipseChoice("Save",selected=true) { CinemaHome.save(context,id,draft); close() }
+                EclipseChoice("Save",selected=true) { CinemaHome.save(eclipseStyle.prefs,draft); close() }
             }
             Text("Choose a row, then press right to adjust. Save applies changes to this profile.",fontSize=14.sp,color=Color.LightGray)
             Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(20.dp)) {

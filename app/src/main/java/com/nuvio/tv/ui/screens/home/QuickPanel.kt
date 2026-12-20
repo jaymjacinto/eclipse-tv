@@ -25,6 +25,7 @@ internal fun QuickPanel(close: () -> Unit) {
     var page by remember(LocalViewerId.current) { mutableStateOf(PanelPage.QUICK) }
     var target by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
     DisposableEffect(Unit) {
         EclipseBrowse.quick = true
         onDispose {
@@ -57,7 +58,7 @@ internal fun QuickPanel(close: () -> Unit) {
                         fun adjust(step: Int) {
                             val next = quickStep(index,step,values.size)
                             if (name == "quality") EclipsePreferences.select(context,next)
-                            else Look.select(context,name,next)
+                            else Look.select(eclipseStyle.prefs,name,next)
                         }
                         QuickLine(requesters[i],label,values[index],{ adjust(it) }) { adjust(1) }
                     }

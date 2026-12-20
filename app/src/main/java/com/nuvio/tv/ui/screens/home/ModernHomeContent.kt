@@ -1046,10 +1046,11 @@ fun ModernHomeContent(
             val localDensity = LocalDensity.current
             val viewerId = com.nuvio.tv.LocalViewerId.current
             val cinemaContext = androidx.compose.ui.platform.LocalContext.current
-            val cinemaSizes = remember(viewerId,CinemaHome.revision) { CinemaHome.read(cinemaContext,viewerId) }
+            val eclipseStyle = com.nuvio.tv.LocalStyle.current
+            val cinemaSizes = remember(eclipseStyle,eclipseStyle.revision) { CinemaHome.read(eclipseStyle.prefs) }
             val activeCinemaRow = activeRowState.value ?: carouselRows.list.firstOrNull()
             val requiredHeight = activeCinemaRow?.let { row ->
-                val wide = when (if(row.catalogId==null) 0 else EclipseBrowse.shape(cinemaContext,row.key)) {
+                val wide = when (if(row.catalogId==null) 0 else eclipseStyle.shape(row.key)) {
                     1 -> false
                     2 -> true
                     else -> eclipseWideRow(useLandscapePosters,row.apiType)

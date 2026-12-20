@@ -299,6 +299,9 @@ open class MainActivity : ComponentActivity() {
     lateinit var profileManager: ProfileManager
 
     @Inject
+    lateinit var eclipseCloud: EclipseCloud
+
+    @Inject
     lateinit var authManager: AuthManager
 
     @Inject
@@ -398,6 +401,7 @@ open class MainActivity : ComponentActivity() {
         captureDeepLinkIntent(intent)
 
         setContent {
+            EclipseCloudHost(authManager,profileManager,eclipseCloud) {
             var hasSelectedProfileThisSession by rememberSaveable { mutableStateOf(false) }
             var startupSession by remember { mutableIntStateOf(0) }
             // Triggered immediately on profile click (before system confirms selection).
@@ -440,12 +444,6 @@ open class MainActivity : ComponentActivity() {
             }
 
             val activeProfileId by profileManager.activeProfileId.collectAsState()
-            LaunchedEffect(activeProfileId) {
-                val saved = getSharedPreferences("eclipse_profiles", 0)
-                val accentIndex = saved.getInt("spotlight_accent_$activeProfileId",
-                    saved.getInt("accent_$activeProfileId", 0))
-                Lagoon = accents.getOrElse(accentIndex) { accents.first() }
-            }
             val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
             val startupLoadingState = remember(activeProfileId, startupSession) { StartupLoadingState() }
             val profiles by profileManager.profiles.collectAsState()
@@ -1236,6 +1234,11 @@ open class MainActivity : ComponentActivity() {
                             LaunchedEffect(isTrailerPlaying) {
                                 if (!isTrailerPlaying) ambientIdleController.onInteraction()
                             }
+                            if (actualRoute == Screen.Home.route && currentRoute == actualRoute &&
+                                autoNextOverlay == null && !updateBannerState.showBanner &&
+                                !updateState.showUnknownSourcesDialog && startupLoadingState.complete) {
+                                EclipseWhatsNew()
+                            }
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&
@@ -1288,6 +1291,8 @@ open class MainActivity : ComponentActivity() {
                 }
                 }
             }
+        }
+
         }
 
         jankStats = JankStats.createAndTrack(window) { frameData ->

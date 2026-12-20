@@ -1,3 +1,6 @@
+1.2.0 · Build 1110
+Eclipse Sync, per-row Collections layouts, live preview, one-time release highlights, fewer duplicate settings writes and cached row identifiers.
+
 # Eclipse 1.0 · December 19, 2026
 
 Modified NuvioTV fork. Build 1107 adds the default Eclipse update host and restore action, preserves explicit channel and address choices, and presents Eclipse 1.0 in About. See RELEASE.md for current distribution instructions. Earlier instructions below are historical.

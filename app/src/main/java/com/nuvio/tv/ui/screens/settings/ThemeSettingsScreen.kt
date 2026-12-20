@@ -111,6 +111,7 @@ fun ThemeSettingsContent(
     var appIconConfirmation by remember { mutableStateOf<AppIconOption?>(null) }
     var pendingLanguageRestart by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
 
     val strLanguageSystem = stringResource(R.string.appearance_language_system)
     val supportedLocales = remember(strLanguageSystem) {
@@ -214,7 +215,7 @@ fun ThemeSettingsContent(
                                         restoreCustomThemeFocus = true
                                         showCustomThemeDialog = true
                                     } else {
-                                        com.nuvio.tv.ui.screens.home.Look.select(context, "palette", 1)
+                                        com.nuvio.tv.ui.screens.home.Look.select(eclipseStyle.prefs, "palette", 1)
                                         viewModel.onEvent(ThemeSettingsEvent.SelectTheme(theme))
                                     }
                                 },
@@ -309,15 +310,19 @@ fun ThemeSettingsContent(
                 )
             }
 
-            val eclipsePrefs = remember { context.getSharedPreferences("eclipse_rows",0) }
-            var introMotion by remember { mutableStateOf(eclipsePrefs.getBoolean("introMotion",true)) }
-            var introChime by remember { mutableStateOf(eclipsePrefs.getBoolean("introChime",false)) }
+            val eclipsePrefs = eclipseStyle.prefs
+            var introMotion by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipsePrefs.getBoolean("introMotion",true)) }
+            var introChime by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipsePrefs.getBoolean("introChime",false)) }
+            var showCollections by remember { mutableStateOf(false) }
+            val collectionMode = com.nuvio.tv.ui.screens.collection.collectionLayout(emptyList()).mode
             var cinemaSizing by remember { mutableStateOf(false) }
             var customize by remember { mutableStateOf(false) }
             SettingsGroupCard(modifier = Modifier.fillMaxWidth(),title = "Eclipse",
                 subtitle = "Personalize this TV and the active profile") {
                 SettingsActionRow(title = "Cinematic Home",subtitle = "Preview card sizes and adjust individual rows",
                     value = "Open",enabled = true,onClick = { cinemaSizing = true })
+                SettingsActionRow(title = "Collections",subtitle = "Choose banners, posters or individual row sizes",
+                    value = collectionMode.label,enabled = true,onClick = { showCollections = true })
                 SettingsActionRow(title = "Customize Eclipse",subtitle = "Backgrounds, navigation, Spotlight colors and motion",
                     value = "Open",enabled = true,onClick = { customize = true })
                 SettingsToggleRow(title = "Animated eclipse",subtitle = "Animate the logo while the app loads",
@@ -331,6 +336,7 @@ fun ThemeSettingsContent(
                         eclipsePrefs.edit().putBoolean("introChime",introChime).apply()
                     })
             }
+            if (showCollections) com.nuvio.tv.ui.screens.collection.CollectionLayoutDialog { showCollections = false }
             if (cinemaSizing) com.nuvio.tv.ui.screens.home.CinemaSettings { cinemaSizing = false }
             if (customize) com.nuvio.tv.ui.screens.home.EclipseCustomize { customize = false }
             AmbientModeSettingsCard()
@@ -362,7 +368,7 @@ fun ThemeSettingsContent(
             initialColors = uiState.customThemeColors,
             allowGradient = uiState.customThemeGradientEnabled,
             onSave = { colors ->
-                com.nuvio.tv.ui.screens.home.Look.select(context, "palette", 1)
+                com.nuvio.tv.ui.screens.home.Look.select(eclipseStyle.prefs, "palette", 1)
                 viewModel.onEvent(ThemeSettingsEvent.SaveCustomTheme(colors))
                 showCustomThemeDialog = false
             },

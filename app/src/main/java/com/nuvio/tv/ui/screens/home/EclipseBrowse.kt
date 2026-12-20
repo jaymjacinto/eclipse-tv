@@ -66,7 +66,8 @@ internal fun eclipseMinutes(value: String?): Int? {
 internal fun EclipseBrowseSheet(rows: List<CatalogRow>, detail: (String,String,String) -> Unit) {
     var density by remember { mutableIntStateOf(5) }
     val context = LocalContext.current
-    var cinema by remember { mutableStateOf(EclipseBrowse.prefs(context).getBoolean("cinema", false)) }
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
+    var cinema by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipseStyle.prefs.getBoolean("cinema", false)) }
     val initial = remember { FocusRequester() }
     var source by remember { mutableStateOf(EclipseBrowse.initialCatalog) }
     var kind by remember { mutableStateOf(EclipseBrowse.initialKind) }
@@ -192,7 +193,7 @@ internal fun EclipseBrowseSheet(rows: List<CatalogRow>, detail: (String,String,S
                     item { PickTab("Reset") { reset() } }
                     item { PickTab("Cinema",selected = cinema) {
                         cinema = !cinema
-                        EclipseBrowse.prefs(context).edit().putBoolean("cinema",cinema).apply()
+                        eclipseStyle.prefs.edit().putBoolean("cinema",cinema).apply()
                     } }
                     if (chosen != null) item { PickTab("Row") { panel = "row" } }
                 }
@@ -219,7 +220,7 @@ internal fun EclipseBrowseSheet(rows: List<CatalogRow>, detail: (String,String,S
                                     }
                                     "time" -> { minutes = listOf(0,90,120,150)[i]; if (i > 0) kind = "Movies" }
                                     "row" -> chosen?.let {
-                                        EclipseBrowse.prefs(context).edit().putInt(catalogRowKey(it),i).apply()
+                                        eclipseStyle.prefs.edit().putInt("shape_"+com.nuvio.tv.styleId(catalogRowKey(it)),i).apply()
                                         EclipseBrowse.revision++
                                     }
                                 }

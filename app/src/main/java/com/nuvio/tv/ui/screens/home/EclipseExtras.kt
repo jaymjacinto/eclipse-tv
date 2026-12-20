@@ -25,14 +25,15 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun EclipseExtras(rows: List<CatalogRow>) {
     val context = LocalContext.current
-    val prefs = remember { EclipseBrowse.prefs(context) }
-    var ambient by remember { mutableStateOf(prefs.getBoolean("ambient",false)) }
-    DisposableEffect(prefs) {
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
+    val prefs = EclipseBrowse.prefs(context)
+    var ambient by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipseStyle.prefs.getBoolean("ambient",false)) }
+    DisposableEffect(eclipseStyle) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { settings,key ->
             if (key == "ambient") ambient = settings.getBoolean("ambient",false)
         }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        eclipseStyle.prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { eclipseStyle.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var idle by remember { mutableStateOf(false) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -71,8 +72,9 @@ internal fun EclipseExtras(rows: List<CatalogRow>) {
 @Composable
 internal fun EclipseCustomize(close:()->Unit) {
     val context = LocalContext.current
-    val prefs = remember { EclipseBrowse.prefs(context) }
-    var ambient by remember { mutableStateOf(prefs.getBoolean("ambient",false)) }
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
+    val prefs = EclipseBrowse.prefs(context)
+    var ambient by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipseStyle.prefs.getBoolean("ambient",false)) }
     val first = remember { FocusRequester() }
     var flags by remember { mutableStateOf(EclipseSmart.flags) }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
@@ -80,11 +82,11 @@ internal fun EclipseCustomize(close:()->Unit) {
             .padding(22.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Customize Eclipse",color = Lagoon,fontSize = 23.sp)
             val id = com.nuvio.tv.LocalViewerId.current
-            val style = context.getSharedPreferences("eclipse_profiles",0)
+            val style = eclipseStyle.prefs
             Text("App colors",color = Color.White)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("Spotlight", "Use profile theme").forEachIndexed { i, name ->
-                    EclipseChoice(name, selected = Look.read("palette") == i) { Look.select(context, "palette", i) }
+                    EclipseChoice(name, selected = Look.read("palette") == i) { Look.select(style, "palette", i) }
                 }
             }
             Text("Eclipse accent",color = Color.White)
@@ -92,7 +94,7 @@ internal fun EclipseCustomize(close:()->Unit) {
                 listOf("Mint","Ice blue","Purple","Red","Gold").forEachIndexed { i,name ->
                     EclipseChoice(name,if (i == 0) Modifier.focusRequester(first) else Modifier,selected = Lagoon == com.nuvio.tv.accents[i]) {
                         com.nuvio.tv.Lagoon = com.nuvio.tv.accents[i]
-                        style.edit().putInt("spotlight_accent_$id",i).apply()
+                        style.edit().putInt("accent",i).apply()
                     }
                 }
             }
@@ -111,7 +113,7 @@ internal fun EclipseCustomize(close:()->Unit) {
                 color = Color.LightGray, fontSize = 13.sp)
             EclipseChoice(if (ambient) "Ambient after 2 min · On" else "Ambient after 2 min · Off",selected = ambient) {
                 ambient = !ambient
-                prefs.edit().putBoolean("ambient",ambient).apply()
+                eclipseStyle.prefs.edit().putBoolean("ambient",ambient).apply()
             }
             if (Look.read("idle") != 0) Text("Cinema Mode takes priority over Ambient.",color = Lagoon)
             var portraits by remember { mutableStateOf(prefs.getBoolean("wikiPortraits", false)) }

@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 
 
-// The profile picker is shown before a viewer is chosen. Keep scenery device-wide.
+// The picker uses the most recently active profile on this TV.
 private val gradients = listOf(
     "Ink" to Color(0xFF020203),
     "Graphite" to Color(0xFF35373D),
@@ -23,7 +23,7 @@ private val gradients = listOf(
 @Composable
 private fun scenery(profile: Boolean): MutableIntState {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences("halo_scenery", 0) }
+    val prefs = LocalStyle.current.prefs
     val key = if (profile) "gradient_profiles" else "gradient_collections"
     val choice = remember(prefs, key) { mutableIntStateOf(prefs.getInt(key, if (profile) 1 else 2)) }
     DisposableEffect(choice) {
@@ -38,9 +38,9 @@ private fun scenery(profile: Boolean): MutableIntState {
 
 @Composable
 internal fun ScenePicker(profile: Boolean) {
-    val prefs = LocalContext.current.getSharedPreferences("halo_scenery", 0)
+    val prefs = LocalStyle.current.prefs
     val choice = scenery(profile)
-    Text(if (profile) "Profiles  ·  Background on this TV" else "Collections  ·  Background on this TV", color = Color.White)
+    Text(if (profile) "Profiles  ·  Background" else "Collections  ·  Background", color = Color.White)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         gradients.forEachIndexed { index, (label, _) ->
             EclipseChoice(label, selected = choice.intValue == index) {

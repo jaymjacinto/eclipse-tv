@@ -4,7 +4,21 @@ fun main() {
     val hash = "fa".repeat(32)
     fun valid(v: String, channel: UpdateChannel = UpdateChannel.BETA, bytes: Long = 155000000L,
               digest: String = hash, code: Long = 1105) = validRelease(v, code, bytes, digest, channel)
+    check(valid("1.2.0", UpdateChannel.STABLE, code = 1110))
+    check(valid("1.2.0", UpdateChannel.BETA, code = 1110))
+    for (v in listOf("1.1.2","1.1.3-beta.1","1.2.0-beta.1")) check(VersionUtils.isRemoteNewer("1.2.0",v))
+    check(!VersionUtils.isRemoteNewer("1.2.0","1.2.0"))
+    check(com.nuvio.tv.shouldShowRelease(100,200,0,1110))
+    check(!com.nuvio.tv.shouldShowRelease(100,100,0,1110))
+    check(!com.nuvio.tv.shouldShowRelease(100,200,1110,1110))
+    check(!com.nuvio.tv.shouldShowRelease(100,200,1110,1111))
     val rc = "1.1.2-rc.1"
+    check(valid("1.2.0-beta.1",code = 1109))
+    check(VersionUtils.isRemoteNewer("1.2.0-beta.1","1.1.3-beta.1"))
+    check(!valid("1.2.0-beta.1",UpdateChannel.STABLE,code = 1109))
+    check(valid("1.1.3-beta.1",code = 1108))
+    check(VersionUtils.isRemoteNewer("1.1.3-beta.1","1.1.2"))
+    check(!valid("1.1.3-beta.1",UpdateChannel.STABLE,code = 1108))
     check(VersionUtils.isRemoteNewer("1.1.2", "1.1.2-rc.3"))
     check(UpdateChannel.defaultForVersion("1.1.2") == UpdateChannel.STABLE)
     check(UpdateChannel.fromStoredValue("beta") == UpdateChannel.BETA)
@@ -25,5 +39,5 @@ fun main() {
     check(!UpdateBannerPolicy.shouldShow(true, false, true, rc, rc))
     check(UpdateBannerPolicy.shouldShow(true, true, false, rc, rc))
     check(!UpdateBannerPolicy.shouldShow(false, true, true, null, rc))
-    println("20 update metadata, ordering and notification checks passed")
+    println("Release, ordering, notification and one-time screen checks passed")
 }

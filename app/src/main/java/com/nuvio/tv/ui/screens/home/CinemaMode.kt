@@ -30,19 +30,21 @@ internal object Look {
     private val defaults = mapOf("speed" to 2, "shade" to 1, "veil" to 1)
     @Composable fun read(name: String): Int {
         val context = LocalContext.current
-        return remember(revision, name, context) {
-            EclipseBrowse.prefs(context).getInt("view_$name", defaults[name] ?: 0)
+        val eclipseStyle = com.nuvio.tv.LocalStyle.current
+        return remember(revision, name, eclipseStyle, eclipseStyle.revision) {
+            eclipseStyle.prefs.getInt("view_$name", defaults[name] ?: 0)
         }
     }
     @Composable fun duration(ms: Int) = transitionTime(ms, read("speed"))
 
-    fun select(context: android.content.Context, name: String, i: Int) {
-        EclipseBrowse.prefs(context).edit().putInt("view_$name", i).apply()
+    fun select(prefs: android.content.SharedPreferences, name: String, i: Int) {
+        prefs.edit().putInt("view_$name", i).apply()
         revision++
     }
 
     @Composable fun controls() {
         val context = LocalContext.current
+        val eclipseStyle = com.nuvio.tv.LocalStyle.current
         val settings = listOf(
             Triple("idle","Cinema Mode",listOf("Off","10 sec","20 sec","30 sec")),
             Triple("veil","Navigation background",listOf("Clear","Soft","Dark","Solid")),
@@ -57,7 +59,7 @@ internal object Look {
             Text(title, color = Color.White)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 choices.forEachIndexed { i, label ->
-                    EclipseChoice(label,selected = i == selected) { select(context, name, i) }
+                    EclipseChoice(label,selected = i == selected) { select(eclipseStyle.prefs, name, i) }
                 }
             }
         }
@@ -65,12 +67,12 @@ internal object Look {
         Text("Apply a preset to all Home categories. Individual row overrides stay in place.",
             color = Color.LightGray, fontSize = 13.sp)
         val viewer = com.nuvio.tv.LocalViewerId.current
-        val sizes = remember(viewer, CinemaHome.revision) { CinemaHome.read(context, viewer) }
+        val sizes = remember(eclipseStyle, eclipseStyle.revision) { CinemaHome.read(eclipseStyle.prefs) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(CinemaSize.Compact,CinemaSize.Standard,CinemaSize.Cinematic).forEach { size ->
                 val preset = if (size == CinemaSize.Cinematic) cinemaDefaults else cinemaDefaults.mapValues { size }
                 EclipseChoice(size.label,selected = preset.all { (k,v) -> sizes.sizeFor(k,k) == v }) {
-                    CinemaHome.save(context,viewer,sizes + preset)
+                    CinemaHome.save(eclipseStyle.prefs,sizes + preset)
                 }
             }
         }

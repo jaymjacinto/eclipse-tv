@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1107.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.0 APK (156 MB)"></a>
+  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2 APK (156 MB)"></a>
   &nbsp;
-  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.0.0"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.0, build 1107"></a>
+  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.2.0"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2, build 1110"></a>
 </p>
 <p align="center">
-  <strong>Downloader code &nbsp; <a href="https://aftv.news/1403477">1403477</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk">Download 1.2</a></strong> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/releases/latest">Release notes</a> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
@@ -18,6 +18,14 @@
 Pick up an episode from **Continue Watching**, browse your Xperience collections in their own tab, or switch profiles with your remote. Each viewer can choose a background, an accent color and card sizes that are easy to read from the couch.
 
 Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
+
+## New in Eclipse 1.2
+
+**Sync your setup.** Sign into Nuvio and open **Settings → Account → Eclipse Sync**. Start on the TV you want to copy. Choose **Sync now**, wait for confirmation, then select **Restore** on the second TV using the same account and profile. Turn on **Automatic** on each TV for future changes. On first sync, existing cloud choices take priority. To deliberately replace them, select **Upload**.
+
+**Mix banners and posters.** Open **Settings → Appearance → Collections** and choose **Custom**. Preview the size and format for each Xperience row, then choose **Save**. You can also select Automatic, Banners or Posters for every row. If Collections is empty, check the synced Xperience folders on that profile.
+
+**After updating**, Home shows a short introduction once. Press **Got it** or **Back** to dismiss it.
 
 ## Explore the interface
 
@@ -38,11 +46,11 @@ Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/Nuvio
 
 <img align="right" src="assets/eclipse/release-qr.png" width="144" alt="QR code for the latest GitHub release">
 
-1. Open **Downloader** on your TV and enter **1403477** for Eclipse 1.0.
-2. Check that the file is **Eclipse-1107.apk**, then open it.
+1. Open [the signed installer](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk) on your TV or transfer the APK from your phone.
+2. Check that the file is **Eclipse-1110.apk**, then open it.
 3. Approve the Android installation prompt and launch **Eclipse**.
 
-You can also [download the signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1107.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+You can also [download the signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1110.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
 <br clear="right">
 
@@ -53,14 +61,14 @@ Open **Settings → About → Check for updates**. Fresh installs start on Stabl
 <details>
 <summary>Version, compatibility and APK verification</summary>
 
-Eclipse 1.0 appears in Android as **1.1.2 (1107)** to continue the sequence from RC3. The universal APK includes ARM64, ARMv7, x86 and x86_64.
+Android shows **1.2.0 (1110)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
 
 - Package ID is <code>tv.eclipse.preview.cinema</code>.
-- File size is 156,255,466 bytes.
-- SHA-256 for <code>Eclipse-1107.apk</code>
+- File size is 156,317,054 bytes.
+- SHA-256 for <code>Eclipse-1110.apk</code>
 
 ```text
-2f0cdd5f5db7c33d54d6fd6c47a017d01b957edc4b22b1358620612819a08328
+08b90fcf4e03211275037ce5bbb3c4fd96eb49e37e911f89f38ad5b5b90f93f4
 ```
 
 </details>
@@ -73,6 +81,8 @@ Eclipse 1.0 appears in Android as **1.1.2 (1107)** to continue the sequence from
 <summary>Update settings and privacy</summary>
 
 Under **Settings → About → Eclipse update address**, choose **Restore default** and save to reconnect. Clear the address and save to disable the feed.
+
+Eclipse Sync sends the selected preferences and hashed row identifiers to Nuvio for the signed-in profile. It uses a separate settings record. Performance mode, playback preferences, credentials and viewing history are excluded from this record. Disabling a category leaves its existing cloud copy in place.
 
 Update checks contact the configured host for the selected channel. Downloads request the APK by build number. The host receives standard web request information including the device IP address. The default host uses a Cloudflare R2 development endpoint and may be rate limited. Account sync, add-ons and metadata providers contact their respective services. Metadata requests through the Eclipse Worker can include title identifiers and search terms. Keep private API keys on the server.
 
@@ -106,4 +116,4 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [Release instructions](RELEASE.md) · [Change history](ECLIPSE-CHANGES.txt) · [Upstream credits](README-UPSTREAM.md) · [GPL v3 license](LICENSE)
 
-The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.0-source.zip) accompanies the published APK. See the included notices for third-party components.
+The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.0-source.zip) accompanies the published APK. See the included notices for third-party components.

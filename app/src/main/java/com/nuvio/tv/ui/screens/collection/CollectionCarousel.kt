@@ -71,6 +71,7 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
         })
     }
     val ids = remember(rows) { rows.map { it.first().parent } }
+    val layout = collectionLayout(ids)
     val active = rowIndex(ids, activeId)
     // Batch D-pad repeats. Keep pending writes scoped to the outgoing viewer.
     val pending = remember(history, rows) { mutableMapOf<String, String>() }
@@ -147,40 +148,93 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
             Text(current.folder.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Medium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        val list = rememberLazyListState(initialFirstVisibleItemIndex = active)
         val viewport = maxHeight * .70f
-        val rowHeight = if (rows.size == 1) viewport else maxHeight * .55f
-        val cardWidth = rowHeight * .525f
+        val heights = ids.map { id ->
+            val style = layout.resolve(id)
+            val fraction = when {
+                rows.size == 1 && layout.mode == CardFormat.POSTER -> .70f
+                rows.size == 1 -> .58f
+                style.format == CardFormat.BANNER -> .30f
+                layout.mode == CardFormat.CUSTOM -> .40f
+                else -> .55f
+            }
+            minOf(viewport, maxHeight * (fraction * style.size.scale))
+        }
+        // Leave the previous row in view at the end whenever both fit together.
+        val anchor = if (active > 0 && active == ids.lastIndex &&
+            heights[active - 1] + heights[active] <= viewport) active - 1 else active
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = anchor)
         val still = Look.read("speed") == 0
-        LaunchedEffect(active, ids, viewer, still) {
-            if (still || low || abs(list.firstVisibleItemIndex - active) > 1) list.scrollToItem(active)
-            else list.animateScrollToItem(active)
+        LaunchedEffect(anchor, ids, viewer, still, layout) {
+            if (still || low || abs(list.firstVisibleItemIndex - anchor) > 1) list.scrollToItem(anchor)
+            else list.animateScrollToItem(anchor)
         }
         LazyColumn(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(viewport),
             state = list, userScrollEnabled = false,
-            contentPadding = PaddingValues(bottom = viewport - rowHeight)
+            contentPadding = PaddingValues(bottom = viewport - heights.last())
         ) {
             items(rows.size, key = { ids[it] }) { i ->
                 val row = rows[i]
                 CollectionRow(row, rowPosition(positions[ids[i]] ?: 0, row.size),
-                    i == active && focused, low, cardWidth, rowHeight)
+                    i == active && focused, low, layout.resolve(ids[i]), heights[i])
             }
         }
     }
 }
 
 @Composable
+internal fun CollectionPreview(group: com.nuvio.tv.domain.model.Collection, style: RowLayout, low: Boolean) {
+    val slides = remember(group) {
+        group.folders.map { Slide(group.id, group.title, it, group.backdropImageUrl) }
+    }
+    val middle = if (slides.size < 5) (slides.size - 1) / 2 else 0
+    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Color(0xff03090d))
+        .padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+        val factor = if (style.format == CardFormat.BANNER) .60f else .82f
+        CollectionRow(slides, middle, true, low, style, maxHeight * factor * style.size.scale, preview = true)
+    }
+}
+
+@Composable
 private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: Boolean,
-                          width: Dp, rowHeight: Dp) {
+                          style: RowLayout, rowHeight: Dp, preview: Boolean = false) {
     val count = slides.size
     val index = carouselIndex(pos, count)
     val current = slides[index]
-    val height = rowHeight * .76f
     val displayDensity = androidx.compose.ui.platform.LocalDensity.current
-    // Match the largest visible card at this TV density. Round up to reduce size variants.
-    val artWidth = with(displayDensity) { coverWidth(width.roundToPx()) }
-    val artHeight = artWidth * 3 / 2
+    val automatic = style.format == CardFormat.AUTO
+    val banner = style.format == CardFormat.BANNER
+    val ratios = remember(slides) { mutableStateMapOf<String, Float>() }
+    val heightLimit = minOf(rowHeight * .76f, (rowHeight - 32.dp).coerceAtLeast(1.dp))
+    val dimensions = remember(slides, style, heightLimit) {
+        derivedStateOf {
+            slides.map { slide ->
+                val ratio = when {
+                    banner -> 16f/9
+                    automatic -> ratios[slide.folder.id] ?: slide.folder.tileShape.aspectRatio()
+                    else -> 2f/3
+                }
+                val h = if (automatic && ratio > 1f) heightLimit * .75f else heightLimit
+                h * ratio to h
+            }
+        }
+    }.value
+    val widths = remember(dimensions, displayDensity) {
+        with(displayDensity) { dimensions.map { it.first.toPx() } }
+    }
+    // Keep the request stable while Automatic learns the decoded image dimensions.
+    val target = with(displayDensity) { heightLimit.roundToPx() }
+    val artWidth = when {
+        automatic -> target.coerceIn(240, if (low) 420 else 640)
+        banner -> (target * 16 / 9).coerceIn(240, if (low) 480 else 800)
+        else -> coverWidth(target * 2 / 3)
+    }
+    val artHeight = when {
+        automatic -> artWidth
+        banner -> artWidth * 9 / 16
+        else -> artWidth * 3 / 2
+    }
     val corners = Look.read("corners")
     val shape = remember(corners) {
         RoundedCornerShape(when (corners) {
@@ -199,15 +253,17 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
         }
         val position = key(count, slides) { animateFloatAsState(pos.toFloat(), tween(if (low) 0 else Look.duration(185)), label = "Collection position") }
         for (slot in carouselSlots(pos, count)) {
-            val slide = slides[carouselIndex(slot, count)]
+            val cardIndex = carouselIndex(slot, count)
+            val slide = slides[cardIndex]
+            val (width, height) = dimensions[cardIndex]
             key(slot, slide.parent, slide.folder.id) {
                 val selected = slot == pos && focused
-                Box(Modifier.offset(y = rowHeight * .008f).size(width, height)
+                Box(Modifier.offset(y = maxOf(0.dp, 24.dp - (rowHeight - height) / 2)).size(width, height)
                     .zIndex(-abs(slot - pos).toFloat() + 4f)
                     .graphicsLayer {
                         val d = (slot - position.value).coerceIn(-3f, 3f)
                         val distance = abs(d)
-                        translationX = size.width * (1.012f * d)
+                        translationX = slotOffset(slot, position.value, widths)
                         val scale = 1f - .085f * distance.coerceAtMost(1.65f)
                         scaleX = scale
                         scaleY = scale
@@ -221,11 +277,11 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
                             scaleY = 1.03f
                         }.background(Lagoon.copy(alpha = .06f), shape))
                     }
-                    val options = slide.art.cards
+                    val options = if (banner) slide.art.ambient else slide.art.cards
                     var attempt by remember(options) { mutableIntStateOf(0) }
                     val image = options.getOrNull(attempt)
                     val cover = image != null && image == slide.art.cover
-                    val animation = focusArtwork(slide.folder.focusGifUrl, slide.folder.focusGifEnabled, selected, low)
+                    val animation = focusArtwork(slide.folder.focusGifUrl, slide.folder.focusGifEnabled, selected, low || preview)
                     Box(Modifier.fillMaxSize().clip(shape).background(Color(0xff10191a))
                         .then(if (selected) Modifier.border(2.dp, Lagoon, shape) else Modifier),
                         contentAlignment = Alignment.Center) {
@@ -235,7 +291,9 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
                         if (image != null) key(image) {
                             Art(image, artWidth, artHeight, Modifier.fillMaxSize(),
                                 ContentScale.Crop,
-                                ready = { loaded = true }) {
+                                dimensions = { w, h ->
+                                    if (automatic) ratios[slide.folder.id] = artworkRatio(w, h, slide.folder.tileShape.aspectRatio())
+                                }, ready = { loaded = true }) {
                                 if (options.getOrNull(attempt) == image) attempt++
                             }
                         }
@@ -263,11 +321,14 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
 
 @Composable
 private fun Art(url: String?, w: Int, h: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop,
-                ready: () -> Unit = {}, failed: () -> Unit = {}) {
+                dimensions: ((Int, Int) -> Unit)? = null, ready: () -> Unit = {}, failed: () -> Unit = {}) {
     val context = LocalContext.current
     val request = remember(context, url, w, h) {
         ImageRequest.Builder(context).data(url).size(w,h).build()
     }
     AsyncImage(model = request, contentDescription = null, modifier = modifier,
-        contentScale = scale, onSuccess = { ready() }, onError = { failed() })
+        contentScale = scale, onSuccess = {
+            dimensions?.invoke(it.result.image.width, it.result.image.height)
+            ready()
+        }, onError = { failed() })
 }

@@ -36,7 +36,7 @@ fun StartupSplashScreen(
     brandWordmarkRes: Int? = null,
     modifier: Modifier = Modifier
 ) {
-    val preferences = LocalContext.current.getSharedPreferences("eclipse_rows",0)
+    val preferences = com.nuvio.tv.LocalStyle.current.prefs
     val animate = remember { preferences.getBoolean("introMotion", true) && preferences.getInt("view_speed", 2) != 0 }
     val orbit = remember { androidx.compose.animation.core.Animatable(if (animate) 0f else 1f) }
     androidx.compose.runtime.LaunchedEffect(Unit) {

@@ -164,8 +164,9 @@ internal fun ModernHomeRowsList(
     val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
     val viewer = com.nuvio.tv.LocalViewerId.current
-    val sizes = remember(viewer,CinemaHome.revision) { CinemaHome.read(context,viewer) }
-    LaunchedEffect(viewer,carouselRows) {
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
+    val sizes = remember(eclipseStyle,eclipseStyle.revision) { CinemaHome.read(eclipseStyle.prefs) }
+    LaunchedEffect(eclipseStyle,viewer,carouselRows) {
         val samples = carouselRows.list.map { row ->
             CinemaRow(row.cinemaKey(),row.title,row.cinemaGroup(),
                 row.items.list.take(5).mapNotNull { it.imageUrl?.takeIf(String::isNotBlank) })
@@ -204,7 +205,7 @@ internal fun ModernHomeRowsList(
                             .getOrNull(lastVisibleRowIndex + rowOffset) ?: continue
                         for (i in 0 until minOf(prefetchItemsPerRow, row.items.list.size)) {
                             val item = row.items.list[i]
-                            val wide = when (if(row.catalogId==null) 0 else EclipseBrowse.shape(context,row.key)) {
+                            val wide = when (if(row.catalogId==null) 0 else eclipseStyle.shape(row.key)) {
                                 1 -> false
                                 2 -> true
                                 else -> eclipseWideRow(useLandscapePosters, row.apiType)
@@ -392,8 +393,8 @@ internal fun ModernHomeRowsList(
                 key = { index, row -> "${row.key}_$index" },
                 contentType = { _, row -> row.apiType ?: "modern_home_row" }
             ) { _, original ->
-                val shape = remember(original.key, EclipseBrowse.revision) {
-                    if (original.catalogId == null) 0 else EclipseBrowse.shape(context, original.key)
+                val shape = remember(eclipseStyle, original.key, EclipseBrowse.revision) {
+                    if (original.catalogId == null) 0 else eclipseStyle.shape( original.key)
                 }
                 val row = remember(original, shape) {
                     if (shape == 0) original else original.withShape(shape == 2)

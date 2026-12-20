@@ -1,0 +1,76 @@
+package com.nuvio.tv
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.*
+import com.nuvio.tv.ui.screens.home.EclipseBrowse
+
+internal val LocalStyle = staticCompositionLocalOf<EclipseStyle> { error("Eclipse profile unavailable") }
+
+internal class EclipseStyle(context: Context, val account: String?, val id: Int) {
+    private val owner = account?.let(::styleId) ?: "guest"
+    val prefs: SharedPreferences = context.getSharedPreferences("eclipse12_${owner}_$id",0)
+    var revision by mutableIntStateOf(0)
+    var applyingCloud = false
+    var syncRevision by mutableIntStateOf(0)
+    var busy by mutableStateOf(false)
+    var message by mutableStateOf("")
+    var changed by mutableIntStateOf(0)
+    fun enabled() = prefs.getBoolean("_auto",false)
+    fun parts() = SyncPart.entries.filter { prefs.getBoolean("_sync_$it",true) }
+    fun snapshot() = prefs.all.mapNotNull { (k,v) ->
+        if (StyleRules.valid(k,v.toString())) k to v.toString() else null
+    }.toMap()
+    fun shape(key: String) = prefs.getInt("shape_"+styleId(key),0)
+    fun set(editor: SharedPreferences.Editor, k: String, value: String) {
+        require(StyleRules.valid(k,value))
+        when {
+            k in StyleRules.limits || k.startsWith("shape_") -> editor.putInt(k,value.toInt())
+            k in StyleRules.flags -> editor.putBoolean(k,value.toBooleanStrict())
+            else -> editor.putString(k,value)
+        }
+    }
+    val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != null && key.startsWith("_")) {
+            syncRevision++
+        } else if (key != null) {
+            revision++
+            if (!applyingCloud) changed++
+            if (key.startsWith("shape_")) EclipseBrowse.revision++
+            if (key == "accent") Lagoon = accents.getOrElse(prefs.getInt("accent",0)) { accents.first() }
+        }
+    }
+    init {
+        if (!prefs.contains("_migrated")) {
+            val legacy = context.getSharedPreferences("eclipse_rows",0)
+            val claimed = legacy.getString("_firstOwner",null)
+            if (account != null && claimed == null) legacy.edit().putString("_firstOwner",owner).apply()
+            val edit = prefs.edit()
+            fun copy(k:String, value:Any?) {
+                if (value != null && StyleRules.valid(k,value.toString())) set(edit,k,value.toString())
+            }
+            if (claimed == null || claimed == owner) {
+                val colors = context.getSharedPreferences("eclipse_profiles",0)
+                copy("accent",colors.getInt("spotlight_accent_$id",colors.getInt("accent_$id",0)))
+                val sky = context.getSharedPreferences("halo_scenery",0)
+                copy("gradient_profiles",sky.getInt("gradient_profiles",1))
+                copy("gradient_collections",sky.getInt("gradient_collections",2))
+                legacy.all.forEach { (k,v) ->
+                    if (k in StyleRules.limits || k in StyleRules.flags) copy(k,v)
+                    else if (v is Int && k.contains('_') && !k.startsWith("view_")) copy("shape_"+styleId(k),v)
+                }
+                context.getSharedPreferences("cinema_home_$id",0).all.forEach { (k,v) ->
+                    copy(if (k.startsWith("row:")) "home_"+styleId(k.removePrefix("row:")) else k,v)
+                }
+                context.getSharedPreferences("eclipse_rows_$id",0).all.forEach { (k,v) ->
+                    when {
+                        k == "layout" -> copy(k,v)
+                        k.startsWith("size_") || k.startsWith("format_") ->
+                            copy(k.substringBefore('_')+"_"+styleId(k.substringAfter('_')),v)
+                    }
+                }
+            }
+            edit.putBoolean("_migrated",true).apply()
+        }
+    }
+}
