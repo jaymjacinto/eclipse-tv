@@ -8,15 +8,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 
 class ContinueWatchingImageModelTest {
-
-    @Before
-    fun clearBrokenUrls() {
-        brokenImageUrls.clear()
-    }
 
     private fun inProgress(
         poster: String? = null,
@@ -76,12 +70,9 @@ class ContinueWatchingImageModelTest {
 
     @Test
     fun `poster style does not fall back to the thumbnail when the poster url is broken`() {
-        brokenImageUrls.add("poster.jpg")
         val item = inProgress(poster = "poster.jpg", backdrop = null, thumbnail = "thumb.jpg")
-
-        assertNull(
-            continueWatchingImageModel(item, useEpisodeThumbnails = false, preferPosterArtwork = true)
-        )
+        assertTrue(continueWatchingArtwork(item, false, true).drop(1).isEmpty())
+        assertEquals("poster.jpg", continueWatchingImageModel(item, false, true))
     }
 
     @Test

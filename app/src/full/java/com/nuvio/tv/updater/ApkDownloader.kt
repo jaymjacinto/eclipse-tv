@@ -1,5 +1,7 @@
 package com.nuvio.tv.updater
 
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -17,7 +19,8 @@ class ApkDownloader @Inject constructor(
         destinationFile: File,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit
     ): Result<File> {
-        return runCatching {
+        suspend fun attempt(): Result<File> = runCatching {
+            currentCoroutineContext().ensureActive()
             destinationFile.parentFile?.mkdirs()
             if (destinationFile.exists()) destinationFile.delete()
 
@@ -39,6 +42,7 @@ class ApkDownloader @Inject constructor(
                         var reported = 0L
                         var downloaded = 0L
                         while (true) {
+                            currentCoroutineContext().ensureActive()
                             val read = input.read(buffer)
                             if (read <= 0) break
                             output.write(buffer, 0, read)
@@ -49,6 +53,7 @@ class ApkDownloader @Inject constructor(
                                 onProgress(downloaded, total)
                             }
                         }
+                        if (total != null && downloaded != total) throw java.io.EOFException()
                         output.flush()
                     }
                 }
@@ -56,5 +61,13 @@ class ApkDownloader @Inject constructor(
 
             destinationFile
         }.onFailure { destinationFile.delete() }
+        val first = attempt()
+        currentCoroutineContext().ensureActive()
+        if (first.exceptionOrNull() !is java.io.IOException) return first
+        kotlinx.coroutines.delay(1500)
+        onProgress(0, null)
+        val second = attempt()
+        currentCoroutineContext().ensureActive()
+        return second
     }
 }

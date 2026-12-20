@@ -11,19 +11,9 @@ internal fun formatContinueWatchingProgressLabel(
     hoursMinLeftLabel: String,
     minLeftLabel: String
 ): String {
-    val effectiveDuration = progress.duration
-    val effectivePosition = if (progress.position > 0L) {
-        progress.position
-    } else if (effectiveDuration > 0L && progress.progressPercent != null) {
-        // Trakt provides only a percentage without position/duration from playback.
-        // Derive position from the explicit percent so remaining time is correct.
-        (effectiveDuration * (progress.progressPercent / 100f)).toLong()
-    } else {
-        0L
-    }
-
-    if (effectiveDuration <= 0L) {
-        val percentWatched = (progress.progressPercentage * 100f)
+    val remainingMs = remainingTimeMs(progress.duration, progress.position, progress.progressPercent)
+    if (remainingMs == null) {
+        val percentWatched = ((progress.progressPercentage.takeIf { it.isFinite() } ?: 0f) * 100f)
             .roundToInt()
             .coerceIn(0, 100)
         return if (percentWatched > 0) {
@@ -33,7 +23,6 @@ internal fun formatContinueWatchingProgressLabel(
         }
     }
 
-    val remainingMs = (effectiveDuration - effectivePosition).coerceAtLeast(0)
     val totalMinutes = TimeUnit.MILLISECONDS.toMinutes(remainingMs)
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60

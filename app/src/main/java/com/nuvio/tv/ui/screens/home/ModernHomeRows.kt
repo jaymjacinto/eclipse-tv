@@ -300,7 +300,7 @@ private fun ModernCatalogRowItem(
         latestOnFocused()
 
         val targetEventId = focusEventId
-        delay(MODERN_HORIZONTAL_FOCUS_DEBOUNCE_MS)
+        if (item.heroPreview.backdrop != null) delay(MODERN_HORIZONTAL_FOCUS_DEBOUNCE_MS)
         if (!isCardFocused || focusEventId != targetEventId) {
             return@LaunchedEffect
         }
@@ -1094,11 +1094,12 @@ private fun ModernCarouselCard(
     } else {
         item.imageUrl ?: item.heroPreview.poster ?: item.heroPreview.backdrop
     }
-    val imageUrl = when {
-        payload == null -> baseImageUrl
-        !payload.focusGifEnabled -> baseImageUrl
-        else -> baseImageUrl
+    val options = remember(item, baseImageUrl, useLandscapeOverlayTreatment) {
+        artworkCandidates(baseImageUrl, item.imageUrl, item.heroPreview.backdrop,
+            item.heroPreview.poster, item.metaPreview?.rawPosterUrl)
     }
+    var attempt by com.nuvio.tv.ui.rememberArtworkAttempt(options, item.key)
+    val imageUrl = options.getOrNull(attempt)
     // GIF overlay: shown on top of the base image only when focused and loaded
     val focusGifUrl = when {
         payload == null -> null
@@ -1125,7 +1126,7 @@ private fun ModernCarouselCard(
     }
 
     val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
-    var customPosterLoadFailed by remember(imageUrl) { mutableStateOf(false) }
+    val customPosterLoadFailed = attempt > 0
     val imageModel = remember(context, imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
         imageUrl?.let {
             val builder = ImageRequest.Builder(context)
@@ -1293,7 +1294,7 @@ private fun ModernCarouselCard(
 
                 Box(modifier = mediaLayerModifier) {
                     val isPlaceholderItem = item.imageUrl.isPlaceholder()
-                    if (isPlaceholderItem) {
+                    if (isPlaceholderItem && options.isEmpty()) {
                         // Horizontal sweeping shimmer for placeholder cards
                         val effectivePlaceholderShimmerOffsetState =
                             placeholderShimmerOffsetState ?: rememberPlaceholderShimmerOffsetState(
@@ -1314,9 +1315,7 @@ private fun ModernCarouselCard(
                             fallback = backgroundPainter,
                             contentScale = imageContentScale,
                             onError = {
-                                if (!item.metaPreview?.landscapePoster.isNullOrBlank() || !item.metaPreview?.rawPosterUrl.isNullOrBlank()) {
-                                    customPosterLoadFailed = true
-                                }
+                                if (imageUrl != null && options.getOrNull(attempt) == imageUrl) attempt++
                             }
                         )
                     } else if (isCollectionFolder && !payload?.coverEmoji.isNullOrBlank()) {

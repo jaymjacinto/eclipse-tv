@@ -53,7 +53,8 @@ class CollectionSyncService @Inject constructor(
     suspend fun pushToRemote(): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val profileId = profileManager.activeProfileId.value
-            val json = collectionsDataStore.exportCurrentProfileJson()
+            val owner = checkNotNull(authManager.currentUserId)
+            val json = collectionsDataStore.exportCurrentProfileJson(profileId)
 
             val collectionsJsonElement = if (json.isNullOrBlank()) {
                 JsonArray(emptyList())
@@ -68,6 +69,7 @@ class CollectionSyncService @Inject constructor(
             }
 
             withJwtRefreshRetry {
+                check(owner == authManager.currentUserId && profileId == profileManager.activeProfileId.value)
                 postgrest.rpc("sync_push_collections", params)
             }
 
@@ -86,16 +88,19 @@ class CollectionSyncService @Inject constructor(
     suspend fun pullFromRemote(): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val profileId = profileManager.activeProfileId.value
-
+            val owner = checkNotNull(authManager.currentUserId)
+            fun current() = owner == authManager.currentUserId && profileId == profileManager.activeProfileId.value
+            val expected = collectionsDataStore.exportCurrentProfileJson(profileId)
             val params = buildJsonObject {
                 put("p_profile_id", profileId)
             }
 
             val response = withJwtRefreshRetry {
+                check(current())
                 postgrest.rpc("sync_pull_collections", params)
             }
             val rows = response.decodeList<SupabaseCollectionBlob>()
-            val blob = rows.firstOrNull()
+            val blob = rows.singleOrNull()?.takeIf { it.profileId == profileId && current() }
             if (blob == null) {
                 Log.d(TAG, "No remote collections for profile $profileId; keeping local")
                 return@withContext Result.success(false)
@@ -104,29 +109,16 @@ class CollectionSyncService @Inject constructor(
             val remoteJson = blob.collectionsJson.toString()
             val remoteCollections = collectionsDataStore.importFromJson(remoteJson)
 
-            // Preserve local if remote is empty but local has data
-            val localCollections = collectionsDataStore.getCurrentCollections()
-            if (remoteCollections.isEmpty() && localCollections.isNotEmpty()) {
-                Log.w(TAG, "Remote collections empty while local has ${localCollections.size}; preserving local")
-                return@withContext Result.success(false)
-            }
-
-            // Check if different
-            val localJson = collectionsDataStore.exportCurrentProfileJson() ?: ""
-            if (remoteJson == localJson) {
-                Log.d(TAG, "Remote collections already match local for profile $profileId")
-                return@withContext Result.success(false)
-            }
-
+            val confirmedEmpty = blob.collectionsJson == JsonArray(emptyList()) && !blob.updatedAt.isNullOrBlank()
+            if (remoteCollections.isEmpty() && !confirmedEmpty) return@withContext Result.success(false)
             isSyncingFromRemote = true
             try {
-                collectionsDataStore.setCollections(remoteCollections)
+                Result.success(collectionsDataStore.applyRemoteCollections(
+                    profileId, expected, remoteCollections, confirmedEmpty, owner, ::current
+                ))
             } finally {
                 isSyncingFromRemote = false
             }
-
-            Log.d(TAG, "Applied ${remoteCollections.size} remote collections for profile $profileId")
-            Result.success(true)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to pull collections from remote", e)
             Result.failure(e)
@@ -140,9 +132,12 @@ class CollectionSyncService @Inject constructor(
         if (isSyncingFromRemote) return
         if (!authManager.isAuthenticated) return
         pushJob?.cancel()
+        val owner = authManager.currentUserId
+        val profileId = profileManager.activeProfileId.value
         pushJob = scope.launch {
             delay(500)
-            pushToRemote()
+            if (owner == authManager.currentUserId && profileId == profileManager.activeProfileId.value)
+                pushToRemote()
         }
     }
 }

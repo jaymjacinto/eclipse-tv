@@ -181,6 +181,29 @@ class HomeViewModel @Inject constructor(
     internal val _lastEnrichedPreview = MutableStateFlow<MetaPreview?>(null)
     val lastEnrichedPreview: StateFlow<MetaPreview?> = _lastEnrichedPreview.asStateFlow()
 
+    // This cache holds URLs only. Profile/settings resets invalidate pending callbacks too.
+    internal data class ArtIndex(val generation: Long = 0, val urls: Map<Triple<Boolean, String, String>, String> = emptyMap())
+    internal val earlyArt = MutableStateFlow(ArtIndex())
+    internal fun resetEarlyArt() = earlyArt.update { ArtIndex(it.generation + 1) }
+    internal fun earlyArtReceiver(cw: Boolean, type: String, id: String, language: String): ((String) -> Unit)? {
+        val generation = earlyArt.value.generation
+        val settings = currentTmdbSettings
+        if (!settings.enabled || !settings.useArtwork || language != settings.language ||
+            !(if (cw) settings.enrichContinueWatching else settings.modernHomeEnabled)) return null
+        val key = Triple(cw, type.lowercase(), id)
+        return { url ->
+            earlyArt.update { old ->
+                if (old.generation != generation || old.urls[key] == url || url.isBlank()) old
+                else {
+                    val entries = LinkedHashMap(old.urls)
+                    entries[key] = url
+                    if (entries.size > 128) entries.remove(entries.keys.first())
+                    old.copy(urls = entries)
+                }
+            }
+        }
+    }
+
     internal val _enrichedPreviews = MutableStateFlow<Map<String, MetaPreview>>(emptyMap())
     val enrichedPreviews: StateFlow<Map<String, MetaPreview>> = _enrichedPreviews.asStateFlow()
 
@@ -388,6 +411,7 @@ class HomeViewModel @Inject constructor(
             var previousProfileId = profileManager.activeProfileId.value
             profileManager.activeProfileId.collect { newId ->
                 if (newId != previousProfileId) {
+                    resetEarlyArt()
                     previousProfileId = newId
                     // Cancel old pipeline — prevents racing writes from stale coroutines.
                     cwPipelineJob?.cancel()

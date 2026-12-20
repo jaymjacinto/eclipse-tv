@@ -110,7 +110,7 @@ internal fun CinemaPause(available: Boolean, ratings: Boolean, preview: () -> He
         var visible by remember { mutableStateOf(false) }
         val fade = animateFloatAsState(if (visible) 1f else 0f, tween(Look.duration(360)),label = "Cinema fade")
         val context = LocalContext.current
-        val candidates = remember(title) { artworkCandidates(title.backdrop,title.imageUrl,title.poster) }
+        val candidates = remember(title) { listOfNotNull(originalBackdrop(title.backdrop)) }
         var index by remember(title) { mutableIntStateOf(0) }
         val shade = Look.read("shade")
         Box(Modifier.fillMaxSize().focusRequester(focus).onPreviewKeyEvent {

@@ -118,8 +118,30 @@ class CollectionsDataStore @Inject constructor(
         return parseCollections(prefs[collectionsKey])
     }
 
-    suspend fun exportCurrentProfileJson(): String? {
-        val prefs = store().data.first()
+    // Apply only to the original profile, and only if it hasn't been edited during the RPC.
+    internal suspend fun applyRemoteCollections(profileId: Int, expected: String?, incoming: List<Collection>,
+                                                confirmedEmpty: Boolean, account: String, current: () -> Boolean): Boolean {
+        val marker = stringPreferencesKey("synced_collections")
+        val replacement = incoming.takeIf { it.isNotEmpty() }?.let { exportToJson(it) }
+        fun stamp(json: String?) = com.nuvio.tv.styleId(account) + ":" +
+            android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(json.orEmpty().toByteArray()), android.util.Base64.NO_WRAP)
+        var changed = false
+        store(profileId).edit { prefs ->
+            if (!current() || prefs[collectionsKey] != expected) return@edit
+            // A missing/invalid row or a first sync must never erase locally created folders.
+            if (replacement == null && (!confirmedEmpty || prefs[marker] != stamp(expected))) return@edit
+            if (replacement != expected) {
+                if (replacement == null) prefs.remove(collectionsKey) else prefs[collectionsKey] = replacement
+                changed = true
+            }
+            prefs[marker] = stamp(replacement)
+        }
+        return changed
+    }
+
+    suspend fun exportCurrentProfileJson(profileId: Int = profileManager.activeProfileId.value): String? {
+        val prefs = store(profileId).data.first()
         return prefs[collectionsKey]
     }
 

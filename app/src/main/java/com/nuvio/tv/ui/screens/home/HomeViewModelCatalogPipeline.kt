@@ -90,7 +90,9 @@ internal fun HomeViewModel.observeTmdbSettingsPipeline() {
         tmdbSettingsDataStore.settings
             .collectLatest { settings ->
                 val languageChanged = currentTmdbSettings.language != settings.language
+                val resetArt = currentTmdbSettings != settings
                 currentTmdbSettings = settings
+                if (resetArt) resetEarlyArt()
                 val tmdbEnabledForLayout = settings.enabled &&
                     (_uiState.value.homeLayout != HomeLayout.MODERN || settings.modernHomeEnabled)
                 val enrichEnabled = tmdbEnabledForLayout || externalMetaPrefetchEnabled

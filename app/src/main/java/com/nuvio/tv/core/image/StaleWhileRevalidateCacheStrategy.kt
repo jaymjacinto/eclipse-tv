@@ -58,6 +58,8 @@ class StaleWhileRevalidateCacheStrategy(
         networkRequest: NetworkRequest,
         options: Options,
     ): CacheStrategy.ReadResult {
+        // A cached 404 or other error is never a usable stale image.
+        if (cacheResponse.code !in 200..299) return CacheStrategy.ReadResult(networkRequest)
         val delegateResult = delegate.read(cacheResponse, networkRequest, options)
         if (delegateResult.response != null) return delegateResult
 

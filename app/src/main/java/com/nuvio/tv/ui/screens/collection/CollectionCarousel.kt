@@ -62,19 +62,22 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val viewer = LocalViewerId.current
-    val history = remember(context, viewer) { context.getSharedPreferences("eclipse_rows_$viewer", 0) }
-    var activeId by rememberSaveable(viewer) { mutableStateOf(history.getString("group", null)) }
-    var positions by remember(viewer, rows) {
-        mutableStateOf(rows.associate { row ->
-            val group = row.first().parent
-            group to restoreCard(row.map { it.folder.id },history.getString("folder_$group", null))
+    val owner = LocalStyle.current.account?.let(::styleId) ?: "guest"
+    val historyName = "eclipse_rows_${owner}_$viewer"
+    val history = remember(context, historyName) { context.getSharedPreferences(historyName, 0) }
+    var activeId by remember(history) { mutableStateOf(history.getString("group", null)) }
+    val folders = remember(rows) { rows.associate { row -> row.first().parent to row.map { it.folder.id } } }
+    val ids = remember(rows) { rows.map { it.first().parent } }
+    val pending = remember(history) { mutableMapOf<String, String>() }
+    var positions by remember(history, folders) {
+        mutableStateOf(folders.mapValues { (group, cards) ->
+            restoreCard(cards, pending["folder_$group"] ?: history.getString("folder_$group", null))
         })
     }
-    val ids = remember(rows) { rows.map { it.first().parent } }
     val layout = collectionLayout(ids)
     val active = rowIndex(ids, activeId)
     // Batch D-pad repeats. Keep pending writes scoped to the outgoing viewer.
-    val pending = remember(history, rows) { mutableMapOf<String, String>() }
+    val lastMove = remember(history) { longArrayOf(0L) }
     fun flush() {
         if (pending.isEmpty()) return
         val editor = history.edit()
@@ -82,9 +85,8 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
         editor.apply()
         pending.clear()
     }
-    DisposableEffect(pending, history, rows) { onDispose { flush() } }
-    LaunchedEffect(viewer, activeId, positions, rows) {
-        activeId?.let { pending["group"] = it }
+    DisposableEffect(pending, history) { onDispose { flush() } }
+    LaunchedEffect(history, activeId, positions, ids) {
         delay(260)
         flush()
     }
@@ -104,6 +106,17 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
         .focusRequester(LocalContentFocusRequester.current).focusRequester(requester)
         .onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionLeft ||
+                    event.key == Key.DirectionRight || event.key == Key.DirectionUp || event.key == Key.DirectionDown)) {
+                val press = event.nativeKeyEvent
+                if (press.repeatCount > 0 && press.eventTime - lastMove[0] < 75L) return@onPreviewKeyEvent true
+                lastMove[0] = press.eventTime
+            }
+            // Use current state even for two remote events within one frame.
+            val active = rowIndex(ids, activeId)
+            val slides = rows.getOrNull(active).orEmpty()
+            val pos = rowPosition(ids.getOrNull(active)?.let { positions[it] } ?: 0, slides.size)
+            val current = slides.getOrNull(carouselIndex(pos, slides.size))
             when (event.key) {
                 Key.DirectionLeft, Key.DirectionRight -> {
                     val delta = if (event.key == Key.DirectionRight) 1 else -1
@@ -121,12 +134,12 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
                 }
                 Key.DirectionDown -> {
                     if (event.type == KeyEventType.KeyDown && active < rows.lastIndex)
-                        activeId = ids[active + 1]
+                        activeId = ids[active + 1].also { pending["group"] = it }
                     true
                 }
                 Key.DirectionUp -> {
                     if (event.type == KeyEventType.KeyDown) {
-                        if (active > 0) activeId = ids[active - 1] else menu?.invoke()
+                        if (active > 0) activeId = ids[active - 1].also { pending["group"] = it } else menu?.invoke()
                     }
                     active > 0 || menu != null
                 }
@@ -149,7 +162,7 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val viewport = maxHeight * .70f
-        val heights = ids.map { id ->
+        val heights = remember(ids, layout, viewport) { ids.map { id ->
             val style = layout.resolve(id)
             val fraction = when {
                 rows.size == 1 && layout.mode == CardFormat.POSTER -> .70f
@@ -159,7 +172,7 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
                 else -> .55f
             }
             minOf(viewport, maxHeight * (fraction * style.size.scale))
-        }
+        } }
         // Leave the previous row in view at the end whenever both fit together.
         val anchor = if (active > 0 && active == ids.lastIndex &&
             heights[active - 1] + heights[active] <= viewport) active - 1 else active
@@ -278,7 +291,7 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
                         }.background(Lagoon.copy(alpha = .06f), shape))
                     }
                     val options = if (banner) slide.art.ambient else slide.art.cards
-                    var attempt by remember(options) { mutableIntStateOf(0) }
+                    var attempt by com.nuvio.tv.ui.rememberArtworkAttempt(options, slide.folder.id)
                     val image = options.getOrNull(attempt)
                     val cover = image != null && image == slide.art.cover
                     val animation = focusArtwork(slide.folder.focusGifUrl, slide.folder.focusGifEnabled, selected, low || preview)

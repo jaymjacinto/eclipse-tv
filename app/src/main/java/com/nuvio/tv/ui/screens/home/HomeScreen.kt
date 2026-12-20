@@ -691,6 +691,7 @@ private fun ModernHomeRoute(
         scrollToTopTrigger = scrollToTopTrigger,
         enrichingItemId = enrichingItemId,
         enrichedPreviews = enrichedPreviews,
+        earlyArt = viewModel.earlyArt.collectAsStateWithLifecycle(),
         failedEnrichmentIds = failedEnrichmentIds,
         trailerPreviewUrls = viewModel.trailerPreviewUrls,
         trailerPreviewAudioUrls = viewModel.trailerPreviewAudioUrls,

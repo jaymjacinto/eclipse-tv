@@ -56,7 +56,11 @@ class TmdbMetadataService(
     // In-memory caches
     private val enrichmentCache = ConcurrentHashMap<String, TmdbEnrichment>()
     private val episodeCache = ConcurrentHashMap<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
-    private val enrichmentInFlight = ConcurrentHashMap<String, CompletableDeferred<TmdbEnrichment?>>()
+    private class TitleRequest {
+        val backdrop = CompletableDeferred<String?>()
+        val result = CompletableDeferred<TmdbEnrichment?>()
+    }
+    private val enrichmentInFlight = ConcurrentHashMap<String, TitleRequest>()
     private val episodeInFlight = ConcurrentHashMap<String, CompletableDeferred<Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>>()
     private val personCache = ConcurrentHashMap<String, PersonDetail>()
     private val moreLikeThisCache = ConcurrentHashMap<String, List<MetaPreview>>()
@@ -73,18 +77,22 @@ class TmdbMetadataService(
     suspend fun fetchEnrichment(
         tmdbId: String,
         contentType: ContentType,
-        language: String = "en"
+        language: String = "en",
+        onBackdrop: ((String) -> Unit)? = null
     ): TmdbEnrichment? =
         withContext(ioDispatcher) {
             val normalizedLanguage = normalizeTmdbLanguage(language)
             val cacheKey = "$tmdbId:${contentType.name}:$normalizedLanguage"
-            enrichmentCache[cacheKey]?.let { return@withContext it }
-            enrichmentInFlight[cacheKey]?.let { return@withContext it.await() }
-
+            enrichmentCache[cacheKey]?.let { cached ->
+                if (onBackdrop != null) cached.backdrop?.let(onBackdrop)
+                return@withContext cached
+            }
             val numericId = tmdbId.toIntOrNull() ?: return@withContext null
-            val requestDeferred = CompletableDeferred<TmdbEnrichment?>()
-            enrichmentInFlight.putIfAbsent(cacheKey, requestDeferred)?.let { existing ->
-                return@withContext existing.await()
+            val request = TitleRequest()
+            val requestDeferred = request.result
+            enrichmentInFlight.putIfAbsent(cacheKey, request)?.let { existing ->
+                if (onBackdrop != null) existing.backdrop.await()?.let(onBackdrop)
+                return@withContext existing.result.await()
             }
             val tmdbType = when (contentType) {
                 ContentType.SERIES, ContentType.TV -> "tv"
@@ -105,7 +113,11 @@ class TmdbMetadataService(
                         when (tmdbType) {
                             "tv" -> tmdbApi.getTvDetails(numericId, TMDB_API_KEY, normalizedLanguage)
                             else -> tmdbApi.getMovieDetails(numericId, TMDB_API_KEY, normalizedLanguage)
-                        }.body()
+                        }.body().also { title ->
+                            val url = buildImageUrl(title?.backdropPath, size = "w1280")
+                            request.backdrop.complete(url)
+                            if (url != null) onBackdrop?.invoke(url)
+                        }
                     }
                     val creditsDeferred = async {
                         when (tmdbType) {
@@ -507,7 +519,8 @@ class TmdbMetadataService(
                 if (!requestDeferred.isCompleted) {
                     requestDeferred.complete(null)
                 }
-                enrichmentInFlight.remove(cacheKey, requestDeferred)
+                request.backdrop.complete(null)
+                enrichmentInFlight.remove(cacheKey, request)
             }
         }
 

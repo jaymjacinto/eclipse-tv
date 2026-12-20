@@ -319,6 +319,7 @@ fun ThemeSettingsContent(
             var customize by remember { mutableStateOf(false) }
             SettingsGroupCard(modifier = Modifier.fillMaxWidth(),title = "Eclipse",
                 subtitle = "Personalize this TV and the active profile") {
+                com.nuvio.tv.EclipseSyncEntry()
                 SettingsActionRow(title = "Cinematic Home",subtitle = "Preview card sizes and adjust individual rows",
                     value = "Open",enabled = true,onClick = { cinemaSizing = true })
                 SettingsActionRow(title = "Collections",subtitle = "Choose banners, posters or individual row sizes",

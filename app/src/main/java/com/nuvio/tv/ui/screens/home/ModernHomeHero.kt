@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -55,6 +56,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.imageLoader
 import coil3.request.crossfade
 import com.nuvio.tv.ui.util.LocalRecompositionHighlighterEnabled
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -86,15 +88,7 @@ internal fun ModernHeroScene(
     onFirstFrameRendered: () -> Unit
 ) {
     ModernHeroMediaLayer(
-        heroBackdrop = { state().heroBackdrop },
-        preview = { state().preview },
-        enrichmentActive = { state().enrichmentActive },
-        shouldPlayHeroTrailer = { state().shouldPlayTrailer },
-        heroTrailerFirstFrameRendered = { state().trailerFirstFrameRendered },
-        heroTrailerUrl = { state().trailerUrl },
-        heroTrailerAudioUrl = { state().trailerAudioUrl },
-        heroTrailerPlaybackKey = { state().trailerPlaybackKey },
-        muted = { state().trailerMuted },
+        scene = state(),
         onTrailerEnded = onTrailerEnded,
         onFirstFrameRendered = onFirstFrameRendered,
         modifier = modifier,
@@ -115,23 +109,15 @@ internal fun ModernHeroScene(
 
 @Composable
 internal fun ModernHeroMediaLayer(
-    heroBackdrop: () -> String?,
-    preview: () -> HeroPreview?,
-    enrichmentActive: () -> Boolean,
-    shouldPlayHeroTrailer: () -> Boolean,
-    heroTrailerFirstFrameRendered: () -> Boolean,
-    heroTrailerUrl: () -> String?,
-    heroTrailerAudioUrl: () -> String?,
-    heroTrailerPlaybackKey: () -> String?,
-    muted: () -> Boolean,
+    scene: ModernHeroSceneState,
     onTrailerEnded: () -> Unit,
     onFirstFrameRendered: () -> Unit,
     modifier: Modifier,
     requestWidthPx: Int,
     requestHeightPx: Int
 ) {
-    val shouldPlay by remember { derivedStateOf { shouldPlayHeroTrailer() } }
-    val trailerRendered by remember { derivedStateOf { heroTrailerFirstFrameRendered() } }
+    val shouldPlay = scene.shouldPlayTrailer
+    val trailerRendered = scene.trailerFirstFrameRendered
     val transitionProgressState = animateFloatAsState(
         targetValue = if (shouldPlay && trailerRendered) 1f else 0f,
         animationSpec = tween(durationMillis = 480),
@@ -139,76 +125,69 @@ internal fun ModernHeroMediaLayer(
     )
     val localContext = LocalContext.current
 
-    // Backdrop URL is managed upstream (heroSceneStateLambda freezes it
-    // during rapid nav / scroll). Only update when enrichment is not active
-    val rawBackdrop by remember { derivedStateOf { heroBackdrop() } }
-    val enriching by remember { derivedStateOf { enrichmentActive() } }
-    val current = preview()
-    val alternatives = remember(rawBackdrop, current?.frozenBackdropUrl, current?.backdrop, current?.imageUrl, current?.poster) {
-        heroArtwork(rawBackdrop, current?.frozenBackdropUrl, current?.backdrop, current?.imageUrl, current?.poster)
-    }
-    var candidates by remember {
-        mutableStateOf(alternatives.ifEmpty { listOfNotNull(HeroBackdropState.lastDisplayedUrl) })
-    }
-    LaunchedEffect(alternatives, enriching, current?.title) {
-        if (!enriching && (alternatives.isNotEmpty() || current != null)) candidates = alternatives
-    }
-    var attempt by remember(candidates) { androidx.compose.runtime.mutableIntStateOf(0) }
-    val displayedBackdrop = candidates.getOrNull(attempt)
+    val identity = scene.focusedKey
+    val original = scene.preview?.backdrop
+    val sources = remember(original) { listOfNotNull(originalBackdrop(original)) }
+    var attempt by com.nuvio.tv.ui.rememberArtworkAttempt(sources, identity)
+    val displayedBackdrop = sources.getOrNull(attempt)
     val lightDevice = remember(localContext) {
         val manager = localContext.getSystemService(android.app.ActivityManager::class.java)
         manager != null && (manager.isLowRamDevice || manager.memoryClass <= 128)
     }
     val budget = eclipseBackdrop(EclipsePreferences.mode(localContext), lightDevice)
-    val imageModel = remember(
-        budget,
-        localContext,
-        displayedBackdrop,
-        requestWidthPx,
-        requestHeightPx
-    ) {
-        displayedBackdrop?.let {
-            ImageRequest.Builder(localContext)
-                .data(it)
-                .size(width = requestWidthPx.coerceIn(1, budget.width), height = requestHeightPx.coerceIn(1, budget.height))
-                .build()
-        }
+    val width = requestWidthPx.coerceIn(1, budget.width)
+    val height = requestHeightPx.coerceIn(1, budget.height)
+    val loader = localContext.imageLoader
+    fun request(url: String) = ImageRequest.Builder(localContext)
+        .data(url)
+        .size(width, height)
+        .scale(coil3.size.Scale.FILL)
+        .memoryCacheKey(backdropCacheKey(url, width, height))
+        .crossfade(false)
+        .build()
+    val imageModel = remember(localContext, displayedBackdrop, width, height) {
+        displayedBackdrop?.let { request(it) }
     }
-    // A fading-out request must never advance a different title's fallback list.
-    val latestRequest = androidx.compose.runtime.rememberUpdatedState(imageModel)
-
     Box(modifier = modifier) {
-        androidx.compose.animation.Crossfade(
-            targetState = imageModel,
-            animationSpec = tween(durationMillis = Look.duration(budget.fadeMs)),
-            label = "heroBackdropCrossfade"
-        ) { model ->
-            AsyncImage(
-                model = model,
-                onError = {
-                    if (model != null && model === latestRequest.value && displayedBackdrop == candidates.getOrNull(attempt)) {
-                        attempt++
+        key(identity, displayedBackdrop, imageModel) {
+            if (imageModel != null && displayedBackdrop != null) {
+                var loaded by remember { mutableStateOf(false) }
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    onDispose {
+                        if (HeroBackdropState.currentHeroBackdropUrl == displayedBackdrop) HeroBackdropState.update(null)
                     }
-                },
-                onSuccess = {
-                    if (model != null && model === latestRequest.value) HeroBackdropState.update(displayedBackdrop)
-                },
-                contentDescription = null,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
+                }
+                AsyncImage(
+                    model = imageModel,
+                    imageLoader = loader,
+                    onError = { if (sources.getOrNull(attempt) == displayedBackdrop) attempt++ },
+                    onSuccess = {
+                        loaded = true
+                        HeroBackdropState.update(displayedBackdrop)
+                    },
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                         alpha = 1f - transitionProgressState.value
                     },
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopEnd
-            )
+                    contentScale = ContentScale.Crop, alignment = Alignment.TopEnd
+                )
+                // A single cancellable warm-up uses the same URL, size and cache key as
+                // foreground rendering. It has no UI callbacks and cannot select a scene.
+                val next = scene.adjacentBackdrop
+                if (loaded && !lightDevice && !shouldPlay && next != null && next != displayedBackdrop) {
+                    LaunchedEffect(next, loader) {
+                        kotlinx.coroutines.delay(180L)
+                        loader.execute(request(next))
+                    }
+                }
+            }
         }
         if (shouldPlay) {
-            val trailerUrlVal = heroTrailerUrl()
-            val playbackKeyVal = heroTrailerPlaybackKey()
-            val audioUrlVal = heroTrailerAudioUrl()
-            val mutedVal = muted()
+            val trailerUrlVal = scene.trailerUrl
+            val playbackKeyVal = scene.trailerPlaybackKey
+            val audioUrlVal = scene.trailerAudioUrl
+            val mutedVal = scene.trailerMuted
             key(playbackKeyVal ?: trailerUrlVal) {
                 TrailerPlayer(
                     trailerUrl = trailerUrlVal,
@@ -323,7 +302,6 @@ internal fun ModernHeroGradientLayer(
 @Composable
 internal fun HeroTitleBlock(
     previewProvider: () -> HeroPreview?,
-    enrichmentActive: () -> Boolean = { false },
     portraitMode: Boolean,
     showImdbRatings: Boolean,
     mdbListShowOnHero: Boolean = false,
@@ -332,29 +310,7 @@ internal fun HeroTitleBlock(
     descriptionAutoScrollEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    // The providers read hero state that is rewritten on every focus move, often with an equal
-    // value. Deriving the pair recomposes this block only when what it shows actually changes.
-    val latestPreviewProvider = rememberUpdatedState(previewProvider)
-    val latestEnrichmentActive = rememberUpdatedState(enrichmentActive)
-    val displayInputs by remember {
-        derivedStateOf { latestPreviewProvider.value() to latestEnrichmentActive.value() }
-    }
-    val currentPreview = displayInputs.first
-    val isEnriching = displayInputs.second
-    
-    var stablePreview by remember { mutableStateOf<HeroPreview?>(null) }
-
-    LaunchedEffect(Unit) {
-        snapshotFlow { Pair(previewProvider(), enrichmentActive()) }.collect { (p, e) ->
-            if (!e && p != null) {
-                if (stablePreview != p) stablePreview = p
-            } else if (e) {
-                if (stablePreview != null) stablePreview = null
-            }
-        }
-    }
-
-    val displayPreview = if (!isEnriching && currentPreview != null) currentPreview else stablePreview
+    val displayPreview = previewProvider()
     if (displayPreview == null) return
     
     Box(
@@ -609,7 +565,7 @@ private fun HeroTitleContent(
                         }
                     }
                     Text(
-                        text = text + finish.value,
+                        text = text + if (preview.remainingMs != null) finish.value else "",
                         modifier = Modifier.padding(vertical = 2.dp),
                         style = semiBoldLabelMedium,
                         color = com.nuvio.tv.Lagoon,

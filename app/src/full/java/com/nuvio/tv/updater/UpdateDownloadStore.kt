@@ -53,9 +53,22 @@ class UpdateDownloadStore @Inject constructor(
         update: AppUpdate,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): Result<File> = downloadMutex.withLock {
-        downloadedFileFor(update)?.let { return@withLock Result.success(it) }
+        downloadedFileFor(update)?.let { cached ->
+            if (runCatching { verifyRelease(context, update, cached) }.isSuccess)
+                return@withLock Result.success(cached)
+            cached.delete()
+        }
         val destination = destinationFor(update)
         apkDownloader.download(update.assetUrl, destination, onProgress)
+            .mapCatching { file ->
+                try {
+                    verifyRelease(context, update, file)
+                    file
+                } catch (failure: Exception) {
+                    file.delete()
+                    throw failure
+                }
+            }
             .onSuccess { file ->
                 updatesDir.listFiles()?.filter { it != file }?.forEach { it.delete() }
                 updatePreferences.setDownloadedUpdate(update.tag, file.absolutePath)

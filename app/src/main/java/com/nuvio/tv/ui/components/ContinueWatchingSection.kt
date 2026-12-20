@@ -98,9 +98,6 @@ private val BadgeShape = RoundedCornerShape(NuvioTheme.radii.xs)
 private val CwNewEpisodeBadgeColor = Color(0xFF106050)
 private val CwNewSeasonBadgeColor = Color(0xFF844923)
 
-/** URLs that failed to load — skip them immediately on next recomposition. */
-internal val brokenImageUrls = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
 // How long a focused card waits before its title starts scrolling, so briefly passing focus stays still.
 private const val TITLE_MARQUEE_DELAY_MS = 3_000L
 
@@ -360,57 +357,19 @@ internal fun continueWatchingImageModel(
     item: ContinueWatchingItem,
     useEpisodeThumbnails: Boolean,
     preferPosterArtwork: Boolean = false
-): String? {
-    val customLandscape = when (item) {
-        is ContinueWatchingItem.InProgress -> item.customLandscapePoster
-        is ContinueWatchingItem.NextUp -> item.customLandscapePoster
-    }
-    // Poster art is already 2:3 so it wins here, and only an opted-in episode thumbnail outranks it.
-    if (preferPosterArtwork) {
-        val posterProgress = (item as? ContinueWatchingItem.InProgress)?.progress
-        val posterNextUp = (item as? ContinueWatchingItem.NextUp)?.info
-        val poster = posterNextUp?.poster ?: posterProgress?.poster
-        val backdrop = posterNextUp?.backdrop ?: posterProgress?.backdrop
-        val thumbnail = posterNextUp?.thumbnail
-            ?: (item as? ContinueWatchingItem.InProgress)?.episodeThumbnail
-        fun firstUsable(vararg candidates: String?): String? =
-            candidates.firstOrNull { !it.isNullOrBlank() && it !in brokenImageUrls }?.trim()
-        // Movies carry no episode thumbnail, so they keep their poster without needing a content type check.
-        // A thumbnail that is switched off leaves the chain entirely, because Trakt rows hydrate their artwork late and a demoted thumbnail would show until it lands.
-        return if (useEpisodeThumbnails) {
-            firstUsable(thumbnail, poster, backdrop)
-        } else {
-            firstUsable(poster, backdrop)
-        }
-    }
-    val progress = (item as? ContinueWatchingItem.InProgress)?.progress
-    val nextUp = (item as? ContinueWatchingItem.NextUp)?.info
-    fun firstNonBroken(vararg candidates: String?): String? =
-        candidates.firstOrNull { !it.isNullOrBlank() && it !in brokenImageUrls }?.trim()
-    return when {
-        nextUp != null && !nextUp.hasAired ->
-            firstNonBroken(
-                customLandscape,
-                nextUp.backdrop,
-                nextUp.poster,
-                nextUp.thumbnail.takeIf { useEpisodeThumbnails }
-            )
-        nextUp != null && useEpisodeThumbnails ->
-            firstNonBroken(nextUp.thumbnail, customLandscape, nextUp.backdrop, nextUp.poster)
-        nextUp != null ->
-            firstNonBroken(customLandscape, nextUp.backdrop, nextUp.poster)
-        useEpisodeThumbnails -> firstNonBroken(
-            (item as? ContinueWatchingItem.InProgress)?.episodeThumbnail,
-            customLandscape,
-            progress?.backdrop,
-            progress?.poster
-        )
-        else -> firstNonBroken(
-            customLandscape,
-            progress?.backdrop,
-            progress?.poster
-        )
-    }
+): String? = continueWatchingArtwork(item, useEpisodeThumbnails, preferPosterArtwork).firstOrNull()
+
+internal fun continueWatchingArtwork(item: ContinueWatchingItem, episodes: Boolean, compact: Boolean): List<String> {
+    val progress = item as? ContinueWatchingItem.InProgress
+    val upcoming = item as? ContinueWatchingItem.NextUp
+    return com.nuvio.tv.ui.screens.home.cardCandidates(
+        compact, episodes, upcoming?.info?.hasAired != false,
+        progress?.episodeThumbnail ?: upcoming?.info?.thumbnail,
+        progress?.customLandscapePoster ?: upcoming?.customLandscapePoster,
+        progress?.progress?.backdrop ?: upcoming?.info?.backdrop,
+        progress?.progress?.poster ?: upcoming?.info?.poster,
+        progress?.originalPoster ?: upcoming?.originalPoster
+    )
 }
 
 // Whether the unwatched-episode spoiler blur applies to this item.
@@ -532,23 +491,15 @@ fun ContinueWatchingCard(
         remainingText ?: nextUpBadgeText ?: effectiveNextUpLabel
     }
     val progressFraction = remember(progress) { progress?.progressPercentage ?: 0f }
-    val imageModel = remember(item, effectiveEpisodeThumbnails, usePosterArtwork) {
-        continueWatchingImageModel(item, effectiveEpisodeThumbnails, usePosterArtwork)
+    val options = remember(item, effectiveEpisodeThumbnails, usePosterArtwork) {
+        continueWatchingArtwork(item, effectiveEpisodeThumbnails, usePosterArtwork)
     }
-    // A poster card keeps poster art first when falling back, so a load failure does not drop it to a cropped backdrop.
-    val fallbackImageModel = remember(nextUp, progress, item, usePosterArtwork) {
-        when {
-            usePosterArtwork && nextUp != null -> firstNonBlank(nextUp.poster, nextUp.backdrop)
-            usePosterArtwork -> firstNonBlank(progress?.poster, progress?.backdrop)
-            nextUp != null -> firstNonBlank(nextUp.backdrop, nextUp.poster)
-            else -> firstNonBlank(progress?.backdrop, progress?.poster)
-        }
+    val identity = com.nuvio.tv.ui.screens.home.cardArtKey(item)
+    var attempt by com.nuvio.tv.ui.rememberArtworkAttempt(options, identity)
+    val effectiveImageModel = options.getOrNull(attempt)
+    val advance: () -> Unit = {
+        if (effectiveImageModel != null && options.getOrNull(attempt) == effectiveImageModel) attempt++
     }
-    var usesFallbackImage by remember { mutableStateOf(false) }
-    // Reset fallback state when the item changes
-    LaunchedEffect(imageModel) { usesFallbackImage = false }
-
-    val effectiveImageModel = if (usesFallbackImage) fallbackImageModel else imageModel
     val titleText = remember(progress, nextUp) { progress?.name ?: nextUp?.name.orEmpty() }
     val context = LocalContext.current
     val strAirsDateForEpisode = computeAirDateBadgeText(context, nextUp?.released, nextUp?.airDateLabel)
@@ -567,8 +518,9 @@ fun ContinueWatchingCard(
     val requestHeightPx = remember(imageHeight, density) {
         with(density) { imageHeight.roundToPx() }.coerceAtLeast(1)
     }
-    val shouldBlur =
-        continueWatchingShouldBlur(item, blurUnwatchedEpisodes, effectiveEpisodeThumbnails, usePosterArtwork)
+    val shouldBlur = blurUnwatchedEpisodes && effectiveEpisodeThumbnails && progress?.isCompleted() != true &&
+        effectiveImageModel != null && effectiveImageModel == ((item as? ContinueWatchingItem.InProgress)?.episodeThumbnail
+            ?: nextUp?.thumbnail)?.trim()
 
     val baseTitleStyle = MaterialTheme.typography.titleSmall
     val titleStyle = remember(baseTitleStyle, isPosterStyle, posterTitleOverride) {
@@ -595,7 +547,7 @@ fun ContinueWatchingCard(
     val imageRequest = remember(effectiveImageModel, requestWidthPx, requestHeightPx, shouldBlur) {
         val builder = ImageRequest.Builder(context)
             .data(effectiveImageModel)
-            .crossfade(true)
+            .crossfade(false)
             .memoryCacheKey(
                 continueWatchingImageCacheKey(
                     effectiveImageModel, requestWidthPx, requestHeightPx, shouldBlur
@@ -605,15 +557,6 @@ fun ContinueWatchingCard(
             .apply {
                 if (shouldBlur) transformations(com.nuvio.tv.ui.util.BlurTransformation())
             }
-        val fallbackUrl = when (item) {
-            is ContinueWatchingItem.InProgress -> item.originalPoster
-            is ContinueWatchingItem.NextUp -> item.originalPoster
-        }
-        if (!fallbackUrl.isNullOrBlank() && fallbackUrl != effectiveImageModel) {
-            builder.memoryCacheKeyExtras(
-                mapOf(com.nuvio.tv.core.image.CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallbackUrl)
-            )
-        }
         builder.build()
     }
 
@@ -704,14 +647,7 @@ fun ContinueWatchingCard(
                 shufflePlayback = item.shufflePlayback,
                 progressFraction = progressFraction,
                 hasProgress = progress != null,
-                onImageError = {
-                    if (!usesFallbackImage && effectiveImageModel != null) {
-                        brokenImageUrls.add(effectiveImageModel)
-                        if (fallbackImageModel != null && fallbackImageModel != effectiveImageModel) {
-                            usesFallbackImage = true
-                        }
-                    }
-                }
+                onImageError = advance
             )
             return@LightweightCard
         }
@@ -795,15 +731,7 @@ fun ContinueWatchingCard(
                         error = backgroundPainter,
                         fallback = backgroundPainter,
                         contentScale = ContentScale.Crop,
-                        onError = {
-                            // Primary image failed (e.g. broken thumbnail URL) — remember and try fallback.
-                            if (!usesFallbackImage && effectiveImageModel != null) {
-                                brokenImageUrls.add(effectiveImageModel)
-                                if (fallbackImageModel != null && fallbackImageModel != effectiveImageModel) {
-                                    usesFallbackImage = true
-                                }
-                            }
-                        }
+                        onError = { advance() }
                     )
                 }
 

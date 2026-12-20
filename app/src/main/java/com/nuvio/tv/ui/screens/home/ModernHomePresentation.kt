@@ -56,6 +56,7 @@ internal fun buildModernHomePresentation(
                     cache.continueWatchingAirsDateTemplate == strAirsDate &&
                     cache.continueWatchingUpcomingLabel == strUpcoming &&
                     cache.continueWatchingUseLandscapePosters == input.useLandscapePosters &&
+                    cache.continueWatchingDetailVisibility == input.detailImdbRatingsVisibility &&
                     cache.continueWatchingShowImdbRatings == input.showImdbRatings
             val continueWatchingRow = if (reuseContinueWatchingRow) {
                 checkNotNull(cache.continueWatchingRow)
@@ -74,7 +75,7 @@ internal fun buildModernHomePresentation(
                             upcomingLabel = strUpcoming,
                             context = localizedContext
                         )
-                    }.asStable()
+                    }.distinctBy { it.key }.asStable()
                 )
             }
             cache.continueWatchingItems = input.continueWatchingItems
@@ -82,6 +83,7 @@ internal fun buildModernHomePresentation(
             cache.continueWatchingAirsDateTemplate = strAirsDate
             cache.continueWatchingUpcomingLabel = strUpcoming
             cache.continueWatchingUseLandscapePosters = input.useLandscapePosters
+            cache.continueWatchingDetailVisibility = input.detailImdbRatingsVisibility
             cache.continueWatchingShowImdbRatings = input.showImdbRatings
             cache.continueWatchingRow = continueWatchingRow
             add(continueWatchingRow)
@@ -374,7 +376,6 @@ internal fun buildCarouselRowLookups(carouselRows: List<HeroCarouselRow>): Carou
     val rowByKey = LinkedHashMap<String, HeroCarouselRow>(carouselRows.size)
     val rowKeyByGlobalRowIndex = LinkedHashMap<Int, String>(carouselRows.size)
     val firstHeroPreviewByRow = LinkedHashMap<String, HeroPreview>(carouselRows.size)
-    val fallbackBackdropByRow = LinkedHashMap<String, String>(carouselRows.size)
     val activeRowKeys = LinkedHashSet<String>(carouselRows.size)
     val activeItemKeysByRow = LinkedHashMap<String, Set<String>>(carouselRows.size)
     val itemIdentitiesByRow = LinkedHashMap<String, StableList<String>>(carouselRows.size)
@@ -387,9 +388,6 @@ internal fun buildCarouselRowLookups(carouselRows: List<HeroCarouselRow>): Carou
             rowKeyByGlobalRowIndex[row.globalRowIndex] = row.key
         }
         row.items.list.firstOrNull()?.heroPreview?.let { firstHeroPreviewByRow[row.key] = it }
-        row.items.list.firstNotNullOfOrNull { item ->
-            item.heroPreview.backdrop?.takeIf { it.isNotBlank() }
-        }?.let { fallbackBackdropByRow[row.key] = it }
         activeRowKeys += row.key
 
         val itemKeys = LinkedHashSet<String>(row.items.list.size)
@@ -418,7 +416,6 @@ internal fun buildCarouselRowLookups(carouselRows: List<HeroCarouselRow>): Carou
         rowByKey = rowByKey.asStable(),
         rowKeyByGlobalRowIndex = rowKeyByGlobalRowIndex.asStable(),
         firstHeroPreviewByRow = firstHeroPreviewByRow.asStable(),
-        fallbackBackdropByRow = fallbackBackdropByRow.asStable(),
         activeRowKeys = activeRowKeys.asStable(),
         activeItemKeysByRow = activeItemKeysByRow.asStable(),
         itemIdentitiesByRow = itemIdentitiesByRow.asStable(),

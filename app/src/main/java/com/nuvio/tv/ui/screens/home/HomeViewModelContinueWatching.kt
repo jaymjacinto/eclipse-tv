@@ -170,7 +170,7 @@ private fun Meta.toCwSummary(): CwMetaSummary = CwMetaSummary(
     id = id,
     name = name,
     poster = poster,
-    backdropUrl = backdropUrl,
+    backdropUrl = background,
     logo = logo,
     description = description,
     genres = genres,
@@ -590,7 +590,6 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                     // Persist in-progress snapshot early so force-close doesn't lose items.
                     if (inProgressOnly.isNotEmpty() && snapshot.hasLoadedRemoteProgress) {
                         viewModelScope.launch(Dispatchers.IO) {
-                            val brokenUrls = com.nuvio.tv.ui.components.brokenImageUrls
                             val ipSnap = inProgressOnly.map { item ->
                                 com.nuvio.tv.data.local.CachedInProgressItem(
                                     contentId = item.progress.contentId, contentType = item.progress.contentType,
@@ -600,7 +599,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                                     episode = item.progress.episode, episodeTitle = item.progress.episodeTitle,
                                     position = item.progress.position, duration = item.progress.duration,
                                     lastWatched = item.progress.lastWatched, progressPercent = item.progress.progressPercent,
-                                    episodeThumbnail = item.episodeThumbnail?.takeIf { it !in brokenUrls },
+                                    episodeThumbnail = item.episodeThumbnail,
                                     episodeDescription = item.episodeDescription,
                                     episodeImdbRating = item.episodeImdbRating,
                                     genres = item.genres, releaseInfo = item.releaseInfo,
@@ -1141,7 +1140,6 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                 // even if enrichment is cancelled by collectLatest.
                 viewModelScope.launch(Dispatchers.IO) {
                     val currentItems = _uiState.value.continueWatchingItems + _uiState.value.upcomingItems
-                    val brokenUrls = com.nuvio.tv.ui.components.brokenImageUrls
                     val ratingVisibility = layoutPreferenceDataStore.detailImdbRatingsVisibility.first()
                     val nextUpSnap = currentItems.mapNotNull { item ->
                         val nu = item as? ContinueWatchingItem.NextUp ?: return@mapNotNull null
@@ -1151,7 +1149,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                             poster = info.poster, backdrop = info.backdrop, logo = info.logo,
                             videoId = info.videoId, season = info.season, episode = info.episode,
                             episodeTitle = info.episodeTitle, episodeDescription = info.episodeDescription,
-                            thumbnail = info.thumbnail?.takeIf { it !in brokenUrls },
+                            thumbnail = info.thumbnail,
                             released = info.released, hasAired = info.hasAired, airDateLabel = info.airDateLabel,
                             lastWatched = info.lastWatched, imdbRating = info.imdbRating, genres = info.genres,
                             releaseInfo = info.releaseInfo, sortTimestamp = info.sortTimestamp,
@@ -1171,7 +1169,7 @@ internal fun HomeViewModel.loadContinueWatchingPipeline() {
                             videoId = p.videoId, season = p.season, episode = p.episode,
                             episodeTitle = p.episodeTitle, position = p.position, duration = p.duration,
                             lastWatched = p.lastWatched, progressPercent = p.progressPercent,
-                            episodeThumbnail = ip.episodeThumbnail?.takeIf { it !in brokenUrls },
+                            episodeThumbnail = ip.episodeThumbnail,
                             episodeDescription = ip.episodeDescription, episodeImdbRating = ip.episodeImdbRating,
                             genres = ip.genres, releaseInfo = ip.releaseInfo,
                             contentLanguage = ip.contentLanguage,
@@ -2624,7 +2622,6 @@ private fun HomeViewModel.persistLocalContinueWatchingMetadata(
     val currentUiItems = _uiState.value.continueWatchingItems + _uiState.value.upcomingItems
 
     // Build next-up snapshot for cache
-    val brokenUrls = com.nuvio.tv.ui.components.brokenImageUrls
     viewModelScope.launch(Dispatchers.IO) {
         if (profileManager.activeProfileId.value != pipelineProfileId) return@launch
         val ratingVisibility = layoutPreferenceDataStore.detailImdbRatingsVisibility.first()
@@ -2643,7 +2640,7 @@ private fun HomeViewModel.persistLocalContinueWatchingMetadata(
                 episode = info.episode,
                 episodeTitle = info.episodeTitle,
                 episodeDescription = info.episodeDescription,
-                thumbnail = info.thumbnail?.takeIf { it !in brokenUrls },
+                thumbnail = info.thumbnail,
                 released = info.released,
                 hasAired = info.hasAired,
                 airDateLabel = info.airDateLabel,
@@ -2682,7 +2679,7 @@ private fun HomeViewModel.persistLocalContinueWatchingMetadata(
                 duration = p.duration,
                 lastWatched = p.lastWatched,
                 progressPercent = p.progressPercent,
-                episodeThumbnail = ip.episodeThumbnail?.takeIf { it !in brokenUrls },
+                episodeThumbnail = ip.episodeThumbnail,
                 episodeDescription = ip.episodeDescription,
                 episodeImdbRating = ip.episodeImdbRating,
                 genres = ip.genres,
@@ -2984,7 +2981,8 @@ private suspend fun HomeViewModel.resolveContinueWatchingTmdbData(
                     tmdbMetadataService.fetchEnrichment(
                         tmdbId = tmdbId,
                         contentType = ContentType.MOVIE,
-                        language = language
+                        language = language,
+                        onBackdrop = earlyArtReceiver(true, progress.contentType, progress.contentId, language)
                     )
                 }.getOrNull()
             }
@@ -3032,7 +3030,8 @@ private suspend fun HomeViewModel.resolveContinueWatchingTmdbData(
                 tmdbMetadataService.fetchEnrichment(
                     tmdbId = tmdbId,
                     contentType = ContentType.SERIES,
-                    language = language
+                    language = language,
+                    onBackdrop = earlyArtReceiver(true, progress.contentType, progress.contentId, language)
                 )
             }.getOrNull()
         }

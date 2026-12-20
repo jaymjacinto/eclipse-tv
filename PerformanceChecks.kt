@@ -1,17 +1,37 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.core.logging.*
+import com.nuvio.tv.ui.components.remainingTimeMs
 import com.nuvio.tv.ui.screens.collection.coverWidth
 import com.nuvio.tv.updater.VersionUtils
 
 fun main() {
-    check(heroArtwork("  ", "placeholder://empty", "a", "a", " b ") == listOf("a","b"))
-    check(heroArtwork(null,null,null,null,null).isEmpty())
-    check(heroArtwork("a","b","c","d","e") == listOf("a","b","c","d","e"))
-    check(heroSettleMs(0,1) == 145L)
-    check(heroSettleMs(100,100) == 260L)
-    check(heroSettleMs(100,279) == 260L)
-    check(heroSettleMs(100,280) == 145L)
-    check(heroSettleMs(100,90) == 145L)
+    check(selectedBackdrop("original", "enriched", true) == "original")
+    check(selectedBackdrop(null, "real-background", true) == "real-background")
+    check(selectedBackdrop(null, "unrelated", false) == null)
+    check(selectedBackdrop("placeholder://empty", null, true) == null)
+    check(originalBackdrop("  ", "poster", "thumbnail") == null)
+    check(originalBackdrop("thumbnail", "poster", "thumbnail") == null)
+    check(originalBackdrop("poster","poster") == null)
+    check(originalBackdrop(" backdrop ", "poster", "thumbnail") == "backdrop")
+    check(backdropCacheKey("film",1280,720) != artworkKey("film",1280,720))
+    check(backdropCacheKey("film",1280,720) != backdropCacheKey("other",1280,720))
+    check(backdropCacheKey("film",1280,720) != backdropCacheKey("film",1920,1080))
+    check(cardCandidates(false, true, true, "ep", "wide", "wide", "poster", "raw") == listOf("ep","wide","poster","raw"))
+    check(cardCandidates(false, false, true, "spoiler", " ", "movie", "poster", "poster") == listOf("movie","poster"))
+    check(cardCandidates(true, false, true, "spoiler", "wide", "bg", "poster", null) == listOf("poster","bg"))
+    check(cardCandidates(false, true, false, "ep", null, "bg", "poster", null) == listOf("bg","poster","ep"))
+    check(cardCandidates(false, true, true, null, "placeholder://missing", null, null, "original") == listOf("original"))
+
+    check(artworkCandidates("placeholder://empty", " ", null).isEmpty())
+    check(remainingTimeMs(120000, 30000, 95f) == 90000L)
+    check(remainingTimeMs(120000, 0, 25f) == 90000L)
+    check(remainingTimeMs(120000, 200000, null) == 0L)
+    check(remainingTimeMs(0, 0, 99f) == null)
+    check(remainingTimeMs(30000, 0, Float.NaN) == 30000L)
+    val secret = "private-test-value"
+    check(listOf(secret.rawForLog(), secret.urlForLog(), secret.bodySnippetForLog(),
+        Exception(secret, Exception(secret)).diagnosticSummary()).none { secret in it })
     check(artworkKey("url",120,180) == "url_120x180_v0")
     check(artworkKey("url",120,180,1) == "url_120x180_v1")
     check(nextArtworkIndex(-1,-1,0,10) == null)

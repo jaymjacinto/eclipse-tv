@@ -97,7 +97,7 @@ internal suspend fun HomeViewModel.applyConclusiveOlderNextUpResults(
     withContext(Dispatchers.IO) {
         if (profileManager.activeProfileId.value != pipelineProfileId) return@withContext
         val snapshot = (_uiState.value.continueWatchingItems + _uiState.value.upcomingItems)
-            .toCachedNextUpSnapshot(com.nuvio.tv.ui.components.brokenImageUrls)
+            .toCachedNextUpSnapshot(emptySet())
         runCatching {
             cwEnrichmentCache.saveNextUpSnapshot(snapshot, force = true)
         }

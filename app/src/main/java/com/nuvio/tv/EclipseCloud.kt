@@ -49,13 +49,15 @@ class EclipseCloud @Inject constructor(
     private val profile: ProfileManager,
     private val api: Postgrest
 ) {
+    internal val profiles get() = profile.profiles
+
     internal suspend fun sync(style: EclipseStyle, action: SyncAction = SyncAction.MERGE) {
         if (style.busy || style.account == null) return
         val selected = style.parts()
         if (selected.isEmpty()) { style.message = "Choose a category first."; return }
         fun checkSession() {
             check(auth.currentUserId == style.account && profile.activeProfileReady.value &&
-                profile.activeProfileId.value == style.id && style.id in 1..6)
+                profile.activeProfileId.value == style.id && style.id in 1..ProfileManager.MAX_PROFILES)
         }
         val local = style.snapshot()
         val prefs = style.prefs

@@ -43,13 +43,13 @@ internal fun EclipseWhatsNew() {
             .border(1.dp,Lagoon.copy(alpha=.32f),corners)
             .verticalScroll(rememberScrollState()).padding(28.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("E C L I P S E    /    1.2",color=Lagoon,fontSize=13.sp,fontWeight=FontWeight.Bold)
+            Text("E C L I P S E    /    1.2.1",color=Lagoon,fontSize=13.sp,fontWeight=FontWeight.Bold)
             Text("What’s new",color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Bold)
-            Text("Your setup on every TV",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            Text("Open Settings → Account → Eclipse Sync. Choose Sync now on this TV, then Restore on another TV using the same Nuvio profile.",
+            Text("Eclipse Sync for every profile",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+            Text("Open Settings → Appearance → Eclipse Sync. Choose Sync now on the first TV, then Restore on another TV using the same Nuvio profile.",
                 color=Color.White,fontSize=15.sp)
-            Text("Banners and posters together",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            Text("Open Settings → Appearance → Collections. Choose Custom to preview a different format and size for each row.",
+            Text("Home and Collections",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+            Text("Home uses the selected title’s original backdrop. Posters and episode thumbnails stay on their cards.",
                 color=Color.White,fontSize=15.sp)
             EclipseChoice("Got it",Modifier.fillMaxWidth().focusRequester(start),action=::dismiss)
         }

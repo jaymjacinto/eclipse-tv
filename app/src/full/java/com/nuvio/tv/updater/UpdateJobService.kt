@@ -102,9 +102,14 @@ class UpdateJobService : JobService() {
         if (!canInstallSilently(applicationContext) || !preferences.autoInstallEnabled.first()) return
         val (tag, apkFile) = entryPoint.updateDownloadStore().pendingInstall() ?: return
         if (tag == preferences.ignoredTag.first()) return
-        Log.d(TAG, "Installing $tag while the device is idle")
-        preferences.setAutoInstalledTag(tag)
+        val channel = preferences.getOrInitializeUpdateChannel()
+        val update = entryPoint.updateRepository().getLatestUpdate(channel).getOrThrow()
+        if (update.tag != tag || entryPoint.updateDownloadStore().downloadedFileFor(update) != apkFile) return
+        verifyRelease(applicationContext, update, apkFile)
+        if (!preferences.autoInstallEnabled.first() || preferences.ignoredTag.first() == tag ||
+            preferences.getOrInitializeUpdateChannel() != channel) return
         ApkInstaller.install(applicationContext, apkFile, background = true)
+        preferences.setAutoInstalledTag(tag)
     }
 
     companion object {
@@ -138,6 +143,7 @@ class UpdateJobService : JobService() {
         fun scheduleIdleInstall(context: Context) {
             if (!canInstallSilently(context)) return
             val job = JobInfo.Builder(JOB_ID_INSTALL, ComponentName(context, UpdateJobService::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setRequiresDeviceIdle(true)
                 .setPersisted(true)
                 .build()

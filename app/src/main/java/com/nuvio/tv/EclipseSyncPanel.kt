@@ -20,16 +20,19 @@ import kotlinx.coroutines.launch
 internal fun EclipseSyncEntry() {
     val style = LocalStyle.current
     if (style.account == null) return
+    val profiles by LocalEclipseCloud.current.profiles.collectAsState()
+    val name = profiles.firstOrNull { it.id == style.id }?.name?.takeIf { it.isNotBlank() }
+        ?: "Profile ${style.id}"
     style.syncRevision
     var open by remember(style) { mutableStateOf(false) }
     com.nuvio.tv.ui.screens.settings.SettingsActionRow("Eclipse Sync",
-        "Appearance and card layouts for this profile",if (style.enabled()) "Automatic" else "Manual",
+        "Appearance and card layouts for $name",if (style.enabled()) "Automatic" else "Manual",
         onClick = { open = true })
-    if (open) key(style) { SyncPanel(style) { open = false } }
+    if (open) key(style) { SyncPanel(style, name) { open = false } }
 }
 
 @Composable
-private fun SyncPanel(style: EclipseStyle, close: () -> Unit) {
+private fun SyncPanel(style: EclipseStyle, name: String, close: () -> Unit) {
     val service = LocalEclipseCloud.current
     val scope = rememberCoroutineScope()
     val start = remember { FocusRequester() }
@@ -48,7 +51,7 @@ private fun SyncPanel(style: EclipseStyle, close: () -> Unit) {
                 Text("Eclipse Sync",Modifier.weight(1f),fontSize = 25.sp,color = Color.White,fontWeight = FontWeight.Bold)
                 EclipseChoice("Close",action = close)
             }
-            Text("Sync selected preferences through your Nuvio account for this profile. On first sync, existing cloud choices take priority. Enable automatic sync on each TV.",
+            Text("Sync settings for $name only. On first sync, saved cloud choices take priority. Turn on Automatic separately for this profile on each TV.",
                 color = Color.LightGray,fontSize = 14.sp)
             if (confirm == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -75,8 +78,8 @@ private fun SyncPanel(style: EclipseStyle, close: () -> Unit) {
                 }
             } else {
                 val restore = confirm == SyncAction.RESTORE
-                Text(if (restore) "Replace selected settings on this TV with the available cloud copy?"
-                     else "Replace the selected cloud settings with this TV’s choices? Other synced TVs may receive these changes.",
+                Text(if (restore) "Restore the selected settings for $name on this TV from the cloud?"
+                     else "Replace the selected cloud settings for $name with this TV’s choices? Other TVs using this profile may receive these changes.",
                      color = Color.White,fontSize = 16.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EclipseChoice("Cancel",Modifier.focusRequester(start)) { confirm = null }

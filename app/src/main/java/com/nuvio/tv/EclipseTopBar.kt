@@ -44,6 +44,7 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
 
     enabled: Boolean, opacity: () -> Float, onProfile: () -> Unit,
     onClose: () -> Unit, onSelect: (String) -> Unit) {
+    val lastStep = remember { longArrayOf(0L) }
     val manager = androidx.compose.ui.platform.LocalFocusManager.current
     val hide = com.nuvio.tv.ui.screens.home.Look.read("hide") == 1 && !enabled &&
         selected == com.nuvio.tv.ui.navigation.Screen.Home.route
@@ -64,7 +65,13 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
         .padding(horizontal = 22.dp, vertical = 10.dp)
         .onFocusChanged { inside = it.hasFocus }.focusGroup()
         .onPreviewKeyEvent { e ->
-            if (!enabled || e.type != KeyEventType.KeyDown) false else when (e.key) {
+            if (!enabled || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (e.key == Key.DirectionLeft || e.key == Key.DirectionRight) {
+                val press = e.nativeKeyEvent
+                if (press.repeatCount > 0 && press.eventTime - lastStep[0] < 75L) return@onPreviewKeyEvent true
+                lastStep[0] = press.eventTime
+            }
+            when (e.key) {
                 Key.DirectionUp -> true
                 Key.DirectionDown -> { onClose(); true }
                 Key.DirectionLeft -> { manager.moveFocus(FocusDirection.Left); true }

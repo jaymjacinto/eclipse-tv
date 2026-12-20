@@ -28,7 +28,6 @@ internal val YEAR_REGEX = Regex("""\b(19|20)\d{2}\b""")
 internal const val MODERN_HERO_TEXT_WIDTH_FRACTION = 0.46f
 internal const val MODERN_HERO_MEDIA_WIDTH_FRACTION = 0.72f
 internal const val MODERN_TRAILER_OVERSCAN_ZOOM = 1.35f
-internal const val MODERN_HERO_FOCUS_DEBOUNCE_MS = 145L
 internal val MODERN_ROW_HEADER_FOCUS_INSET = 40.dp
 internal const val MODERN_CONTINUE_WATCHING_ROW_KEY = "continue_watching"
 internal const val MODERN_UPCOMING_ROW_KEY = "upcoming_section"
@@ -135,7 +134,6 @@ data class CarouselRowLookups(
     val rowByKey: StableMap<String, HeroCarouselRow>,
     val rowKeyByGlobalRowIndex: StableMap<Int, String>,
     val firstHeroPreviewByRow: StableMap<String, HeroPreview>,
-    val fallbackBackdropByRow: StableMap<String, String>,
     val activeRowKeys: StableSet<String>,
     val activeItemKeysByRow: StableMap<String, Set<String>>,
     val itemIdentitiesByRow: StableMap<String, StableList<String>>,
@@ -150,7 +148,6 @@ data class ModernHomePresentationState(
         rowByKey = StableMap(),
         rowKeyByGlobalRowIndex = StableMap(),
         firstHeroPreviewByRow = StableMap(),
-        fallbackBackdropByRow = StableMap(),
         activeRowKeys = StableSet(),
         activeItemKeysByRow = StableMap(),
         itemIdentitiesByRow = StableMap(),
@@ -160,7 +157,8 @@ data class ModernHomePresentationState(
 
 @Immutable
 internal data class ModernHeroSceneState(
-    val heroBackdrop: String?,
+    val focusedKey: String?,
+    val adjacentBackdrop: String?,
     val preview: HeroPreview?,
     val enrichmentActive: Boolean,
     val shouldPlayTrailer: Boolean,
@@ -192,6 +190,7 @@ class ModernCarouselRowBuildCache {
     var continueWatchingAirsDateTemplate: String = ""
     var continueWatchingUpcomingLabel: String = ""
     var continueWatchingUseLandscapePosters: Boolean = false
+    var continueWatchingDetailVisibility: com.nuvio.tv.domain.model.DetailImdbRatingsVisibility? = null
     var continueWatchingShowImdbRatings: Boolean = true
     var continueWatchingRow: HeroCarouselRow? = null
     var upcomingItems: List<ContinueWatchingItem> = emptyList()
@@ -347,15 +346,13 @@ internal fun buildContinueWatchingItem(
                 isSeries = isSeries,
                 yearText = extractYearOrRange(item.releaseInfo),
                 secondaryHighlightText = secondaryHighlightText,
-                remainingMs = item.progress.duration.takeIf { it > 60000L }?.let {
-                    (it * (1.0 - item.progress.progressPercentage.coerceIn(0f,1f))).toLong().takeIf { ms -> ms > 0L }
-                },
+                remainingMs = com.nuvio.tv.ui.components.remainingTimeMs(item.progress.duration, item.progress.position, item.progress.progressPercent)?.takeIf { it > 0 },
                 imdbText = (item.episodeImdbRating ?: item.mdbListRatings?.imdb?.toFloat())
                     ?.takeIf { !isSeries || detailImdbRatingsVisibility.showEpisodeRating(isWatched = item.progress.isCompleted()) }
                     ?.let { String.format("%.1f", it) },
                 genres = item.genres.asStable(),
                 poster = item.progress.poster,
-                backdrop = item.progress.backdrop,
+                backdrop = originalBackdrop(item.progress.backdrop, item.progress.poster, item.originalPoster, item.episodeThumbnail, item.customLandscapePoster),
                 imageUrl = if (useLandscapePosters) {
                     item.customLandscapePoster ?: item.progress.backdrop ?: item.progress.poster
                 } else {
@@ -387,7 +384,7 @@ internal fun buildContinueWatchingItem(
                     ?.let { String.format("%.1f", it) },
                 genres = item.info.genres.asStable(),
                 poster = item.info.poster,
-                backdrop = item.info.backdrop,
+                backdrop = originalBackdrop(item.info.backdrop, item.info.poster, item.originalPoster, item.info.thumbnail, item.customLandscapePoster),
                 imageUrl = if (useLandscapePosters) {
                     item.customLandscapePoster ?: firstNonBlank(item.info.backdrop, item.info.poster, item.info.thumbnail)
                 } else {
@@ -504,7 +501,7 @@ internal fun buildCatalogItem(
         languageText = item.language?.uppercase(),
         genres = item.genres.take(3).asStable(),
         poster = item.poster,
-        backdrop = item.backdropUrl,
+        backdrop = originalBackdrop(item.background, item.poster, item.rawPosterUrl, item.landscapePoster),
         imageUrl = if (useLandscapePosters) {
             item.landscapePoster ?: item.backdropUrl ?: item.poster
         } else {
@@ -554,7 +551,7 @@ internal fun buildCollectionFolderItem(
     // GIF URL is only used as an animated overlay on focus (when focusGifEnabled is true).
     // Don't use it as a static poster — it would still animate via Coil's GIF decoder.
     val imageUrl = firstNonBlank(folder.coverImageUrl, collection.backdropImageUrl)
-    val heroBackdrop = firstNonBlank(folder.heroBackdropUrl, folder.coverImageUrl, collection.backdropImageUrl)
+    val heroBackdrop = originalBackdrop(folder.heroBackdropUrl, folder.coverImageUrl)
 
     return ModernCarouselItem(
         key = "collection_${collection.id}_${folder.id}_$occurrence",
@@ -725,3 +722,6 @@ internal fun ModernCarouselItem.fallbackExtras(url: String, wide: Boolean, clear
     return if (fallback.isNullOrBlank() || fallback == url) emptyMap()
     else mapOf(com.nuvio.tv.core.image.CustomPosterFallbackInterceptor.FALLBACK_URL_KEY to fallback)
 }
+
+internal fun cardArtKey(item: ContinueWatchingItem) =
+    "${item.contentType()}|${item.contentId()}|${continueWatchingItemKey(item)}"

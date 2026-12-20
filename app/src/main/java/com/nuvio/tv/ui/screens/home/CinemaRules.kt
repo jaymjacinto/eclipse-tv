@@ -23,10 +23,6 @@ internal fun quickStep(index: Int, direction: Int, count: Int): Int {
     return (index.coerceIn(0, count - 1) + direction.coerceIn(-1, 1) + count) % count
 }
 
-// Wait out D-pad repeats, but avoid penalizing a single deliberate step.
-internal fun heroSettleMs(previous: Long, now: Long): Long =
-    if (previous > 0 && now - previous in 0..179) 260L else 145L
-
 internal fun artworkKey(url: String, width: Int, height: Int, revision: Int = 0) =
     "${url}_${width}x${height}_v$revision"
 
