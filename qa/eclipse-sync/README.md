@@ -8,8 +8,8 @@ Use two TVs with the same Nuvio account and profile. Saving from a fresh install
 2. Open Settings → Accounts → Eclipse Sync. The app checks the cloud on first sign-in and can restore a previously saved backup automatically. Opening the comparison does not upload. Choose Refresh to check again.
 3. Compare the accent and background under This TV and Cloud Copy. The copy code identifies the saved revision. Both TVs on 1.2.4 should show the same code after Refresh. This TV is a random, local six-character label for this profile. A 1.2.3 copy may have no sender.
 4. Choose Restore to this TV and confirm only if the cloud column contains the desired appearance. If it already matches, no further restore is needed. Leave Auto sync off while diagnosing a mismatch.
-5. If the cloud column is wrong or missing, return to the original TV. Confirm the desired colors and profile there, include Colors & backgrounds and use Upload in 1.2.3 or Save to cloud in 1.2.4. On the receiving TV choose Refresh. Never save untouched beta defaults over a wanted copy.
-6. After the TVs match, optionally enable Auto sync in both beta installations. While Eclipse is open it checks when resumed, shortly after local changes, and about every three minutes. Merge now checks immediately. The first merge favors existing cloud categories and saves missing ones. Later merges stop on competing edits to the same setting.
+5. If the cloud column is wrong or missing, return to the original TV. Confirm the desired colors and profile there, include Colors & backgrounds and use Upload in 1.2.3 or Save to cloud in 1.2.4. On the receiving TV choose Refresh. Never save untouched defaults over a wanted copy.
+6. After the TVs match, optionally enable Auto sync in both installations. While Eclipse is open it checks when resumed, shortly after local changes, and about every three minutes. Merge now checks immediately. The first merge favors existing cloud categories and saves missing ones. Later merges stop on competing edits to the same setting.
 
 ## Scope and diagnostics
 

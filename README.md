@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1130.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2.3 APK (165 MB)"></a>
+  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1133.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2.4 APK (165 MB)"></a>
   &nbsp;
-  <a href="RELEASE.md"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2.3, build 1130"></a>
+  <a href="RELEASE.md"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2.4, build 1133"></a>
 </p>
 <p align="center">
-  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1130.apk">Download 1.2.3</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1133.apk">Download 1.2.4</a></strong> &nbsp; · &nbsp;
   <a href="RELEASE.md">Release notes</a> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
@@ -23,17 +23,27 @@ Pick up an episode from **Continue Watching**, browse your Xperience collections
 
 Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
 
+## New in Eclipse TV 1.2.4
+
+**Eclipse Sync** is now in **Settings → Accounts** for every profile. Compare your local and cloud settings side by side. Choose which categories to transfer and see which TV saved the latest copy when available.
+
+1. On the TV you want to copy from, select **Save to cloud** and confirm.
+2. On the other TV, open the same Nuvio account and profile. Select **Refresh** and check the copy code and settings.
+3. Select **Restore to this TV** and confirm. Categories you skip stay unchanged.
+
+**Already on 1.2.3?** Install 1.2.4 over it. Keep your app and data in place.
+
 ## Moving from 1.2.2
 
 **Install Eclipse TV alongside Eclipse. Keep your old app until you’ve checked your profiles.** The signing key changed, so this release uses a separate Android package. Your existing app will stay on 1.2.2.
 
 1. In Eclipse 1.2.2, open **Settings → Appearance → Eclipse Sync** on each profile you want to move. Choose **Sync now** and wait for confirmation. If you previously saved your settings to Nuvio, you can skip this step.
 2. Install **Eclipse TV** with Downloader code **9396881**. Sign in to the same Nuvio account and open the same profile. Eclipse TV checks for saved appearance settings when you first open each profile.
-3. To retry, open **Settings → Appearance → Theme → Sync → Restore**. Newer Eclipse TV settings take priority. Turn on **Automatic** separately for each TV and profile if you want future changes to sync.
+3. To retry, open **Settings → Accounts → Eclipse Sync → Restore to this TV**. Newer Eclipse TV settings take priority. Turn on **Auto sync** separately for each TV and profile if you want future changes to sync.
 
 Local-only settings and sign-ins stay in the original installation. Reconnect services as needed. [Get Eclipse 1.2.2 again](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1120.apk) · [Previous release notes](https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.2.2)
 
-## New in Eclipse TV 1.2.3
+## Appearance options
 
 - Choose banners, posters or either mixed layout for Home. Set the two sizes separately or open **Cinematic Home** to adjust individual rows.
 - Browse compact Collections banners with angled neighbors and animated Xperience artwork where available.
@@ -75,26 +85,26 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 2. Enter **[9396881](https://aftv.news/9396881)** in the URL field and select **Go**.
 3. When `Eclipse-Latest.apk` finishes downloading, select **Install**, then **Open**.
 
-You can also [download the signed 1.2.3 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1130.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+You can also [download the signed 1.2.4 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1133.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
 <br clear="right">
 
 ### Updating Eclipse TV
 
-Once you have installed 1.2.3, open **Settings → System → About → Check for updates** for future releases. If Android asks you to uninstall the old app, cancel and check the package name before continuing.
+On Eclipse TV 1.2.3 or later, open **Settings → System → About → Check for updates** for future releases. If Android asks you to uninstall the old app, cancel and check the package name before continuing.
 
 <details>
 <summary>Version, compatibility and APK verification</summary>
 
-Android shows **1.2.3 (1130)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
+Android shows **1.2.4 (1133)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
 
 - Package ID is <code>com.jaymjacinto.eclipse.tv</code>.
-- File size is 165,228,721 bytes.
+- File size is 165,154,794 bytes.
 - Signing certificate SHA-256 is <code>8c198569438d030ec870e372854bf0152a73970cf5c0af0de19d1bc8948e3446</code>.
-- SHA-256 for <code>Eclipse-1130.apk</code>
+- SHA-256 for <code>Eclipse-1133.apk</code>
 
 ```text
-73d2ae66116ece70c56deb8089ffd70586452ab0fdc5151c78a405f7f6deee7d
+bd76daf86b70a4316313efc5f254129879db8347645c2da6af9d726aa28c94ff
 ```
 
 </details>
@@ -114,7 +124,7 @@ Sign in from **Settings → Connections → Tracking**. See the [Eclipse TV priv
 
 Under **Settings → System → About → Eclipse update address**, choose **Restore default** and save to reconnect. Clear the address and save to disable the feed.
 
-Eclipse Sync sends the selected preferences and hashed row identifiers to Nuvio for the signed-in profile. This version reads existing profile settings during migration and saves future changes separately from 1.2.2. Performance mode, playback preferences, credentials and viewing history are excluded from this record. Disabling a category leaves its existing cloud copy in place.
+Eclipse Sync sends the selected preferences and hashed row identifiers to Nuvio for the signed-in profile. A random six-character code per profile and installation helps identify which TV saved a copy. This version reads existing profile settings during migration and saves future changes separately from 1.2.2. Performance mode, playback preferences, credentials and viewing history are excluded from this record. Disabling a category leaves its existing cloud copy in place.
 
 Update checks contact the configured host for the selected channel. Downloads request the APK by build number. The host receives standard web request information including the device IP address. The default host uses a Cloudflare R2 development endpoint and may be rate limited. Account sync, add-ons and metadata providers contact their respective services. Metadata requests through the Eclipse Worker can include title identifiers and search terms. Keep private API keys on the server.
 
@@ -156,4 +166,4 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [Release instructions](RELEASE.md) · [Change history](ECLIPSE-CHANGES.txt) · [Upstream credits](README-UPSTREAM.md) · [GPL v3 license](LICENSE)
 
-The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.3-1130-source.zip) accompanies the published APK. See the included notices for third-party components.
+The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.4-1133-source.zip) accompanies the published APK. See the included notices for third-party components.

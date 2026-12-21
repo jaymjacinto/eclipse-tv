@@ -1,3 +1,27 @@
+# Eclipse TV 1.2.4 · Build 1133
+
+Find **Eclipse Sync** under **Settings → Accounts** on every profile. The comparison shows the settings on this TV alongside the saved copy. You can choose colors and backgrounds, Home cards, Collections, and navigation and motion separately.
+
+1. On the TV that looks the way you want, select **Save to cloud** and confirm.
+2. Open the same Nuvio account and profile on the second TV. Select **Refresh** and check the copy code and settings.
+3. Choose **Restore to this TV** and confirm.
+
+Eclipse checks saved changes and warns you if the cloud copy changes during review. Opening the comparison alone doesn't upload anything.
+
+**Updating from 1.2.3** Install the update over your existing app. Keep your current installation and settings. The separate 1.2.2 app and Sync Beta use different packages.
+
+**Downloader** [9396881](https://aftv.news/9396881)
+
+[Download the signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1133.apk) · [Source code](https://github.com/jaymjacinto/eclipse-tv/tree/bcbc85a5c3acd6a5802f854c55cae4b2f8e2ae7d)
+
+**Package** `com.jaymjacinto.eclipse.tv`  
+**APK SHA-256** `bd76daf86b70a4316313efc5f254129879db8347645c2da6af9d726aa28c94ff`  
+**Signing certificate SHA-256** `8c198569438d030ec870e372854bf0152a73970cf5c0af0de19d1bc8948e3446`
+
+Eclipse TV uses Trakt but is not endorsed or certified by Trakt.
+
+---
+
 # Eclipse TV 1.2.3 · Build 1130
 
 [Download Eclipse TV](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1130.apk) · [Source code](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.3-1130-source.zip) · Downloader **9396881**
