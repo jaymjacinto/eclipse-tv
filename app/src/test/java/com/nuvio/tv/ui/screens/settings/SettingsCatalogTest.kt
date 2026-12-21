@@ -19,6 +19,7 @@ class SettingsCatalogTest {
             listOf(
                 SettingsCategory.ACCOUNT,
                 SettingsCategory.PROFILES,
+                SettingsCategory.ECLIPSE_SYNC,
                 SettingsCategory.APPEARANCE,
                 SettingsCategory.LAYOUT,
                 SettingsCategory.CONTENT_DISCOVERY,
@@ -44,7 +45,7 @@ class SettingsCatalogTest {
 
         assertFalse(SettingsCategory.ACCOUNT in categories)
         assertFalse(SettingsCategory.PROFILES in categories)
-        assertEquals(SettingsCategory.APPEARANCE, categories.first())
+        assertEquals(SettingsCategory.ECLIPSE_SYNC, categories.first())
     }
 
     @Test
@@ -120,9 +121,23 @@ class SettingsCatalogTest {
             assertFalse(SettingsCategory.WATCH_PARTY in unavailable)
         }
         assertEquals(
-            listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.WATCH_PARTY),
-            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(3)
+            listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.ECLIPSE_SYNC, SettingsCategory.WATCH_PARTY),
+            visibleSettingsCategories(true, isEssentialMode = false, isDebugBuild = false, isWatchPartyAvailable = true).take(4)
         )
+    }
+
+    @Test
+    fun `Accounts always opens a page with one Sync tile and preserves management permissions`() {
+        allCombinations().forEach { categories ->
+            val pages = eclipseGroups(categories)
+            val page = pages.single { it.first == "Accounts" }
+            assertTrue(opensSettingsGroup(page.first, page.second.size))
+            assertEquals(1, pages.flatMap { it.second }.count { it == SettingsCategory.ECLIPSE_SYNC })
+            assertTrue(SettingsCategory.ECLIPSE_SYNC in page.second)
+            assertEquals(categories.filter { it.group == SettingsRailGroup.YOU }, page.second)
+        }
+        assertEquals(listOf(SettingsCategory.ECLIPSE_SYNC),
+            eclipseGroups(visibleSettingsCategories(false, false, false)).single { it.first == "Accounts" }.second)
     }
 
     private fun allCombinations(): List<List<SettingsCategory>> =

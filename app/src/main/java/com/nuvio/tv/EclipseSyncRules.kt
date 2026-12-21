@@ -111,3 +111,60 @@ internal object StyleRules {
         }
     }
 }
+
+internal typealias StyleGroups = Map<SyncPart,StyleValues>
+
+internal fun StyleValues.group(part: SyncPart) = filterKeys { StyleRules.part(it) == part }
+
+internal fun StyleValues.differences(other: StyleValues) =
+    (keys + other.keys).count { this[it] != other[it] }
+
+// Source labels are advisory only. A matching revision is required even when two
+// different saves contain the same values. No hardware or account IDs are sent.
+internal data class StyleCopy(
+    val current: StyleGroups,
+    val time: String?,
+    val legacy: StyleGroups = emptyMap(),
+    val legacyTime: String? = null,
+    val sender: String? = null
+) {
+    val available = legacy + current
+    val stamp = time?.let { stampOf(it, current) }
+    val code = stamp?.take(6)?.uppercase()
+        ?: legacyTime?.let { stampOf(it, legacy).take(6).uppercase() }
+
+    private fun stampOf(time: String, values: StyleGroups) = digestStyleId(buildString {
+        append(time)
+        SyncPart.entries.forEach { part ->
+            values[part]?.let { data ->
+                append('|').append(part.name)
+                data.toSortedMap().forEach { (k, v) -> append('|').append(k).append('=').append(v) }
+            }
+        }
+    })
+}
+
+internal data class SyncReview(
+    val copy: StyleCopy,
+    val local: StyleValues,
+    val selected: List<SyncPart>
+) {
+    fun stillCurrent(fresh: StyleCopy, now: StyleValues, parts: List<SyncPart>): Boolean =
+        selected == parts && local == now && copy.copy(sender = null) == fresh.copy(sender = null)
+}
+
+internal fun syncSummary(action: SyncAction, selected: List<SyncPart>, accepted: StyleGroups,
+                         local: StyleValues, current: StyleGroups): String {
+    val skipped = selected.filterNot { it in accepted }
+    val changes = accepted.entries.sumOf { (part, data) -> local.group(part).differences(data) }
+    val saved = accepted.count { (part, data) -> data != current[part] }
+    val status = when {
+        accepted.isEmpty() -> "No backup for these categories. Save on the other TV first."
+        action == SyncAction.UPLOAD && saved > 0 -> "Saved and verified ${accepted.size} categories in the cloud."
+        action == SyncAction.MERGE && saved > 0 -> "Verified ${accepted.size} categories. Updated $changes settings on this TV."
+        changes > 0 -> "Applied and verified $changes " + (if (changes == 1) "setting." else "settings.")
+        else -> "Already matched. No changes needed."
+    }
+    return if (skipped.isEmpty() || accepted.isEmpty()) status
+        else "$status No backup for " + skipped.joinToString { it.title } + "."
+}

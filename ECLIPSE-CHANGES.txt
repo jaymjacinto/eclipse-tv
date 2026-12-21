@@ -1,3 +1,7 @@
+1.2.4 · Build 1133
+Open Settings → Accounts → Eclipse Sync on any profile. Compare this TV with the cloud copy before you choose Save to cloud or Restore to this TV. You can include or skip colors and backgrounds, Home cards, Collections, and navigation and motion separately.
+The app checks the saved settings after a transfer. If another TV changes the cloud copy while you review it, refresh before continuing.
+
 1.2.3 · Build 1130
 This release installs alongside Eclipse 1.2.2 and uses separate update feeds. New profiles check for earlier synced appearance settings without writing to the original app’s settings record.
 Customize Home with banners, posters or either mixed layout. Adjust individual rows in Settings → Appearance → Home Screen → Cinematic Home. Browse smaller Collections banners and animated Xperience artwork. Choose Transparent, Glass, Solid or Adaptive navigation. The Eclipse logo fades in when the top bar has focus, and the Settings background follows your accent color. Find tracking and TMDB under Settings → Connections.

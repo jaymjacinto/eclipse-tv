@@ -166,9 +166,6 @@ fun AccountScreen(
                     )
                 }
                 item {
-                    com.nuvio.tv.EclipseSyncEntry()
-                }
-                item {
                     LinkedDevicesSection(
                         devices = uiState.linkedDevices,
                         onUnlink = { viewModel.unlinkDevice(it) }

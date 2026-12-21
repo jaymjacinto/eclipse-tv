@@ -27,6 +27,11 @@ fun main() {
     check(valid("1.2.2-beta.3", UpdateChannel.BETA,code = 1117))
     check(!valid("1.2.2-beta.3", UpdateChannel.STABLE,code = 1117))
     check(VersionUtils.isRemoteNewer("1.2.2-beta.3","1.2.1"))
+    check(valid("1.2.4", UpdateChannel.STABLE, code = 1133))
+    check(valid("1.2.4", UpdateChannel.BETA, code = 1133))
+    check(VersionUtils.isRemoteNewer("1.2.4", "1.2.3"))
+    check(!VersionUtils.isRemoteNewer("1.2.4", "1.2.4"))
+    check(!VersionUtils.isRemoteNewer("1.2.3", "1.2.4"))
     val rc = "1.1.2-rc.1"
     check(valid("1.2.0-beta.1",code = 1109))
     check(VersionUtils.isRemoteNewer("1.2.0-beta.1","1.1.3-beta.1"))

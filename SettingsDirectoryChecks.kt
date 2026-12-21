@@ -8,6 +8,9 @@ fun main() {
         check(flat.toSet() == visible.toSet() && flat.size == visible.size)
         check(groups.first().second.first() == SettingsCategory.APPEARANCE)
         check(groups.all { it.second.size in 1..4 })
+        val accounts = groups.single { it.first == "Accounts" }
+        check(opensSettingsGroup(accounts.first,accounts.second.size))
+        check(accounts.second.count { it == SettingsCategory.ECLIPSE_SYNC } == 1)
         check(SettingsCategory.STARTUP in flat)
         check((SettingsCategory.PROFILES in flat) == (mask and 1 != 0))
         check((SettingsCategory.ACCOUNT in flat) == (mask and 1 != 0))

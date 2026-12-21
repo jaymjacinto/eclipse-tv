@@ -12,6 +12,19 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
     val prefs: SharedPreferences = context.getSharedPreferences("eclipse12_${owner}_$id",0)
     var revision by mutableIntStateOf(0)
     var applyingCloud = false
+    var reviewing = false
+    var verified = false
+    var cloudCopy by mutableStateOf<StyleCopy?>(null)
+    val tvCode: String by lazy {
+        prefs.getString("_tvCode",null) ?: java.util.UUID.randomUUID().toString().take(6).uppercase().also {
+            prefs.edit().putString("_tvCode",it).apply()
+        }
+    }
+    fun refreshAppearance() {
+        Lagoon = accents.getOrElse(prefs.getInt("accent",0)) { accents.first() }
+        EclipseBrowse.revision++
+        revision++
+    }
     var syncRevision by mutableIntStateOf(0)
     var busy by mutableStateOf(false)
     var message by mutableStateOf("")
@@ -37,6 +50,7 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
             revision++
             if (!applyingCloud) {
                 changed++
+                message = ""
                 if (!prefs.contains("_checkedImport")) prefs.edit().putBoolean("_checkedImport",true).apply()
             }
             if (key.startsWith("shape_")) EclipseBrowse.revision++

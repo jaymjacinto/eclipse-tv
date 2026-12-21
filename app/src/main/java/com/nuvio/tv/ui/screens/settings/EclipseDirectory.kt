@@ -38,6 +38,7 @@ private fun SettingsCategory.hint() = when(this) {
     SettingsCategory.WATCH_PARTY -> "Watch with friends"
     SettingsCategory.INTEGRATION -> "Metadata & linked services"
     SettingsCategory.ACCOUNT -> "Sign-in & sync"
+    SettingsCategory.ECLIPSE_SYNC -> "Sync this profile’s appearance"
     SettingsCategory.PROFILES -> "Manage viewers"
     SettingsCategory.STARTUP -> "Launch, profiles & exit"
     SettingsCategory.ADVANCED -> "Network & diagnostics"
@@ -118,14 +119,15 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
                         if(i >= count) Spacer(Modifier.weight(1f)) else {
                             val spec = destinations?.get(i)?.let { byId.getValue(it) }
                             val name = spec?.title ?: groups[i].first
-                            val art = graphic(name)
+                            val art = if (spec == null && name == "Accounts" && SettingsCategory.ACCOUNT !in byId)
+                                Icons.Outlined.PeopleOutline to "Profile sync" else graphic(name)
                             DashboardTile(name, spec?.category?.hint() ?: art.second, spec?.icon ?: art.first,
                                 Modifier.weight(1f).fillMaxHeight()
                                     .then(if (i == selected.coerceAtLeast(0)) entry else Modifier)
                                     .then(if (r == 0 && parent == null) up else Modifier)) {
                                 if (spec != null) open(spec.category) else {
                                     anchor = name
-                                    if (groups[i].second.size == 1 && name != "Appearance") open(groups[i].second.first())
+                                    if (!opensSettingsGroup(name, groups[i].second.size)) open(groups[i].second.first())
                                     else nested = name
                                 }
                             }

@@ -19,7 +19,6 @@ import javax.inject.Inject
 private const val PLATFORM = "eclipse_tv_2"
 private const val LEGACY_PLATFORM = "eclipse_tv"
 private const val FORMAT = "eclipse.styles.v1"
-private class MissingStyles : Exception()
 private class InvalidStyles : Exception()
 
 internal fun encodeStyle(parts: Map<SyncPart,StyleValues>): JsonObject = buildJsonObject {
@@ -46,6 +45,11 @@ internal fun decodeStyle(data: JsonObject): Map<SyncPart,StyleValues> {
     }
 }
 
+private const val SENDER_PLATFORM = "eclipse_tv_2_sender"
+private class Changed : Exception()
+private class Unverified : Exception()
+private class StorageFailure(val parts: Set<SyncPart>) : Exception()
+
 class EclipseCloud @Inject constructor(
     private val auth: AuthManager,
     private val profile: ProfileManager,
@@ -53,96 +57,215 @@ class EclipseCloud @Inject constructor(
 ) {
     internal val profiles get() = profile.profiles
 
-    internal suspend fun sync(style: EclipseStyle, action: SyncAction = SyncAction.MERGE) {
-        if (style.busy || style.account == null) return
-        val selected = style.parts()
-        if (selected.isEmpty()) { style.message = "Choose a category first."; return }
-        fun checkSession() {
-            check(auth.currentUserId == style.account && profile.activeProfileReady.value &&
-                profile.activeProfileId.value == style.id && style.id in 1..ProfileManager.MAX_PROFILES)
+    private fun checkSession(style: EclipseStyle) {
+        if (style.account == null || auth.currentUserId != style.account || !profile.activeProfileReady.value ||
+            profile.activeProfileId.value != style.id || style.id !in 1..ProfileManager.MAX_PROFILES) throw Changed()
+    }
+
+    // Use the same expired-session recovery as the Nuvio profile service.
+    private suspend fun <T> request(style: EclipseStyle, block: suspend () -> T): T {
+        checkSession(style)
+        val response = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            checkSession(style)
+            if (!auth.refreshSessionIfJwtExpired(e)) throw e
+            checkSession(style)
+            block()
         }
-        val local = style.snapshot()
+        checkSession(style)
+        return response
+    }
+
+    private fun identity(style: EclipseStyle, platform: String) = buildJsonObject {
+        put("p_profile_id",style.id)
+        put("p_platform",platform)
+    }
+
+    private suspend fun pull(style: EclipseStyle, platform: String): SupabaseProfileSettingsBlob? {
+        val rows = request(style) {
+            api.rpc("sync_pull_profile_settings_blob",identity(style,platform))
+                .decodeList<SupabaseProfileSettingsBlob>()
+        }
+        if (rows.size > 1 || rows.any { it.profileId != style.id || it.updatedAt.isNullOrBlank() }) throw InvalidStyles()
+        return rows.firstOrNull()
+    }
+
+    private suspend fun push(style: EclipseStyle, platform: String, doc: JsonObject, expected: String?) {
+        val args = buildJsonObject {
+            identity(style,platform).forEach { (k,v) -> put(k,v) }
+            put("p_settings_json",doc)
+            put("p_expected_updated_at",expected?.let { JsonPrimitive(it) } ?: JsonNull)
+        }
+        request(style) { api.rpc("sync_push_profile_settings_blob_guarded",args) }
+    }
+
+    // 1.2.3 requires exactly schema + groups. Keep the optional sender receipt
+    // separate and bind it to the server timestamp and canonical contents.
+    private suspend fun sender(style: EclipseStyle, copy: StyleCopy, save: Boolean): String? {
+        val stamp = copy.stamp ?: return null
+        return try {
+            withTimeoutOrNull(3200L) {
+                val receipt = pull(style,SENDER_PLATFORM)
+                if (save) {
+                    val info = buildJsonObject { put("stamp",stamp); put("sender",style.tvCode) }
+                    push(style,SENDER_PLATFORM,info,receipt?.updatedAt)
+                    style.tvCode
+                } else {
+                    val info = receipt?.settingsJson ?: return@withTimeoutOrNull null
+                    if (info["stamp"] != JsonPrimitive(stamp)) return@withTimeoutOrNull null
+                    (info["sender"] as? JsonPrimitive)?.content?.takeIf { it.matches(Regex("[A-F0-9]{6}")) }
+                }
+            }
+        } catch (e: CancellationException) { throw e }
+          catch (e: Changed) { throw e }
+          catch (_: Exception) { null }
+    }
+
+    internal suspend fun inspect(style: EclipseStyle) = execute(style,null,null)
+
+    internal suspend fun sync(style: EclipseStyle, action: SyncAction = SyncAction.MERGE,
+                              review: SyncReview? = null) = execute(style,action,review)
+
+    private suspend fun execute(style: EclipseStyle, action: SyncAction?, review: SyncReview?) {
+        if (style.busy || style.account == null) return
+        style.verified = false
+        val selected = style.parts()
+        if (action != null && selected.isEmpty()) { style.message = "Choose a category first."; return }
         val prefs = style.prefs
-        val previous = prefs.getString("_baseline",null)
-        val imported = SyncPart.entries.filter { prefs.getBoolean("_imported_$it",false) }.toSet()
         val generation = style.changed
+        val local = style.snapshot()
         val auto = style.enabled()
+        val imported = SyncPart.entries.filter { prefs.getBoolean("_imported_$it",false) }.toSet()
+        val previous = prefs.getString("_baseline",null)
         fun unchanged() {
-            checkSession()
-            check(generation == style.changed && selected == style.parts() && auto == style.enabled())
+            checkSession(style)
+            if (generation != style.changed || selected != style.parts() || auto != style.enabled()) throw Changed()
         }
         style.busy = true
-        style.message = "Checking this profile…"
+        style.message = when (action) {
+            SyncAction.UPLOAD -> "Saving this TV and checking the cloud copy…"
+            SyncAction.RESTORE -> "Checking and applying the backup…"
+            else -> "Checking the cloud copy…"
+        }
         try {
-            val result = withTimeout(25000L) {
+            val (copy,plan,planBefore) = withTimeout(25000L) {
                 withContext(Dispatchers.IO) {
-                    val base = previous?.let { decodeStyle(Json.parseToJsonElement(it).jsonObject) }.orEmpty()
-                    fun identity(platform: String) = buildJsonObject {
-                        put("p_profile_id",style.id)
-                        put("p_platform",platform)
-                    }
-                    suspend fun pull(platform: String = PLATFORM): SupabaseProfileSettingsBlob? {
-                        checkSession()
-                        val list = api.rpc("sync_pull_profile_settings_blob",identity(platform))
-                            .decodeList<SupabaseProfileSettingsBlob>()
-                        checkSession()
-                        check(list.size <= 1 && list.all { it.profileId == style.id && !it.updatedAt.isNullOrBlank() })
-                        return list.firstOrNull()
-                    }
-                    val remote = pull()
-                    val current = remote?.let { decodeStyle(it.settingsJson) }.orEmpty()
-                    val legacy = if (StyleRules.needsLegacy(if (action == SyncAction.MERGE) selected - imported else selected,base,current,action)) {
-                        pull(LEGACY_PLATFORM)?.let { decodeStyle(it.settingsJson) }.orEmpty()
-                    } else emptyMap()
-                    val plan = StyleRules.plan(selected,base,local,current,legacy,action,imported)
-                    val updated = plan.cloud
-                    if (action == SyncAction.RESTORE && plan.accepted.isEmpty()) throw MissingStyles()
-                    if (action != SyncAction.RESTORE && updated != current) {
-                        val doc = encodeStyle(updated)
-                        check(decodeStyle(doc) == updated)
-                        val request = buildJsonObject {
-                            identity(PLATFORM).forEach { (k,v) -> put(k,v) }
-                            put("p_settings_json",doc)
-                            put("p_expected_updated_at",remote?.updatedAt?.let { JsonPrimitive(it) } ?: JsonNull)
+                    val base = previous?.let {
+                        try { decodeStyle(Json.parseToJsonElement(it).jsonObject) }
+                        catch (_: Exception) {
+                            if (action == SyncAction.MERGE) throw StyleConflict()
+                            emptyMap()
                         }
+                    }.orEmpty()
+                    val remote = pull(style,PLATFORM)
+                    val current = remote?.let { decodeStyle(it.settingsJson) }.orEmpty()
+                    // An explicit review must see the same legacy candidates as the
+                    // subsequent action. Never let an old backup replace a newer group.
+                    val candidates = when {
+                        action == null || review != null -> SyncPart.entries.toList()
+                        action == SyncAction.UPLOAD -> emptyList()
+                        action == SyncAction.MERGE -> selected - imported
+                        else -> selected
+                    }.filter { it !in current && it !in base }
+                    val old = if (candidates.isNotEmpty()) pull(style,LEGACY_PLATFORM) else null
+                    val legacy = old?.let { decodeStyle(it.settingsJson).filterKeys { k -> k in candidates } }.orEmpty()
+                    val fresh = StyleCopy(current,remote?.updatedAt,legacy,old?.updatedAt.takeIf { legacy.isNotEmpty() })
+                    if (review != null && !review.stillCurrent(fresh,local,selected)) throw Changed()
+                    if (action == null) return@withContext Triple(fresh.copy(sender = sender(style,fresh,false)),null,current)
+                    val planned = StyleRules.plan(selected,base,local,current,legacy,action,imported)
+                    var result = fresh
+                    if (action != SyncAction.RESTORE && planned.cloud != current) {
+                        val doc = encodeStyle(planned.cloud)
+                        if (decodeStyle(doc) != planned.cloud) throw InvalidStyles()
                         withContext(Dispatchers.Main.immediate) { unchanged() }
-                        checkSession()
-                        api.rpc("sync_push_profile_settings_blob_guarded",request)
-                        val verified = pull() ?: error("Update unavailable")
-                        check(verified.settingsJson == doc)
-                    }
-                    Triple(plan.accepted,encodeStyle(plan.baseline).toString(),plan.accepted.keys - plan.baseline.keys)
+                        push(style,PLATFORM,doc,remote?.updatedAt)
+                        val verified = pull(style,PLATFORM) ?: throw Unverified()
+                        if (verified.settingsJson != doc) throw Unverified()
+                        result = StyleCopy(planned.cloud,verified.updatedAt,legacy - planned.cloud.keys,
+                            fresh.legacyTime.takeIf { (legacy.keys - planned.cloud.keys).isNotEmpty() })
+                        sender(style,result,true)
+                        result = result.copy(sender = style.tvCode)
+                    } else if (review != null) result = fresh.copy(sender = review.copy.sender)
+                    Triple(result,planned,current)
                 }
             }
             unchanged()
-            val edit = prefs.edit()
-            val accepted = result.first
-            result.third.forEach { edit.putBoolean("_imported_$it",true) }
-            val next = accepted.values.flatMap { it.entries }.associate { it.key to it.value }
-            local.keys.filter { StyleRules.part(it) in accepted.keys && it !in next }.forEach { edit.remove(it) }
-            next.forEach { (k,v) -> if (local[k] != v) style.set(edit,k,v) }
-            // Main-thread preference callbacks must refresh the UI without triggering a second upload.
-            style.applyingCloud = true
-            try {
-                edit.putString("_baseline",result.second).putLong("_last",System.currentTimeMillis()).apply()
-            } finally {
-                style.applyingCloud = false
+            style.cloudCopy = copy
+            if (action == null || plan == null) {
+                style.message = when {
+                    copy.available.isEmpty() -> "No backup yet. Save on the TV with your preferred settings first."
+                    selected.isEmpty() -> "Select at least one category below."
+                    selected.any { it !in copy.available } -> "Some categories have no backup. Restore leaves them alone."
+                    selected.all { local.group(it) == copy.available[it] } -> "This TV matches the selected cloud settings."
+                    else -> "Choose which settings to keep. Review changes before saving or restoring."
+                }
+                return
             }
-            style.message = if (action == SyncAction.RESTORE) "Restored available cloud settings." else "In sync"
+            val accepted = plan.accepted
+            if (accepted.isEmpty()) {
+                prefs.edit().putBoolean("_checkedImport",true).apply()
+                style.message = "No backup for these categories. Save on the other TV first."
+                return
+            }
+            val next = accepted.values.flatMap { it.entries }.associate { it.key to it.value }
+            // Publish on Main so Android delivers the preference callbacks synchronously.
+            // A separate disk commit waits for pending writes without blocking the TV UI.
+            if (action != SyncAction.UPLOAD && accepted.any { (part,data) -> local.group(part) != data }) {
+                val edit = prefs.edit()
+                local.keys.filter { StyleRules.part(it) in accepted && it !in next }.forEach { edit.remove(it) }
+                next.forEach { (k,v) -> if (local[k] != v) style.set(edit,k,v) }
+                style.applyingCloud = true
+                try { edit.apply() } finally { style.applyingCloud = false }
+            }
+            fun verifyLocal() {
+                unchanged()
+                val actual = style.snapshot()
+                val failed = accepted.filter { (part,data) -> actual.group(part) != data }.keys
+                if (failed.isNotEmpty()) throw StorageFailure(failed)
+            }
+            verifyLocal()
+            if (action != SyncAction.UPLOAD && (review != null || local != style.snapshot())) style.refreshAppearance()
+            val baseline = encodeStyle(plan.baseline).toString()
+            if (review != null || baseline != previous || local != style.snapshot() || !imported.containsAll(accepted.keys - plan.baseline.keys)) {
+                // Do not advance the merge base or last-success time on an unverified restore.
+                val durable = withContext(Dispatchers.IO) {
+                    prefs.edit().putString("_diskCheck",java.util.UUID.randomUUID().toString()).commit()
+                }
+                if (!durable) throw StorageFailure(accepted.keys)
+                verifyLocal()
+                val receipt = prefs.edit()
+                (accepted.keys - plan.baseline.keys).forEach { receipt.putBoolean("_imported_$it",true) }
+                if (copy.current != planBefore && copy.sender == style.tvCode) receipt.putString("_sent",copy.stamp!!)
+                receipt.putString("_baseline",baseline).putLong("_last",System.currentTimeMillis()).apply()
+            }
+            style.verified = true
+            style.message = syncSummary(action,selected,accepted,local,planBefore)
         } catch (e: TimeoutCancellationException) {
-            style.message = "Sync timed out. Try again."
+            style.cloudCopy = null
+            style.message = "Timed out. Refresh to check the cloud copy before trying again."
         } catch (e: CancellationException) {
-            style.message = "Sync paused."
+            style.cloudCopy = null
+            style.message = "Sync interrupted. Refresh to check the backup."
             throw e
         } catch (_: StyleConflict) {
-            style.message = "Changes conflict. Choose Restore or Upload to resolve."
-        } catch (_: MissingStyles) {
-            prefs.edit().putBoolean("_checkedImport",true).apply()
-            style.message = "No cloud copy for these categories."
+            style.message = "Both copies changed. Review them and choose Save or Restore."
+        } catch (_: Changed) {
+            style.cloudCopy = null
+            style.message = "The profile or settings changed. Refresh before continuing."
+        } catch (e: StorageFailure) {
+            style.message = "Could not verify on this TV · " + e.parts.joinToString { it.title } + ". Retry Restore."
         } catch (_: InvalidStyles) {
-            style.message = "Unsupported settings data. Local choices kept."
+            style.cloudCopy = null
+            style.message = "Unsupported backup. Check both TVs are running compatible versions."
+        } catch (_: Unverified) {
+            style.cloudCopy = null
+            style.message = "Cloud save could not be verified. Refresh before trying again."
         } catch (_: Exception) {
-            style.message = "Sync unconfirmed. Check the connection or server support and retry."
+            style.cloudCopy = null
+            style.message = "Could not confirm the backup. Check your connection and sign-in, then refresh."
         } finally {
             style.busy = false
         }
@@ -181,7 +304,7 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
             launch {
                 delay(1800)
                 while (isActive) {
-                    service.sync(style)
+                    if (!style.reviewing) service.sync(style)
                     delay(180000)
                 }
             }
@@ -189,7 +312,7 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
                 @OptIn(kotlinx.coroutines.FlowPreview::class)
                 snapshotFlow { style.changed }.drop(1).debounce(1800L).collect {
                     while (style.busy) delay(250)
-                    service.sync(style)
+                    if (!style.reviewing) service.sync(style)
                 }
             }
         }

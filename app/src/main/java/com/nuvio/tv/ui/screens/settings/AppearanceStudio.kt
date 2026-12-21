@@ -186,9 +186,8 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
                                 rotate("gradient_collections_tint",0,tintNames.size,it)
                             }
                             Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                                EclipseSyncEntry { show -> StudioButton("Sync",Modifier.weight(.8f),show) }
                                 StudioButton("Themes",Modifier.weight(1f),further)
-                                StudioButton("More options",Modifier.weight(1.3f)){more=true}
+                                StudioButton("More options",Modifier.weight(1f)){more=true}
                             }
                         }
                     }

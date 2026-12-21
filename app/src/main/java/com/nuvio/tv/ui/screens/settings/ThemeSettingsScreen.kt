@@ -198,7 +198,6 @@ fun ThemeSettingsContent(
                     onClick = { customize = true })
                 SettingsActionRow(title = "Collections",subtitle = "Choose banners, posters or individual row sizes",
                     value = collectionMode.label,enabled = true,onClick = { showCollections = true })
-                com.nuvio.tv.EclipseSyncEntry()
             }
             if (showCollections) com.nuvio.tv.ui.screens.collection.CollectionLayoutDialog { showCollections = false }
             if (customize) com.nuvio.tv.ui.screens.home.EclipseCustomize { customize = false }

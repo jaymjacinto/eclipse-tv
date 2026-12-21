@@ -151,7 +151,6 @@ private fun SignedInAccountSettingsContent(
             item(key = "account_status") {
                 StatusCard(label = stringResource(R.string.account_signed_in_label), value = authState.email)
             }
-            item(key = "eclipse_cloud") { com.nuvio.tv.EclipseSyncEntry() }
             item(key = "account_sync_note_signed_in") {
                 AccountInlineNote(text = stringResource(R.string.account_sync_restart_note))
             }

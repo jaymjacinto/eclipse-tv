@@ -133,6 +133,7 @@ private sealed interface ExperienceModeLoadState {
 private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec = when (category) {
     SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, stringResource(R.string.settings_account), Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PROFILES -> SettingsSectionSpec(category, stringResource(R.string.settings_profiles), Icons.Default.People, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.ECLIPSE_SYNC -> SettingsSectionSpec(category, "Eclipse Sync", Icons.Default.Sync, destination = SettingsSectionDestination.External)
     SettingsCategory.WATCH_PARTY -> SettingsSectionSpec(category, stringResource(R.string.party_title), Icons.Rounded.Groups, destination = SettingsSectionDestination.Inline)
     SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, stringResource(R.string.appearance_title), Icons.Default.Palette, destination = SettingsSectionDestination.Inline)
     SettingsCategory.LAYOUT -> SettingsSectionSpec(category, stringResource(R.string.settings_layout), Icons.Default.GridView, destination = SettingsSectionDestination.Inline)
@@ -197,11 +198,13 @@ fun SettingsScreen(
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val current = visibleSections.firstOrNull { it.category.name == opened }
     EclipseSettingsFrame(showBuiltInHeader) {
-        if (current == null) {
+        // Keep the Accounts grid mounted so Back returns to the same focused tile.
+        if (current == null || current.category == SettingsCategory.ECLIPSE_SYNC) {
             EclipseDirectory(visibleSections, last) { category ->
                 last = category.name
                 opened = category.name
             }
+            if (current != null) com.nuvio.tv.EclipseSyncDialog { opened = null }
         } else {
             val selectedCategory = current.category
             val group = eclipseGroups(visibleCategories).first { selectedCategory in it.second }.first
@@ -274,6 +277,7 @@ private fun SettingsDetailPane(
     onNavigateToWatchParty: () -> Unit
 ) {
     when (selectedCategory) {
+        SettingsCategory.ECLIPSE_SYNC -> error("Sync is presented over the Accounts grid")
         SettingsCategory.STARTUP -> EclipseStartupSettings(isEssentialMode)
         SettingsCategory.EXPERIENCE -> EssentialAdvancedSettingsContent(
             experienceModeViewModel = experienceModeViewModel,

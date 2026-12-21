@@ -163,13 +163,13 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = if (uiPreview) "tv.eclipse.preview.ui123b2" else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Preview" else "Eclipse TV"
+        applicationId = if (uiPreview) "tv.eclipse.preview.sync124" else "com.jaymjacinto.eclipse.tv"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sync Beta" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1130
-        versionName = "1.2.3"
+        versionCode = 1133
+        versionName = "1.2.4"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -400,7 +400,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.ui123b2" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
+        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.sync124" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->

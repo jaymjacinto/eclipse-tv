@@ -1,6 +1,6 @@
 # Eclipse TV privacy policy
 
-Updated December 20, 2026
+Updated December 21, 2026
 
 Eclipse TV is an independent Android TV and Google TV app based on Nuvio TV. This policy covers the app, including optional Trakt, SIMKL and MDBList connections. Available services vary by build and by the features you enable.
 
@@ -26,7 +26,7 @@ Disconnect services you no longer want to use in Settings → Connections → Tr
 
 ## Other services
 
-- **Account sync.** When you use a Nuvio account, the account service can store profiles, preferences, library items, watch activity, add-on configuration and supported provider credentials so your settings work across devices. What syncs depends on the profile and selected services. Eclipse TV checks for previously synced appearance settings when you first open a signed-in profile. It can read your original Eclipse settings. New appearance changes sync to a separate record when you choose to sync or enable automatic sync.
+- **Account sync.** When you use a Nuvio account, the account service can store profiles, preferences, library items, watch activity, add-on configuration and supported provider credentials so your settings work across devices. What syncs depends on the profile and selected services. Eclipse TV checks for previously synced appearance settings when you first open a signed-in profile. It can read your original Eclipse settings. New appearance changes sync to a separate record when you choose to sync or enable automatic sync. When Eclipse TV saves a cloud copy, it can also store a random six-character code for that profile on that installation and a fingerprint of the saved revision. This helps you identify which TV saved the copy. The code is independent of your device serial number.
 - **Search, artwork and playback.** Metadata providers such as TMDB, the Eclipse metadata relay, add-ons and media servers may receive search terms, title identifiers, language preferences and requests for images, subtitles or playback. Configured providers may also receive credentials needed for their service. Choose providers you trust.
 - **Updates.** Checking for updates contacts the configured update host. Downloads request a specific app build. Clear the Eclipse update address under Settings → About to disable the feed.
 - **Diagnostics.** In builds configured for Sentry, enabling error reporting can send crash details, device and app versions and recent diagnostic events to Sentry.

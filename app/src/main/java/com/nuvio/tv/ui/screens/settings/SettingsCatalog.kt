@@ -11,6 +11,7 @@ internal enum class SettingsRailGroup {
 internal enum class SettingsCategory(val group: SettingsRailGroup) {
     ACCOUNT(SettingsRailGroup.YOU),
     PROFILES(SettingsRailGroup.YOU),
+    ECLIPSE_SYNC(SettingsRailGroup.YOU),
     WATCH_PARTY(SettingsRailGroup.YOU),
     APPEARANCE(SettingsRailGroup.LOOK),
     LAYOUT(SettingsRailGroup.LOOK),
@@ -49,7 +50,11 @@ internal fun eclipseGroups(visible: Collection<SettingsCategory>) = listOf(
     "Appearance" to listOf(SettingsCategory.APPEARANCE),
     "Playback" to listOf(SettingsCategory.PLAYBACK),
     "Home & Collections" to listOf(SettingsCategory.LAYOUT, SettingsCategory.CONTENT_DISCOVERY),
-    "Accounts" to listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.WATCH_PARTY),
+    "Accounts" to listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.ECLIPSE_SYNC, SettingsCategory.WATCH_PARTY),
     "Connections" to listOf(SettingsCategory.INTEGRATION, SettingsCategory.TRACKING),
     "System" to listOf(SettingsCategory.STARTUP, SettingsCategory.ADVANCED, SettingsCategory.ABOUT, SettingsCategory.DEBUG, SettingsCategory.EXPERIENCE)
 ).map { (title, items) -> title to items.filter { it in visible } }.filter { it.second.isNotEmpty() }
+
+// Keep the Accounts page even when Sync is the only permitted destination.
+internal fun opensSettingsGroup(title: String, count: Int) =
+    count != 1 || title == "Appearance" || title == "Accounts"
