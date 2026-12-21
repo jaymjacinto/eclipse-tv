@@ -155,6 +155,8 @@ internal fun ModernHomeContent(
     val sidebarExpanded = LocalSidebarExpanded.current
     val isSidebarExpanded = remember(sidebarExpanded) { derivedStateOf { sidebarExpanded } }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val homeSizes = rememberHomeSizes()
+    val art = homeSizes.art
     val useLandscapePosters = uiState.modernLandscapePostersEnabled
     val alwaysShowLandscapeClearlogo = uiState.alwaysShowLandscapeClearlogo
     val fullScreenBackdrop = uiState.modernHeroFullScreenBackdropEnabled
@@ -372,8 +374,6 @@ internal fun ModernHomeContent(
                 return@LaunchedEffect
             }
             if (selection.focusKey == lastRequestedTrailerFocusKey) return@LaunchedEffect
-            delay(150)
-            if (focusedCatalogSelection.value?.focusKey != selection.focusKey) return@LaunchedEffect
             onRequestTrailerPreview(
                 payload.itemId,
                 payload.trailerTitle,
@@ -629,7 +629,7 @@ internal fun ModernHomeContent(
     val landscapeCatalogCardHeight = landscapeCatalogCardWidth / 1.77f
     // Poster style reuses the portrait catalog dimensions so its artwork matches the catalogs below it.
     val continueWatchingStyle = uiState.continueWatchingCardStyle
-    val continueWatchingScale = 1.34f
+    val continueWatchingScale = 1.115f
     val continueWatchingCardWidth = when (continueWatchingStyle) {
         ContinueWatchingCardStyle.POSTER -> portraitCatalogCardWidth
         // Wide still scales with the poster width setting so it matches the rest of the row.
@@ -653,7 +653,7 @@ internal fun ModernHomeContent(
                 3 -> 17.dp
                 else -> uiState.posterCardCornerRadiusDp.dp
             }
-            val rowHorizontalPadding = 52.dp
+            val rowHorizontalPadding = 38.dp
 
             val activeCarouselItemState = remember(carouselRows, rowByKey) {
                 derivedStateOf {
@@ -699,8 +699,7 @@ internal fun ModernHomeContent(
                             genres = enrichedItem.genres.take(3).asStable(),
                             poster = firstNonBlank(enrichedItem.poster, activeCarouselItem?.heroPreview?.poster),
                             backdrop = selectedBackdrop(activeCarouselItem?.heroPreview?.backdrop,
-                                originalBackdrop(enrichedItem.background, enrichedItem.poster, enrichedItem.rawPosterUrl,
-                                    enrichedItem.landscapePoster), sameTitle = true),
+                                originalBackdrop(enrichedItem.background, enrichedItem.poster, enrichedItem.rawPosterUrl), sameTitle = true),
                             imageUrl = activeCarouselItem?.heroPreview?.imageUrl,
                             mdbListRatings = enrichedItem.mdbListRatings,
                             mdbListRatingOrder = enrichedItem.mdbListRatingOrder,
@@ -884,10 +883,10 @@ internal fun ModernHomeContent(
             val viewerId = com.nuvio.tv.LocalViewerId.current
             val cinemaContext = androidx.compose.ui.platform.LocalContext.current
             val eclipseStyle = com.nuvio.tv.LocalStyle.current
-            val cinemaSizes = remember(eclipseStyle,eclipseStyle.revision) { CinemaHome.read(eclipseStyle.prefs) }
+            val cinemaSizes = homeSizes.rows
             val activeCinemaRow = activeRowState.value ?: carouselRows.list.firstOrNull()
-            val requiredHeight = activeCinemaRow?.let { row ->
-                val wide = when (if(row.catalogId==null) 0 else eclipseStyle.shape(row.key)) {
+            val activeCardHeight = activeCinemaRow?.let { row ->
+                val wide = when (art.orientation(row,useLandscapePosters,eclipseStyle)) {
                     1 -> false
                     2 -> true
                     else -> eclipseWideRow(useLandscapePosters,row.apiType)
@@ -897,9 +896,23 @@ internal fun ModernHomeContent(
                     wide -> landscapeCatalogCardHeight
                     else -> portraitCatalogCardHeight
                 }
-                base * cinemaSizes.sizeFor(row.cinemaKey(),row.cinemaGroup()).factor + 62.dp
+                base * art.zoom(row, wide, cinemaSizes)
             } ?: 0.dp
-            val rowsViewportHeight = requiredHeight.coerceIn(screenHeight * .435f,screenHeight * .59f)
+            val rowsViewportHeight = homeRowViewportDp(
+                screenHeight.value, activeCardHeight.value, activeCinemaRow?.cinemaGroup() == RESUME
+            ).dp
+            // A live format/size change can make the rows above the selection
+            // taller. Re-anchor by identity, not the previous pixel scroll offset.
+            val lastSizes = remember(eclipseStyle) { mutableStateOf(homeSizes) }
+            LaunchedEffect(homeSizes) {
+                if (lastSizes.value != homeSizes) {
+                    lastSizes.value = homeSizes
+                    androidx.compose.runtime.withFrameNanos { }
+                    activeRowKey.value?.let { key ->
+                        rowIndexByKey[key]?.let { index -> verticalRowListState.scrollToItem(index) }
+                    }
+                }
+            }
             val rowTitleLineHeight = MaterialTheme.typography.titleMedium.lineHeight
             val rowTitleHeight = remember(rowTitleLineHeight, localDensity) {
                 with(localDensity) {
@@ -965,7 +978,14 @@ internal fun ModernHomeContent(
                 isFullScreen = isFullScreenLambda,
                 heroMediaWidthPx = heroMediaWidthPx,
                 heroMediaHeightPx = heroMediaHeightPx,
-                modifier = heroMediaModifier,
+                // The still deliberately bleeds off screen. Reserve a fully visible
+                // viewport between navigation, metadata and the row for inline video.
+                modifier = if (!fullScreenBackdrop && heroTrailerFirstFrameRenderedUpdated &&
+                    (shouldPlayCatalogHeroTrailerUpdated || shouldPlayCollectionHeroVideoUpdated)) {
+                    Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = 22.dp)
+                        .fillMaxWidth(.52f)
+                        .height((screenHeight - rowsViewportHeight - 82.dp).coerceAtLeast(1.dp))
+                } else heroMediaModifier,
                 onTrailerEnded = onTrailerEndedLambda,
                 onFirstFrameRendered = onFirstFrameRenderedLambda
             )
@@ -993,6 +1013,9 @@ internal fun ModernHomeContent(
                     .fillMaxWidth(MODERN_HERO_TEXT_WIDTH_FRACTION)
             }
 
+            val openMenu = com.nuvio.tv.LocalEclipseMenu.current
+            val heroButton = remember { FocusRequester() }
+            androidx.compose.foundation.layout.Column(heroMetadataModifier) {
             HeroTitleBlock(
                 previewProvider = { heroSceneStateLambda().preview },
                 portraitMode = !useLandscapePosters,
@@ -1003,8 +1026,33 @@ internal fun ModernHomeContent(
                     heroSceneStateLambda().fullScreenBackdrop && shouldPlayTrailerLambda() && heroTrailerRenderedLambda()
                 },
                 descriptionAutoScrollEnabled = uiState.heroDescriptionAutoScrollEnabled,
-                modifier = heroMetadataModifier
+                modifier = Modifier.fillMaxWidth()
             )
+
+                IsolatedReadScope {
+                    val selected = activeCarouselItemState.value
+                    if (selected != null && heroSceneStateLambda().preview != null &&
+                        !(heroSceneStateLambda().fullScreenBackdrop && shouldPlayTrailerLambda() && heroTrailerRenderedLambda())) {
+                        val payload = selected.payload
+                        val catalog = payload as? ModernPayload.Catalog
+                        if(catalog?.itemId?.startsWith("__placeholder_")!=true) {
+                            val action:()->Unit = {
+                                when(payload) {
+                                    is ModernPayload.Catalog -> onNavigateToDetail(payload.itemId,payload.itemType,payload.addonBaseUrl)
+                                    is ModernPayload.CollectionFolder -> onNavigateToFolderDetail(payload.collectionId,payload.folderId)
+                                    is ModernPayload.ContinueWatching -> onContinueWatchingClick(payload.item)
+                                }
+                            }
+                            val extra:(()->Unit)? = when {
+                                payload is ModernPayload.ContinueWatching -> { { optionsItem.value=payload.item } }
+                                catalog!=null && selected.metaPreview!=null -> { { onCatalogItemLongPress(selected.metaPreview,catalog.addonBaseUrl) } }
+                                else -> null
+                            }
+                            HeroActions(payload,heroButton,contentFocusRequester,openMenu,action,extra)
+                        }
+                    }
+                }
+            }
 
             val latestOnFocusedRowKeyChanged by rememberUpdatedState(onFocusedRowKeyChanged)
             val onActiveRowKeyChangeLambda = remember {
@@ -1049,9 +1097,11 @@ internal fun ModernHomeContent(
             val stableOnItemFocus = remember(onItemFocus) { { item: MetaPreview -> onItemFocus(item) } }
             val stableOnPreloadAdjacentItem = remember(onPreloadAdjacentItem) { { item: MetaPreview -> onPreloadAdjacentItem(item) } }
 
-            val openMenu = com.nuvio.tv.LocalEclipseMenu.current
+
             ModernHomeRowsList(
-                openMenu = openMenu,
+                openMenu = {
+                    if (!runCatching { heroButton.requestFocus() }.getOrDefault(false)) openMenu?.invoke()
+                },
                 carouselRows = carouselRows,
                 verticalRowListState = verticalRowListState,
                 focusedItemByRow = stableFocusedItemByRow,

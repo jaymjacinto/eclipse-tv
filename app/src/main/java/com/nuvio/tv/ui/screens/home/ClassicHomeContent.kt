@@ -128,6 +128,9 @@ fun ClassicHomeContent(
     }
     val classicLandscapeCatalogWidth = classicCatalogPosterCardStyle.height
     val classicLandscapeCatalogHeight = classicLandscapeCatalogWidth / (16f / 9f)
+    val sizes = rememberHomeSizes()
+    val art = sizes.art
+    val resumeScale = sizes.rows[RESUME]?.factor ?: 1f
     val globalLandscape = LocalLandscapePosterMode.current
     val classicContinueWatchingCardWidth = remember(classicCatalogPosterCardStyle, classicSecondaryPosterCardStyle, uiState.continueWatchingCardStyle, globalLandscape) {
         when (uiState.continueWatchingCardStyle) {
@@ -701,8 +704,8 @@ fun ClassicHomeContent(
                     focusRequesters = cwItemFocusRequesters,
                     rowFocusRequester = cwRowFocusRequester,
                     lastFocusedIndexState = lastFocusedCwIndex,
-                    cardWidth = classicContinueWatchingCardWidth,
-                    imageHeight = classicContinueWatchingImageHeight,
+                    cardWidth = classicContinueWatchingCardWidth * resumeScale,
+                    imageHeight = classicContinueWatchingImageHeight * resumeScale,
                     cardStyle = uiState.continueWatchingCardStyle,
                     cornerRadius = posterCardStyle.cornerRadius,
                     posterTitleOverride = classicPosterTitleStyle,
@@ -784,8 +787,8 @@ fun ClassicHomeContent(
                                 ?.toClassicFocusArtwork(uiState.focusedPosterBackdropExpandEnabled)
                         }
                     },
-                    cardWidth = classicContinueWatchingCardWidth,
-                    imageHeight = classicContinueWatchingImageHeight,
+                    cardWidth = classicContinueWatchingCardWidth * resumeScale,
+                    imageHeight = classicContinueWatchingImageHeight * resumeScale,
                     cardStyle = uiState.continueWatchingCardStyle,
                     cornerRadius = posterCardStyle.cornerRadius,
                     posterTitleOverride = classicPosterTitleStyle,
@@ -848,9 +851,20 @@ fun ClassicHomeContent(
                     }
                     val rowFocusRequester = rowFocusRequesters.getOrPut(catalogKey) { FocusRequester() }
 
+                    val wide=art.mode.landscape(catalogRow.apiType,globalLandscape)
+                    val factor=sizes.catalogSize(catalogKey, catalogRow.apiType, wide).factor
+                    val rowStyle=remember(classicCatalogPosterCardStyle,factor) {
+                        classicCatalogPosterCardStyle.copy(width=classicCatalogPosterCardStyle.width*factor,
+                            height=classicCatalogPosterCardStyle.height*factor)
+                    }
+                    val displayRow=remember(catalogRow,art.mode,wide) {
+                        if (wide || art.mode==ArtStyle.ROWS) catalogRow else catalogRow.copy(
+                            items=catalogRow.items.map { it.copy(posterShape=com.nuvio.tv.domain.model.PosterShape.POSTER) })
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalLandscapePosterMode provides wide) {
                     CatalogRowSection(
-                        catalogRow = catalogRow,
-                        posterCardStyle = classicCatalogPosterCardStyle,
+                        catalogRow = displayRow,
+                        posterCardStyle = rowStyle,
                         showPosterLabels = uiState.posterLabelsEnabled,
                         showImdbRatings = uiState.homeImdbRatingsVisibility.showRatings,
                         showAddonName = uiState.catalogAddonNameEnabled,
@@ -893,6 +907,7 @@ fun ClassicHomeContent(
                             }
                         }
                     )
+                    }
                 }
 
                 is HomeRow.CollectionRow -> {

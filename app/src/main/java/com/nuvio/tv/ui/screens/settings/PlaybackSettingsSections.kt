@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.nuvio.tv.data.local.PlayerSettings
@@ -48,6 +49,7 @@ internal fun PlaybackSettingsSections(
             contentPadding = PaddingValues(top = NuvioTheme.spacing.xs, bottom = NuvioTheme.spacing.xxl),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
+            item(key = "eclipse-smart-play") { SmartPlayEntry(initialFocusRequester) }
             items(items = sections, key = { it.name }) { section ->
                 val expanded = section.name in expandedSections
                 SettingsCollapsibleSection(
@@ -62,7 +64,7 @@ internal fun PlaybackSettingsSections(
                             expandedSections + section.name
                         }
                     },
-                    focusRequester = if (section == sections.first()) initialFocusRequester else null,
+                    focusRequester = null,
                     modifier = Modifier.testTag(PlaybackSettingsTestTags.section(section))
                 ) {
                     PlaybackSectionContent(
@@ -152,4 +154,16 @@ internal fun PlaybackSettingsDialogs(
             P2pSettingsDialogs(dialog, p2p, onUpdate, onDismiss)
         }
     }
+}
+
+@Composable
+internal fun SmartPlayEntry(first: FocusRequester? = null) {
+    var open by androidx.compose.runtime.remember { mutableStateOf(false) }
+    SettingsActionRow(
+        title = "Smart Play",
+        subtitle = "Choose stream quality, size limits and preferred audio",
+        modifier = first?.let { Modifier.focusRequester(it) } ?: Modifier,
+        onClick = { open = true }
+    )
+    if (open) com.nuvio.tv.ui.screens.home.EclipseSmartPlay { open = false }
 }

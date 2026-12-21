@@ -124,7 +124,7 @@ fun CastDetailScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
+            .background(com.nuvio.tv.ui.theme.eclipseCanvas())
     ) {
         Crossfade(
             targetState = uiState,
@@ -790,7 +790,7 @@ private fun CastDetailError(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background),
+            .background(com.nuvio.tv.ui.theme.eclipseCanvas()),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

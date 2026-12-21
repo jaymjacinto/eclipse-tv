@@ -62,7 +62,7 @@ internal fun SettingsCollapsibleSection(
         SettingsActionRow(
             title = title,
             subtitle = description,
-            value = stringResource(if (expanded) R.string.layout_open else R.string.layout_closed),
+            value = if (expanded) stringResource(R.string.layout_open) else null,
             onClick = onToggle,
             leadingIcon = icon,
             trailingIcon = if (expanded) Icons.Default.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -71,7 +71,9 @@ internal fun SettingsCollapsibleSection(
         )
 
         if (expanded) {
-            SettingsGroupCard(modifier = Modifier.padding(start = NuvioTheme.spacing.lg)) {
+            SettingsGroupCard(modifier = Modifier.padding(start = NuvioTheme.spacing.md)
+                .background(com.nuvio.tv.Lagoon.copy(.055f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                .padding(8.dp)) {
                 content()
             }
         }
@@ -99,7 +101,7 @@ internal fun SettingsSectionLabel(
             text = text.uppercase(),
             style = MaterialTheme.typography.labelMedium,
             letterSpacing = 1.2.sp,
-            color = NuvioTheme.colors.TextTertiary
+            color = com.nuvio.tv.Lagoon
         )
         if (!description.isNullOrBlank()) {
             Text(

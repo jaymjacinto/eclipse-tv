@@ -24,8 +24,6 @@ internal fun ProfileSettingsContent(
     onManageProfiles: () -> Unit,
     initialFocusRequester: FocusRequester? = null
 ) {
-    val vm: ProfileSettingsViewModel = hiltViewModel()
-    val startup by vm.startupChoice.collectAsState()
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
@@ -45,20 +43,7 @@ internal fun ProfileSettingsContent(
                     Modifier
                 }
             )
-            startup?.let { prefs ->
-                SettingsToggleRow(
-                    title = "Skip single profile",
-                    subtitle = "Open Home automatically when the only profile has no PIN.",
-                    checked = prefs.skipSingle,
-                    onToggle = { vm.setSkipSingle(!prefs.skipSingle) }
-                )
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_remember_last_profile),
-                    subtitle = "Open the last unlocked profile on startup. Turn both options off to always choose.",
-                    checked = prefs.remember,
-                    onToggle = { vm.setRememberLast(!prefs.remember) }
-                )
-            }
+
         }
     }
 }

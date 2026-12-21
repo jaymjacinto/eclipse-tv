@@ -35,7 +35,10 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
             syncRevision++
         } else if (key != null) {
             revision++
-            if (!applyingCloud) changed++
+            if (!applyingCloud) {
+                changed++
+                if (!prefs.contains("_checkedImport")) prefs.edit().putBoolean("_checkedImport",true).apply()
+            }
             if (key.startsWith("shape_")) EclipseBrowse.revision++
             if (key == "accent") Lagoon = accents.getOrElse(prefs.getInt("accent",0)) { accents.first() }
         }
@@ -53,8 +56,8 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
                 val colors = context.getSharedPreferences("eclipse_profiles",0)
                 copy("accent",colors.getInt("spotlight_accent_$id",colors.getInt("accent_$id",0)))
                 val sky = context.getSharedPreferences("halo_scenery",0)
-                copy("gradient_profiles",sky.getInt("gradient_profiles",1))
-                copy("gradient_collections",sky.getInt("gradient_collections",2))
+                copy("gradient_profiles",sky.getInt("gradient_profiles",5))
+                copy("gradient_collections",sky.getInt("gradient_collections",5))
                 legacy.all.forEach { (k,v) ->
                     if (k in StyleRules.limits || k in StyleRules.flags) copy(k,v)
                     else if (v is Int && k.contains('_') && !k.startsWith("view_")) copy("shape_"+styleId(k),v)

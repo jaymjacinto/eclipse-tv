@@ -19,6 +19,7 @@ internal enum class SettingsCategory(val group: SettingsRailGroup) {
     INTEGRATION(SettingsRailGroup.SERVICES),
     TRACKING(SettingsRailGroup.SERVICES),
     ADVANCED(SettingsRailGroup.SYSTEM),
+    STARTUP(SettingsRailGroup.SYSTEM),
     ABOUT(SettingsRailGroup.SYSTEM),
     DEBUG(SettingsRailGroup.SYSTEM),
     EXPERIENCE(SettingsRailGroup.SYSTEM)
@@ -42,3 +43,13 @@ internal fun visibleSettingsCategories(
 
 internal fun List<SettingsCategory>.startsNewGroup(index: Int): Boolean =
     index > 0 && this[index - 1].group != this[index].group
+
+// Filter the dashboard using the same rules as the underlying destinations.
+internal fun eclipseGroups(visible: Collection<SettingsCategory>) = listOf(
+    "Appearance" to listOf(SettingsCategory.APPEARANCE),
+    "Playback" to listOf(SettingsCategory.PLAYBACK),
+    "Home & Collections" to listOf(SettingsCategory.LAYOUT, SettingsCategory.CONTENT_DISCOVERY),
+    "Accounts" to listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.WATCH_PARTY),
+    "Connections" to listOf(SettingsCategory.INTEGRATION, SettingsCategory.TRACKING),
+    "System" to listOf(SettingsCategory.STARTUP, SettingsCategory.ADVANCED, SettingsCategory.ABOUT, SettingsCategory.DEBUG, SettingsCategory.EXPERIENCE)
+).map { (title, items) -> title to items.filter { it in visible } }.filter { it.second.isNotEmpty() }

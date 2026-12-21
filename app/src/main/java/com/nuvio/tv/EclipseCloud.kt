@@ -15,7 +15,9 @@ import kotlinx.serialization.json.*
 import javax.inject.Inject
 
 // The stock "tv" snapshot is replaced wholesale. Never write to it or fall back to it.
-private const val PLATFORM = "eclipse_tv"
+// Older clients reject newer style fields. Only read their snapshot for migration.
+private const val PLATFORM = "eclipse_tv_2"
+private const val LEGACY_PLATFORM = "eclipse_tv"
 private const val FORMAT = "eclipse.styles.v1"
 private class MissingStyles : Exception()
 private class InvalidStyles : Exception()
@@ -62,6 +64,7 @@ class EclipseCloud @Inject constructor(
         val local = style.snapshot()
         val prefs = style.prefs
         val previous = prefs.getString("_baseline",null)
+        val imported = SyncPart.entries.filter { prefs.getBoolean("_imported_$it",false) }.toSet()
         val generation = style.changed
         val auto = style.enabled()
         fun unchanged() {
@@ -74,32 +77,31 @@ class EclipseCloud @Inject constructor(
             val result = withTimeout(25000L) {
                 withContext(Dispatchers.IO) {
                     val base = previous?.let { decodeStyle(Json.parseToJsonElement(it).jsonObject) }.orEmpty()
-                    val identity = buildJsonObject {
+                    fun identity(platform: String) = buildJsonObject {
                         put("p_profile_id",style.id)
-                        put("p_platform",PLATFORM)
+                        put("p_platform",platform)
                     }
-                    suspend fun pull(): SupabaseProfileSettingsBlob? {
+                    suspend fun pull(platform: String = PLATFORM): SupabaseProfileSettingsBlob? {
                         checkSession()
-                        val list = api.rpc("sync_pull_profile_settings_blob",identity)
+                        val list = api.rpc("sync_pull_profile_settings_blob",identity(platform))
                             .decodeList<SupabaseProfileSettingsBlob>()
                         checkSession()
                         check(list.size <= 1 && list.all { it.profileId == style.id && !it.updatedAt.isNullOrBlank() })
                         return list.firstOrNull()
                     }
                     val remote = pull()
-                    val cloud = remote?.let { decodeStyle(it.settingsJson) }.orEmpty()
-                    val updated = cloud.toMutableMap()
-                    for (part in selected) {
-                        if (action == SyncAction.RESTORE && part !in cloud) continue
-                        updated[part] = StyleRules.reconcile(base[part],
-                            local.filterKeys { StyleRules.part(it) == part },cloud[part], action)
-                    }
-                    if (action == SyncAction.RESTORE && selected.none { it in cloud }) throw MissingStyles()
-                    if (updated != cloud) {
+                    val current = remote?.let { decodeStyle(it.settingsJson) }.orEmpty()
+                    val legacy = if (StyleRules.needsLegacy(if (action == SyncAction.MERGE) selected - imported else selected,base,current,action)) {
+                        pull(LEGACY_PLATFORM)?.let { decodeStyle(it.settingsJson) }.orEmpty()
+                    } else emptyMap()
+                    val plan = StyleRules.plan(selected,base,local,current,legacy,action,imported)
+                    val updated = plan.cloud
+                    if (action == SyncAction.RESTORE && plan.accepted.isEmpty()) throw MissingStyles()
+                    if (action != SyncAction.RESTORE && updated != current) {
                         val doc = encodeStyle(updated)
                         check(decodeStyle(doc) == updated)
                         val request = buildJsonObject {
-                            identity.forEach { (k,v) -> put(k,v) }
+                            identity(PLATFORM).forEach { (k,v) -> put(k,v) }
                             put("p_settings_json",doc)
                             put("p_expected_updated_at",remote?.updatedAt?.let { JsonPrimitive(it) } ?: JsonNull)
                         }
@@ -109,13 +111,13 @@ class EclipseCloud @Inject constructor(
                         val verified = pull() ?: error("Update unavailable")
                         check(verified.settingsJson == doc)
                     }
-                    val accepted = updated.filterKeys { it in selected }
-                    accepted to encodeStyle(base + accepted).toString()
+                    Triple(plan.accepted,encodeStyle(plan.baseline).toString(),plan.accepted.keys - plan.baseline.keys)
                 }
             }
             unchanged()
             val edit = prefs.edit()
             val accepted = result.first
+            result.third.forEach { edit.putBoolean("_imported_$it",true) }
             val next = accepted.values.flatMap { it.entries }.associate { it.key to it.value }
             local.keys.filter { StyleRules.part(it) in accepted.keys && it !in next }.forEach { edit.remove(it) }
             next.forEach { (k,v) -> if (local[k] != v) style.set(edit,k,v) }
@@ -135,6 +137,7 @@ class EclipseCloud @Inject constructor(
         } catch (_: StyleConflict) {
             style.message = "Changes conflict. Choose Restore or Upload to resolve."
         } catch (_: MissingStyles) {
+            prefs.edit().putBoolean("_checkedImport",true).apply()
             style.message = "No cloud copy for these categories."
         } catch (_: InvalidStyles) {
             style.message = "Unsupported settings data. Local choices kept."
@@ -165,6 +168,14 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     style.syncRevision
     val enabled = ready && account != null && style.enabled()
+    // On a new TV import once, read-only, without enabling background uploads.
+    // Local edits or a profile change during the request veto application of the result.
+    LaunchedEffect(style,ready) {
+        if (ready && account != null && !style.enabled() && !style.prefs.contains("_baseline") &&
+            !style.prefs.contains("_checkedImport") && style.changed == 0) {
+            service.sync(style,SyncAction.RESTORE)
+        }
+    }
     LaunchedEffect(style,enabled,lifecycle) {
         if (enabled) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             launch {

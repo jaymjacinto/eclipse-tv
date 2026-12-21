@@ -32,5 +32,22 @@ fun main() {
         if (l != b && r != b && l != r) check(result.exceptionOrNull() is StyleConflict)
         else check(result.getOrThrow() == (if (l == b) r else l))
     }
+    val all = SyncPart.entries.toList()
+    val initial = StyleRules.plan(all,emptyMap(),local,emptyMap(),settings,SyncAction.RESTORE)
+    check(initial.accepted == settings && initial.cloud.isEmpty() && initial.baseline.isEmpty())
+    val colors = SyncPart.COLORS
+    val current = mapOf(colors to mapOf("accent" to "2"))
+    val partial = StyleRules.plan(all,emptyMap(),local,current,settings,SyncAction.RESTORE)
+    check(partial.accepted == settings + current && partial.cloud == current && partial.baseline == current)
+    val newTV = StyleRules.plan(listOf(colors),emptyMap(),local,emptyMap(),settings,SyncAction.MERGE)
+    check(newTV.cloud == mapOf(colors to settings.getValue(colors)) && newTV.accepted == newTV.cloud)
+    val edited = StyleRules.plan(listOf(colors),initial.baseline,local,emptyMap(),settings,SyncAction.MERGE,initial.accepted.keys)
+    check(edited.cloud == mapOf(colors to mapOf("accent" to "1")))
+    val preserved = StyleRules.plan(listOf(SyncPart.HOME),emptyMap(),local,current,settings,SyncAction.MERGE)
+    check(preserved.cloud == current + mapOf(SyncPart.HOME to settings.getValue(SyncPart.HOME)))
+    check(!StyleRules.needsLegacy(all,emptyMap(),settings,SyncAction.MERGE))
+    check(!StyleRules.needsLegacy(all,emptyMap(),emptyMap(),SyncAction.UPLOAD))
+    check(StyleRules.plan(all,emptyMap(),local,emptyMap(),emptyMap(),SyncAction.RESTORE).accepted.isEmpty())
+    println("Read-only migration, current profile priority, partial restore and post-import edits passed")
     println("216 merge combinations, first sync, deletion, restore, upload, validation and JSON round trip passed")
 }

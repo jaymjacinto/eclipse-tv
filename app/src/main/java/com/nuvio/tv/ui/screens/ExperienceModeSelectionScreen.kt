@@ -81,6 +81,7 @@ fun ExperienceModeSelectionScreen(
         }
     }
 
+    com.nuvio.tv.SetupBackdrop()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -141,8 +142,8 @@ private fun ExperienceModeCard(
         onClick = onClick,
         modifier = modifier.height(210.dp),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.FocusBackground
+            containerColor = androidx.compose.ui.graphics.Color(0xF317263B),
+            focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF214747)
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(

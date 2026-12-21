@@ -27,7 +27,6 @@ import com.nuvio.tv.ui.util.asStable
 internal val YEAR_REGEX = Regex("""\b(19|20)\d{2}\b""")
 internal const val MODERN_HERO_TEXT_WIDTH_FRACTION = 0.46f
 internal const val MODERN_HERO_MEDIA_WIDTH_FRACTION = 0.72f
-internal const val MODERN_TRAILER_OVERSCAN_ZOOM = 1.35f
 internal val MODERN_ROW_HEADER_FOCUS_INSET = 40.dp
 internal const val MODERN_CONTINUE_WATCHING_ROW_KEY = "continue_watching"
 internal const val MODERN_UPCOMING_ROW_KEY = "upcoming_section"
@@ -501,7 +500,9 @@ internal fun buildCatalogItem(
         languageText = item.language?.uppercase(),
         genres = item.genres.take(3).asStable(),
         poster = item.poster,
-        backdrop = originalBackdrop(item.background, item.poster, item.rawPosterUrl, item.landscapePoster),
+        // A provider may repeat its explicit background in landscapePoster.
+        // Never source the hero from a card field when background is absent.
+        backdrop = originalBackdrop(item.background, item.poster, item.rawPosterUrl),
         imageUrl = if (useLandscapePosters) {
             item.landscapePoster ?: item.backdropUrl ?: item.poster
         } else {

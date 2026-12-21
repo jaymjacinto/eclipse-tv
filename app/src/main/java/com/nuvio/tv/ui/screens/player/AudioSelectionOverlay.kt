@@ -181,11 +181,10 @@ internal fun AudioSelectionOverlay(
                 .fillMaxHeight(),
             verticalArrangement = Arrangement.Bottom
         ) {
-            Text(
-                text = stringResource(R.string.audio_dialog_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
+            com.nuvio.tv.ui.components.EclipseHeading(
+                stringResource(R.string.audio_dialog_title),
+                Modifier.padding(bottom = NuvioTheme.spacing.md),
+                tracks.size.toString()
             )
 
             Row(
@@ -320,30 +319,30 @@ private fun AudioTrackCard(
             .focusProperties { right = rightFocusRequester }
             .onFocusChanged { if (it.isFocused) onFocused() },
         colors = CardDefaults.colors(
-            containerColor = if (isSelected) com.nuvio.tv.Lagoon else Color.Transparent,
-            focusedContainerColor = if (isSelected) com.nuvio.tv.Lagoon else Color.Transparent
+            containerColor = if (isSelected) com.nuvio.tv.Lagoon else Color(0x9C122130),
+            focusedContainerColor = if (isSelected) com.nuvio.tv.Lagoon else androidx.compose.ui.graphics.lerp(Color(0xFF07101B), com.nuvio.tv.Lagoon, .22f)
         ),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
         border = CardDefaults.border(
             border = Border(
                 border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                shape = RoundedCornerShape(NuvioTheme.radii.xl)
             ),
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                shape = RoundedCornerShape(NuvioTheme.radii.xl)
             )
         ),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
-        val primaryTextColor = if (isSelected) NuvioTheme.colors.OnSecondary else Color.White
+        val primaryTextColor = if (isSelected) Color(0xFF07101B) else Color.White
         val secondaryTextColor = if (isSelected) {
-            NuvioTheme.colors.OnSecondary.copy(alpha = 0.82f)
+            Color(0xFF07101B).copy(alpha = 0.82f)
         } else {
             Color.White.copy(alpha = 0.72f)
         }
         val metadataTextColor = if (isSelected) {
-            NuvioTheme.colors.OnSecondary.copy(alpha = 0.72f)
+            Color(0xFF07101B).copy(alpha = 0.72f)
         } else {
             NuvioTheme.colors.TextTertiary
         }
@@ -384,7 +383,7 @@ private fun AudioTrackCard(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = NuvioTheme.colors.OnSecondary
+                    tint = Color(0xFF07101B)
                 )
             }
         }
@@ -641,15 +640,15 @@ private fun AudioControlsContent(
                         containerColor = if (nightModeOn) com.nuvio.tv.Lagoon else Color.Transparent,
                         focusedContainerColor = if (nightModeOn) com.nuvio.tv.Lagoon else Color.Transparent
                     ),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
                     border = CardDefaults.border(
                         border = Border(
                             border = BorderStroke(NuvioTheme.spacing.xxs, Color.White.copy(alpha = 0.18f)),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundedCornerShape(NuvioTheme.radii.xl)
                         ),
                         focusedBorder = Border(
                             border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundedCornerShape(NuvioTheme.radii.xl)
                         )
                     ),
                     scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
@@ -684,15 +683,15 @@ private fun AudioControlsContent(
                     containerColor = if (persistAmplification) com.nuvio.tv.Lagoon else Color.Transparent,
                     focusedContainerColor = if (persistAmplification) com.nuvio.tv.Lagoon else Color.Transparent
                 ),
-                shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
                 border = CardDefaults.border(
                     border = Border(
                         border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        shape = RoundedCornerShape(NuvioTheme.radii.xl)
                     ),
                     focusedBorder = Border(
                         border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        shape = RoundedCornerShape(NuvioTheme.radii.xl)
                     )
                 ),
                 scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
@@ -845,18 +844,18 @@ private fun StepCard(
             containerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f),
             focusedContainerColor = if (enabled) Color.Transparent else Color.White.copy(alpha = 0.06f)
         ),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
         border = CardDefaults.border(
             border = Border(
                 border = BorderStroke(NuvioTheme.spacing.xxs, if (enabled) Color.White.copy(alpha = 0.18f) else Color.Transparent),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                shape = RoundedCornerShape(NuvioTheme.radii.xl)
             ),
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(
                     width = NuvioTheme.spacing.xxs,
                     alpha = if (enabled) 1f else 0f
                 ),
-                shape = RoundedCornerShape(NuvioTheme.radii.md)
+                shape = RoundedCornerShape(NuvioTheme.radii.xl)
             )
         ),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)

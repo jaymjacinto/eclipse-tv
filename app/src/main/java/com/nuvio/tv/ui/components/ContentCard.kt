@@ -100,7 +100,7 @@ fun ContentCard(
     showImdbRatings: Boolean = true,
     placeholderShimmerOffsetState: State<Float>? = null,
     focusedPosterBackdropExpandEnabled: Boolean = false,
-    focusedPosterBackdropExpandDelaySeconds: Int = 3,
+    focusedPosterBackdropExpandDelaySeconds: Int = 1,
     focusedPosterBackdropTrailerEnabled: Boolean = false,
     focusedPosterBackdropTrailerMuted: Boolean = true,
     trailerPreviewUrl: String? = null,

@@ -75,7 +75,7 @@ data class FolderDetailUiState(
     val modernLandscapePostersEnabled: Boolean = false,
     val modernHeroFullScreenBackdropEnabled: Boolean = false,
     val focusedPosterBackdropExpandEnabled: Boolean = false,
-    val focusedPosterBackdropExpandDelaySeconds: Int = 3,
+    val focusedPosterBackdropExpandDelaySeconds: Int = 1,
     val focusedPosterBackdropTrailerEnabled: Boolean = false,
     val focusedPosterBackdropTrailerMuted: Boolean = true,
     val focusedPosterBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget =

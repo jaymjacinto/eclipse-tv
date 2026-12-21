@@ -22,11 +22,11 @@ Disconnecting Trakt in Eclipse clears local authorization and requests token rev
 
 You can link each service by approving a code on its website. Eclipse stores authorization tokens for the active profile. Connected trackers can receive title and episode identifiers, playback progress and watched activity even if you select another source for Library or Continue Watching. Eclipse may retrieve lists and history or send changes you make to supported lists. Each service processes these details under its own privacy policy.
 
-Disconnect services you no longer want to use in Settings → Tracking. You can also revoke access on the provider’s website. Previously synced activity may remain there.
+Disconnect services you no longer want to use in Settings → Connections → Tracking. You can also revoke access on the provider’s website. Previously synced activity may remain there.
 
 ## Other services
 
-- **Account sync.** When you use a Nuvio account, the account service can store profiles, preferences, library items, watch activity, add-on configuration and supported provider credentials so your settings work across devices. What syncs depends on the profile and selected services.
+- **Account sync.** When you use a Nuvio account, the account service can store profiles, preferences, library items, watch activity, add-on configuration and supported provider credentials so your settings work across devices. What syncs depends on the profile and selected services. Eclipse TV checks for previously synced appearance settings when you first open a signed-in profile. It can read your original Eclipse settings. New appearance changes sync to a separate record when you choose to sync or enable automatic sync.
 - **Search, artwork and playback.** Metadata providers such as TMDB, the Eclipse metadata relay, add-ons and media servers may receive search terms, title identifiers, language preferences and requests for images, subtitles or playback. Configured providers may also receive credentials needed for their service. Choose providers you trust.
 - **Updates.** Checking for updates contacts the configured update host. Downloads request a specific app build. Clear the Eclipse update address under Settings → About to disable the feed.
 - **Diagnostics.** In builds configured for Sentry, enabling error reporting can send crash details, device and app versions and recent diagnostic events to Sentry.

@@ -214,6 +214,7 @@ private fun ModernContinueWatchingRowItem(
         cornerRadius = continueWatchingCornerRadius,
         isFocused = isCardFocused,
         cinemaFocus = !LocalFastScrollActive.current.value,
+        eclipseLandscape = true,
         modifier = modifier
             .focusRequester(requester)
             .onFocusChanged {
@@ -541,12 +542,12 @@ internal fun ModernRowSection(
     ) {
         val titleMediumStyle = MaterialTheme.typography.titleMedium
         val rowTitleStyle = remember(titleMediumStyle) {
-            titleMediumStyle.copy(fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.6.sp)
+            titleMediumStyle.copy(fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight=27.sp, letterSpacing = 0.sp)
         }
-        val rowTitle = row.title.uppercase(java.util.Locale.getDefault())
+        val rowTitle = row.title
         val textColor = NuvioTheme.colors.TextPrimary
         val textModifier = remember(rowTitleBottom) {
-            Modifier.padding(start = 52.dp, bottom = rowTitleBottom)
+            Modifier.padding(start = 38.dp, bottom = rowTitleBottom)
         }
         androidx.compose.foundation.layout.Row(
             modifier = textModifier,
@@ -555,11 +556,14 @@ internal fun ModernRowSection(
             Text(
                 text = rowTitle,
                 style = rowTitleStyle.copy(textDirection = rowTitle.contentTextDirection()),
-                color = if (isActiveRow()) textColor else textColor.copy(alpha = 0.78f),
+                color = if (isActiveRow()) Color.White else textColor.copy(alpha = 0.85f),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier
+                modifier = Modifier.weight(1f)
             )
+            if (isActiveRow() && !firstIsPlaceholder && row.items.list.size > 1) {
+                com.nuvio.tv.ui.components.EclipseRowPosition(rowFocusedIndex, row.items.list.size, textColor)
+            }
         }
 
         val rowListState = rowListStates.getOrPut(row.key) {
@@ -659,7 +663,7 @@ internal fun ModernRowSection(
         }
 
         val density = LocalDensity.current
-        val rowStartPadding = 52.dp
+        val rowStartPadding = 38.dp
         val context = LocalContext.current
         val imageLoader = context.imageLoader
 
@@ -1107,10 +1111,12 @@ private fun ModernCarouselCard(
         isFocused -> payload.focusGifUrl
         else -> null
     }
-    val imageContentScale = when (item.payload) {
-        is ModernPayload.CollectionFolder -> ContentScale.FillBounds
-        else -> ContentScale.Crop
-    }
+    // Artwork dimensions are supplied by addons. Preserve the whole fallback
+    // if the requested orientation is missing or the provider mislabels it.
+    val wideAsset = useLandscapeOverlayTreatment || isBackdropExpanded
+    val opposite = if (wideAsset) imageUrl == item.heroPreview.poster || imageUrl == item.metaPreview?.rawPosterUrl
+        else imageUrl == item.heroPreview.backdrop || imageUrl == item.metaPreview?.landscapePoster
+    val imageContentScale = if(isCollectionFolder || opposite) ContentScale.Fit else ContentScale.Crop
     // Keep decode target stable across expand/collapse to avoid recreating image requests/painters
     // purely due to animated width changes.
     val maxRequestCardWidth = if (focusedPosterBackdropExpandEnabled) {
@@ -1367,15 +1373,16 @@ private fun ModernCarouselCard(
                                 onEnded = onTrailerEnded,
                                 onFirstFrameRendered = { trailerFirstFrameRendered = true },
                                 muted = focusedPosterBackdropTrailerMuted,
-                                cropToFill = true,
-                                overscanZoom = MODERN_TRAILER_OVERSCAN_ZOOM,
-                                modifier = Modifier.fillMaxSize()
+                                cropToFill = false,
+                                modifier = Modifier.fillMaxSize().background(Color.Black)
                             )
                         }
                     }
                 }
 
-                if (hasLandscapeLogo) {
+                if (shouldPlayTrailerInCard && trailerFirstFrameRendered) {
+                    // Keep logos and title text off the video, including subtitles.
+                } else if (hasLandscapeLogo) {
                     AsyncImage(
                         model = logoModel,
                         contentDescription = item.title,

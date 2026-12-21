@@ -173,7 +173,7 @@ fun HeroContentSection(
 
     // Animate logo properties for trailer mode
     val logoHeight by animateDpAsState(
-        targetValue = if (isTrailerPlaying) 60.dp else 89.dp,
+        targetValue = if (isTrailerPlaying) 60.dp else 78.dp,
         animationSpec = tween(260),
         label = "logoHeight"
     )
@@ -191,21 +191,14 @@ fun HeroContentSection(
     // on screens taller than the hero (lower-density TV boxes).
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     val heroHeight by animateDpAsState(
-        targetValue = if (isTrailerPlaying) maxOf(540.dp, screenHeight) else (screenHeight * .61f).coerceIn(322.dp, 425.dp),
+        targetValue = if (isTrailerPlaying) maxOf(540.dp, screenHeight) else (screenHeight * .64f).coerceIn(322.dp, 425.dp),
         animationSpec = tween(260),
         label = "heroHeight"
     )
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = heroHeight)
-            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
-                Color.Black.copy(alpha = if (isTrailerPlaying) 0f else .94f),
-                Color.Black.copy(alpha = if (isTrailerPlaying) 0f else .78f),
-                Color.Black.copy(alpha = if (isTrailerPlaying) 0f else .18f),
-                Color.Transparent)))
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                0f to Color.Transparent,.38f to Color.Transparent,1f to Color.Black.copy(alpha = if (isTrailerPlaying) .15f else .97f))),
+            .heightIn(min = heroHeight),
         verticalArrangement = Arrangement.Bottom
     ) {
         Column(
@@ -218,7 +211,11 @@ fun HeroContentSection(
             verticalArrangement = Arrangement.Bottom
         ) {
             if (!isTrailerPlaying) {
-                com.nuvio.tv.ui.components.BrandWordmark(Modifier.padding(top = 16.dp, bottom = 16.dp).width(108.dp))
+                Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(142.dp))
+
+                }
             }
             // Logo/Title — always visible during trailer, animates size
             if (shouldShowLogo) {
@@ -242,7 +239,8 @@ fun HeroContentSection(
                 ) {
                     Text(
                         text = meta.name,
-                        style = MaterialTheme.typography.displayMedium,
+                        style = MaterialTheme.typography.displayMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         color = NuvioTheme.colors.TextPrimary,
                         modifier = Modifier.padding(bottom = NuvioTheme.spacing.sm)
                     )
@@ -277,8 +275,8 @@ fun HeroContentSection(
                         tmdbRating = tmdbRating
                     )
                     Spacer(Modifier.height(12.dp))
-                    // Director/Writer line above description
-                    if (!creditLine.isNullOrBlank()) {
+                    // Keep credits on tall layouts.
+                    if (screenHeight >= 650.dp && !creditLine.isNullOrBlank()) {
                         Text(
                             text = creditLine,
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -341,7 +339,7 @@ fun HeroContentSection(
                                 null
                             },
                             contentDescription = if (isInLibrary) stringResource(R.string.hero_remove_from_library) else stringResource(R.string.hero_add_to_library),
-                            caption = if (isInLibrary) "Saved" else "Watchlist",
+                            caption = if (isInLibrary) "Saved" else "My list",
                             onClick = onToggleLibrary,
                             onLongPress = onLibraryLongPress,
                             onFocused = onHeroActionFocused
@@ -388,6 +386,12 @@ fun HeroContentSection(
                                 focusRequester = randomEpisodeFocusRequester,
                                 onFocused = onHeroActionFocused
                             )
+                        }
+                    }
+                    nextToWatch?.watchProgress?.progressPercentage?.takeIf { it > 0f && it < 1f }?.let { progress ->
+                        Spacer(Modifier.height(14.dp))
+                        Box(Modifier.width(332.dp).height(4.dp).background(Color.White.copy(.3f),RoundedCornerShape(50))) {
+                            Box(Modifier.fillMaxWidth(progress).height(4.dp).background(com.nuvio.tv.Lagoon,RoundedCornerShape(50)))
                         }
                     }
                 }
@@ -476,18 +480,18 @@ internal fun PlayButton(
                 }
             ),
         colors = ButtonDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.lerp(Color.Black, com.nuvio.tv.Lagoon, .80f),
+            containerColor = Color(0xFFF2F7FB),
             focusedContainerColor = com.nuvio.tv.Lagoon,
             contentColor = androidx.compose.ui.graphics.Color.Black,
             focusedContentColor = androidx.compose.ui.graphics.Color.Black
         ),
         shape = ButtonDefaults.shape(
-            shape = RoundedCornerShape(6.dp)
+            shape = RoundedCornerShape(10.dp)
         ),
         border = ButtonDefaults.border(
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(6.dp)
+                shape = RoundedCornerShape(10.dp)
             )
         ),
         contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = 14.dp)
@@ -540,7 +544,7 @@ private fun ActionIconButtonPainter(
             }
             .focusProperties { up = FocusRequester.Cancel },
         colors = IconButtonDefaults.colors(
-            containerColor = Color(0xDC1C2125),
+            containerColor = Color(0xE51B2B38),
             focusedContainerColor = com.nuvio.tv.Lagoon,
             contentColor = NuvioTheme.colors.TextPrimary,
             focusedContentColor = Color.Black
@@ -548,11 +552,11 @@ private fun ActionIconButtonPainter(
         border = IconButtonDefaults.border(
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(6.dp)
+                shape = RoundedCornerShape(10.dp)
             )
         ),
         shape = IconButtonDefaults.shape(
-            shape = RoundedCornerShape(6.dp)
+            shape = RoundedCornerShape(10.dp)
         )
     ) {
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -639,7 +643,7 @@ private fun ActionIconButton(
                 }
             },
         colors = IconButtonDefaults.colors(
-            containerColor = if (selected) selectedContainerColor else Color(0xDC1C2125),
+            containerColor = if (selected) selectedContainerColor else Color(0xE51B2B38),
             focusedContainerColor = com.nuvio.tv.Lagoon,
             contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
             focusedContentColor = Color.Black
@@ -647,11 +651,11 @@ private fun ActionIconButton(
         border = IconButtonDefaults.border(
             focusedBorder = Border(
                 border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = RoundedCornerShape(6.dp)
+                shape = RoundedCornerShape(10.dp)
             )
         ),
         shape = IconButtonDefaults.shape(
-            shape = RoundedCornerShape(6.dp)
+            shape = RoundedCornerShape(10.dp)
         )
     ) {
         Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {

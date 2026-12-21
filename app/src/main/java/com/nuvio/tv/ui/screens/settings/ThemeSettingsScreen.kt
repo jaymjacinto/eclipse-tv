@@ -174,7 +174,7 @@ fun ThemeSettingsContent(
         val selectedIndex = uiState.availableThemes.indexOf(initialTheme)
         if (selectedIndex < 0) return@LaunchedEffect
         themeRowState.scrollToItem(selectedIndex)
-        initialFocusRequester?.requestFocusAfterFrames()
+
     }
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -187,6 +187,21 @@ fun ThemeSettingsContent(
                 title = stringResource(R.string.appearance_title),
                 subtitle = stringResource(R.string.appearance_subtitle)
             )
+
+            var showCollections by remember { mutableStateOf(false) }
+            val collectionMode = com.nuvio.tv.ui.screens.collection.collectionLayout(emptyList()).mode
+            var customize by remember { mutableStateOf(false) }
+            SettingsGroupCard(modifier = Modifier.fillMaxWidth(),title = "Eclipse appearance",
+                subtitle = "Personalize this TV and the active profile") {
+                SettingsActionRow(title = "Customize Eclipse",subtitle = "Backgrounds, navigation, Spotlight colors and motion",
+                    modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
+                    onClick = { customize = true })
+                SettingsActionRow(title = "Collections",subtitle = "Choose banners, posters or individual row sizes",
+                    value = collectionMode.label,enabled = true,onClick = { showCollections = true })
+                com.nuvio.tv.EclipseSyncEntry()
+            }
+            if (showCollections) com.nuvio.tv.ui.screens.collection.CollectionLayoutDialog { showCollections = false }
+            if (customize) com.nuvio.tv.ui.screens.home.EclipseCustomize { customize = false }
 
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -219,15 +234,7 @@ fun ThemeSettingsContent(
                                         viewModel.onEvent(ThemeSettingsEvent.SelectTheme(theme))
                                     }
                                 },
-                                modifier = if (
-                                    uiState.themesLoaded &&
-                                    theme == initialTheme &&
-                                    initialFocusRequester != null
-                                ) {
-                                    Modifier.focusRequester(initialFocusRequester)
-                                } else {
-                                    Modifier
-                                }.then(
+                                modifier = Modifier.then(
                                     if (themeIndex == 0) {
                                         Modifier.focusRequester(firstThemeFocusRequester)
                                     } else {
@@ -310,36 +317,6 @@ fun ThemeSettingsContent(
                 )
             }
 
-            val eclipsePrefs = eclipseStyle.prefs
-            var introMotion by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipsePrefs.getBoolean("introMotion",true)) }
-            var introChime by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipsePrefs.getBoolean("introChime",false)) }
-            var showCollections by remember { mutableStateOf(false) }
-            val collectionMode = com.nuvio.tv.ui.screens.collection.collectionLayout(emptyList()).mode
-            var cinemaSizing by remember { mutableStateOf(false) }
-            var customize by remember { mutableStateOf(false) }
-            SettingsGroupCard(modifier = Modifier.fillMaxWidth(),title = "Eclipse",
-                subtitle = "Personalize this TV and the active profile") {
-                com.nuvio.tv.EclipseSyncEntry()
-                SettingsActionRow(title = "Cinematic Home",subtitle = "Preview card sizes and adjust individual rows",
-                    value = "Open",enabled = true,onClick = { cinemaSizing = true })
-                SettingsActionRow(title = "Collections",subtitle = "Choose banners, posters or individual row sizes",
-                    value = collectionMode.label,enabled = true,onClick = { showCollections = true })
-                SettingsActionRow(title = "Customize Eclipse",subtitle = "Backgrounds, navigation, Spotlight colors and motion",
-                    value = "Open",enabled = true,onClick = { customize = true })
-                SettingsToggleRow(title = "Animated eclipse",subtitle = "Animate the logo while the app loads",
-                    checked = introMotion,onToggle = {
-                        introMotion = !introMotion
-                        eclipsePrefs.edit().putBoolean("introMotion",introMotion).apply()
-                    })
-                SettingsToggleRow(title = "Startup chime",subtitle = "Play a short sound at launch",
-                    checked = introChime,onToggle = {
-                        introChime = !introChime
-                        eclipsePrefs.edit().putBoolean("introChime",introChime).apply()
-                    })
-            }
-            if (showCollections) com.nuvio.tv.ui.screens.collection.CollectionLayoutDialog { showCollections = false }
-            if (cinemaSizing) com.nuvio.tv.ui.screens.home.CinemaSettings { cinemaSizing = false }
-            if (customize) com.nuvio.tv.ui.screens.home.EclipseCustomize { customize = false }
             AmbientModeSettingsCard()
 
             SettingsGroupCard(

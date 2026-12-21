@@ -157,7 +157,7 @@ fun AddonManagerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(NuvioTheme.colors.Background),
+                .background(com.nuvio.tv.ui.theme.eclipseCanvas()),
             contentAlignment = Alignment.Center
         ) {
             LoadingIndicator()
@@ -317,7 +317,7 @@ fun AddonManagerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
+            .background(com.nuvio.tv.ui.theme.eclipseCanvas())
     ) {
         LazyColumn(
             state = listState,

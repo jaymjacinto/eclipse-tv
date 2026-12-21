@@ -565,7 +565,7 @@ fun SearchScreen(
                 }
                 false
             }
-            .background(NuvioTheme.colors.Background),
+            .background(com.nuvio.tv.ui.theme.eclipseCanvas()),
         contentAlignment = Alignment.TopCenter
     ) {
         val listState = rememberLazyListState()
@@ -1003,11 +1003,9 @@ private fun RecentSearchesSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.search_recent_title),
-                style = androidx.tv.material3.MaterialTheme.typography.titleMedium.copy(letterSpacing = 0.6.sp),
-                color = NuvioTheme.colors.TextPrimary
-            )
+            com.nuvio.tv.ui.components.EclipseHeading(
+                stringResource(R.string.search_recent_title), Modifier.weight(1f).padding(end = 16.dp),
+                recentSearches.size.toString())
             Button(
                 onClick = onClearHistory,
                 modifier = Modifier
@@ -1129,7 +1127,7 @@ private fun RecentSearchesSection(
                                     Modifier.border(
                                         width = NuvioTheme.spacing.xxs,
                                         color = NuvioTheme.colors.FocusRing,
-                                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                                        shape = RoundedCornerShape(NuvioTheme.radii.xl)
                                     )
                                 } else {
                                     Modifier
@@ -1143,7 +1141,7 @@ private fun RecentSearchesSection(
                         ),
                         scale = TvIconButtonDefaults.scale(focusedScale = 1f),
                         shape = TvIconButtonDefaults.shape(
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundedCornerShape(NuvioTheme.radii.xl)
                         )
                     ) {
                         Icon(
@@ -1207,11 +1205,11 @@ private fun SearchInputField(
                     .border(
                         width = if (isDiscoverButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
                         color = if (isDiscoverButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        shape = RoundedCornerShape(NuvioTheme.radii.xl)
                     )
                     .background(
                         color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        shape = RoundedCornerShape(NuvioTheme.radii.xl)
                     )
             ) {
                 Icon(
@@ -1300,11 +1298,11 @@ private fun SearchInputField(
                         .border(
                             width = if (isVoiceButtonFocused || isVoiceListening) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
                             color = if (isVoiceListening) themeAccent else if (isVoiceButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundedCornerShape(NuvioTheme.radii.xl)
                         )
                         .background(
                             color = if (isVoiceListening) themeAccent.copy(alpha = 0.15f) else NuvioTheme.colors.BackgroundCard,
-                            shape = RoundedCornerShape(NuvioTheme.radii.md)
+                            shape = RoundedCornerShape(NuvioTheme.radii.xl)
                         )
                 ) {
                     Icon(
@@ -1376,7 +1374,7 @@ private fun SearchInputField(
                 }
             ),
             singleLine = true,
-            shape = RoundedCornerShape(NuvioTheme.radii.md),
+            shape = RoundedCornerShape(NuvioTheme.radii.xl),
             placeholder = {
                 Text(
                     text = stringResource(R.string.search_placeholder),
@@ -1414,11 +1412,11 @@ private fun SearchInputField(
                     .border(
                         width = if (isClearButtonFocused) NuvioTheme.spacing.xxs else NuvioTheme.spacing.hairline,
                         color = if (isClearButtonFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        shape = RoundedCornerShape(NuvioTheme.radii.xl)
                     )
                     .background(
                         color = NuvioTheme.colors.BackgroundCard,
-                        shape = RoundedCornerShape(NuvioTheme.radii.md)
+                        shape = RoundedCornerShape(NuvioTheme.radii.xl)
                     )
             ) {
                 Icon(

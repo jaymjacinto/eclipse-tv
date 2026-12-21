@@ -11,5 +11,9 @@ internal class CollectionArt(coverUrl: String?, heroUrl: String?, groupUrl: Stri
     fun overlay(image: String?) = logo?.takeUnless { it == image || (image != null && image == cover) || it in cards }
 }
 
-internal fun focusArtwork(url: String?, enabled: Boolean, focused: Boolean, lite: Boolean): String? =
-    if (enabled && focused && !lite) url?.trim()?.takeIf { it.isNotEmpty() } else null
+// Eligibility is per folder. Row names, artwork layers and device tier must
+// never veto a GIF that the user enabled in Xperience.
+internal fun focusArtwork(url: String?, enabled: Boolean, focused: Boolean, preview: Boolean): String? {
+    if (!enabled || !focused || preview) return null
+    return url?.trim()?.takeIf { it.isNotEmpty() }
+}

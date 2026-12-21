@@ -14,8 +14,9 @@ for i, color in enumerate(colors):
     name = 'eclipse_wordmark' if i == 0 else re.search(str(i) + r' -> R.drawable.(\w+)',brand).group(1)
     root = ET.parse(app / 'res/drawable' / (name + '.xml'))
     ring, letters = root.findall('group/path')
-    assert ring.get(android+'strokeColor') == '#'+color
-    assert letters.get(android+'strokeColor') == '#FCFDFD'
+    for attr in ('strokeColor', 'fillColor'):
+        assert ring.get(android+attr) == '#'+color, (name, attr, color)
+        assert letters.get(android+attr) == '#FCFDFD', (name, attr)
     print(name, color)
 for f in (src / 'ui').rglob('*.kt'):
     assert not re.search('0x[0-9A-Fa-f]{2}'+mint, f.read_text(), re.I), f

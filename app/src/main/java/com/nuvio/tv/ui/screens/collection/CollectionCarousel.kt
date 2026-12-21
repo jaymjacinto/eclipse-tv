@@ -27,6 +27,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
+import coil3.gif.repeatCount
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.nuvio.tv.*
 import com.nuvio.tv.domain.model.CollectionFolder
@@ -37,6 +39,7 @@ import kotlin.math.abs
 
 private data class Slide(val parent: String, val group: String, val folder: CollectionFolder,
                          val backdrop: String?) {
+    val service = serviceMark(group,folder.title,folder.titleLogoUrl)
     val art = CollectionArt(folder.coverImageUrl, folder.heroBackdropUrl, backdrop, folder.titleLogoUrl)
 }
 
@@ -155,42 +158,39 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
                 color = Color.White, fontSize = 18.sp)
             return@BoxWithConstraints
         }
-        Column(Modifier.align(Alignment.TopStart).padding(start = 42.dp, top = maxHeight * .15f).fillMaxWidth(.66f)) {
-            Text("COLLECTIONS   /   " + (active + 1) + "  OF  " + rows.size, color = Lagoon, fontSize = 12.sp, letterSpacing = 2.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(current.folder.title, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x63031122), .35f to Color(0x52031021), .68f to Color(0x99010A19), 1f to Color(0xE0020811))))
+        val activeRow = rows[active]
+        val prefs=LocalStyle.current.prefs
+        val oldSize=prefs.getInt("collection_scale",1)
+        val actual = layout.displayRow(ids[active], oldSize)
+        val bannerSize=if(layout.mode==CardFormat.CUSTOM) actual.size else
+            CardSize.entries.getOrElse(prefs.getInt("collection_banner",oldSize)){CardSize.STANDARD}
+        Row(Modifier.align(Alignment.TopStart).padding(start=39.dp,end=39.dp,top=maxHeight*.14f).fillMaxWidth(),
+            verticalAlignment=Alignment.CenterVertically) {
+            Text("Collections", color=Color.White,fontWeight=FontWeight.Bold,fontSize=35.sp)
+            Spacer(Modifier.width(28.dp))
+            Text(current.group,Modifier.weight(1f),color=Color.White.copy(.86f),fontSize=18.sp,
+                maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(rows.size>1) Text("↑   ${active+1} / ${rows.size}   ↓",fontSize=15.sp,color=Color.White)
         }
-        val viewport = maxHeight * .70f
-        val heights = remember(ids, layout, viewport) { ids.map { id ->
-            val style = layout.resolve(id)
-            val fraction = when {
-                rows.size == 1 && layout.mode == CardFormat.POSTER -> .70f
-                rows.size == 1 -> .58f
-                style.format == CardFormat.BANNER -> .30f
-                layout.mode == CardFormat.CUSTOM -> .40f
-                else -> .55f
-            }
-            minOf(viewport, maxHeight * (fraction * style.size.scale))
-        } }
-        // Leave the previous row in view at the end whenever both fit together.
-        val anchor = if (active > 0 && active == ids.lastIndex &&
-            heights[active - 1] + heights[active] <= viewport) active - 1 else active
-        val list = rememberLazyListState(initialFirstVisibleItemIndex = anchor)
-        val still = Look.read("speed") == 0
-        LaunchedEffect(anchor, ids, viewer, still, layout) {
-            if (still || low || abs(list.firstVisibleItemIndex - anchor) > 1) list.scrollToItem(anchor)
-            else list.animateScrollToItem(anchor)
-        }
-        LazyColumn(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(viewport),
-            state = list, userScrollEnabled = false,
-            contentPadding = PaddingValues(bottom = viewport - heights.last())
-        ) {
-            items(rows.size, key = { ids[it] }) { i ->
-                val row = rows[i]
-                CollectionRow(row, rowPosition(positions[ids[i]] ?: 0, row.size),
-                    i == active && focused, low, layout.resolve(ids[i]), heights[i])
+        val height=maxHeight*.63f
+        val pos=rowPosition(positions[ids[active]] ?: 0,activeRow.size)
+        Column(Modifier.align(Alignment.Center).offset(y=maxHeight*.058f),
+            horizontalAlignment=Alignment.CenterHorizontally){
+            key(ids[active]) { CollectionRow(activeRow,pos,focused,low,actual,height,bannerSize=bannerSize) }
+            Spacer(Modifier.height(13.dp))
+            Text(current.folder.title,Modifier.fillMaxWidth(.82f),color=Color.White,fontWeight=FontWeight.SemiBold,
+                fontSize=21.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Spacer(Modifier.height(7.dp))
+            val idx=carouselIndex(pos,activeRow.size)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+                val start=pageStart(idx,activeRow.size)
+                repeat(minOf(5,activeRow.size)) { dot ->
+                    val activeDot=start+dot==idx
+                    Box(Modifier.size(if(activeDot) 19.dp else 6.dp,6.dp)
+                        .background(if(activeDot)Lagoon else Color.White.copy(.45f),androidx.compose.foundation.shape.CircleShape))
+                }
+                Text("${idx+1} / ${activeRow.size}",fontSize=13.sp,color=Color.White)
             }
         }
     }
@@ -211,7 +211,7 @@ internal fun CollectionPreview(group: com.nuvio.tv.domain.model.Collection, styl
 
 @Composable
 private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: Boolean,
-                          style: RowLayout, rowHeight: Dp, preview: Boolean = false) {
+                          style: RowLayout, rowHeight: Dp, preview: Boolean = false, bannerSize: CardSize = style.size) {
     val count = slides.size
     val index = carouselIndex(pos, count)
     val current = slides[index]
@@ -219,17 +219,22 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
     val automatic = style.format == CardFormat.AUTO
     val banner = style.format == CardFormat.BANNER
     val ratios = remember(slides) { mutableStateMapOf<String, Float>() }
-    val heightLimit = minOf(rowHeight * .76f, (rowHeight - 32.dp).coerceAtLeast(1.dp))
-    val dimensions = remember(slides, style, heightLimit) {
+    val heightLimit = if(preview) rowHeight*.79f else rowHeight*(.82f*style.size.scale).coerceAtMost(.99f)
+    val dimensions = remember(slides, style, heightLimit, bannerSize, rowHeight) {
         derivedStateOf {
             slides.map { slide ->
                 val ratio = when {
-                    banner -> 16f/9
+                    banner || (automatic && slide.service!=null) -> 16f/9
                     automatic -> ratios[slide.folder.id] ?: slide.folder.tileShape.aspectRatio()
                     else -> 2f/3
                 }
-                val h = if (automatic && ratio > 1f) heightLimit * .75f else heightLimit
-                h * ratio to h
+                val wide=ratio>1.3f
+                val h = when {
+                    !wide -> heightLimit / ACTIVE_SCALE
+                    preview -> heightLimit * .8f * bannerSize.bannerRatio / ACTIVE_SCALE
+                    else -> rowHeight * bandHeight(bannerSize)
+                }
+                h * (if(wide) 16f/9 else ratio) to h
             }
         }
     }.value
@@ -237,10 +242,12 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
         with(displayDensity) { dimensions.map { it.first.toPx() } }
     }
     // Keep the request stable while Automatic learns the decoded image dimensions.
-    val target = with(displayDensity) { heightLimit.roundToPx() }
+    val target = with(displayDensity) {
+        (if(banner && !preview) rowHeight * bandHeight(bannerSize) else heightLimit).roundToPx()
+    }
     val artWidth = when {
         automatic -> target.coerceIn(240, if (low) 420 else 640)
-        banner -> (target * 16 / 9).coerceIn(240, if (low) 480 else 800)
+        banner -> (target * 16 / 9).coerceIn(240, if (low) 640 else 1200)
         else -> coverWidth(target * 2 / 3)
     }
     val artHeight = when {
@@ -257,73 +264,101 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
             else -> 14.dp
         })
     }
-    Box(Modifier.fillMaxWidth().height(rowHeight), contentAlignment = Alignment.Center) {
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 42.dp),
+    val allocated = if(preview) rowHeight else
+        (dimensions.maxOfOrNull { it.second } ?: heightLimit) * ACTIVE_SCALE + 10.dp
+    val gap = with(displayDensity) { (if(preview) 6.dp else 10.dp).toPx() }
+    Box(Modifier.fillMaxWidth().height(allocated), contentAlignment = Alignment.Center) {
+        if(preview) Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 42.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(current.group.uppercase(java.util.Locale.getDefault()), Modifier.weight(1f), color = if (focused) Lagoon else Color.White,
-                fontSize = 15.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${index + 1} / $count", color = Color(0xFFB9C9C6), fontSize = 13.sp)
+            Text(current.group, Modifier.weight(1f), color = if (focused) Lagoon else Color.White,
+                fontSize = 16.sp, letterSpacing = 0.2.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (focused) com.nuvio.tv.ui.components.EclipsePosition(index, count, Modifier.padding(end = 12.dp))
+            Text("${index + 1} / $count", color = if (focused) Lagoon else Color(0xFFB9C9C6), fontSize = 13.sp)
         }
-        val position = key(count, slides) { animateFloatAsState(pos.toFloat(), tween(if (low) 0 else Look.duration(185)), label = "Collection position") }
+        val position = key(count, slides) { animateFloatAsState(pos.toFloat(), tween(if (low) 0 else Look.duration(158), easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "Collection position") }
         for (slot in carouselSlots(pos, count)) {
             val cardIndex = carouselIndex(slot, count)
             val slide = slides[cardIndex]
             val (width, height) = dimensions[cardIndex]
             key(slot, slide.parent, slide.folder.id) {
                 val selected = slot == pos && focused
-                Box(Modifier.offset(y = maxOf(0.dp, 24.dp - (rowHeight - height) / 2)).size(width, height)
+                Box(Modifier.offset(y = if(preview) 12.dp else 0.dp).size(width, height)
                     .zIndex(-abs(slot - pos).toFloat() + 4f)
                     .graphicsLayer {
                         val d = (slot - position.value).coerceIn(-3f, 3f)
                         val distance = abs(d)
-                        translationX = slotOffset(slot, position.value, widths)
-                        val scale = 1f - .085f * distance.coerceAtMost(1.65f)
+                        translationX = slotOffset(slot, position.value, widths,gap)
+                        // One uniform transform around the middle of the whole plate.
+                        // Reserve the same gap on either side throughout the rotation.
+                        val lift = if(focused) .04f else 0f
+                        val travel = distance.coerceAtMost(1f)
+                        val scale = 1f + lift * (1f - travel) - .135f * travel -
+                            .035f * (distance - 1f).coerceIn(0f, 1f)
                         scaleX = scale
                         scaleY = scale
-                        cameraDistance = 8f * density
-                        rotationY = if (low) 0f else -10f * d.coerceIn(-1f, 1f)
-                        alpha = (1f - .14f * distance) * (3f - distance).coerceIn(0f,1f)
+                        // Keep the viewing angle consistent across resolutions and sizes.
+                        // The reference 572 px plate used a camera distance of 30.
+                        cameraDistance = maxOf(4f, size.width / 19f)
+                        rotationY = -21f * d.coerceIn(-1f, 1f)
+                        alpha = (1f - .065f * distance) * (3f - distance).coerceIn(0f,1f)
                     }) {
                     if (selected && !low) {
+                        val accent=Lagoon
                         Box(Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = 1.038f
+                            scaleX = 1.03f
                             scaleY = 1.03f
-                        }.background(Lagoon.copy(alpha = .06f), shape))
+                        }.background(accent.copy(alpha = .11f), shape))
                     }
-                    val options = if (banner) slide.art.ambient else slide.art.cards
-                    var attempt by com.nuvio.tv.ui.rememberArtworkAttempt(options, slide.folder.id)
-                    val image = options.getOrNull(attempt)
-                    val cover = image != null && image == slide.art.cover
-                    val animation = focusArtwork(slide.folder.focusGifUrl, slide.folder.focusGifEnabled, selected, low || preview)
-                    Box(Modifier.fillMaxSize().clip(shape).background(Color(0xff10191a))
-                        .then(if (selected) Modifier.border(2.dp, Lagoon, shape) else Modifier),
-                        contentAlignment = Alignment.Center) {
-                        val mark = slide.art.overlay(image)
-                        var loaded by remember(options, image) { mutableStateOf(false) }
-                        var logoLoaded by remember(mark) { mutableStateOf(false) }
-                        if (image != null) key(image) {
-                            Art(image, artWidth, artHeight, Modifier.fillMaxSize(),
-                                ContentScale.Crop,
-                                dimensions = { w, h ->
-                                    if (automatic) ratios[slide.folder.id] = artworkRatio(w, h, slide.folder.tileShape.aspectRatio())
-                                }, ready = { loaded = true }) {
-                                if (options.getOrNull(attempt) == image) attempt++
+                    val plate = slide.service
+                    val border = when {
+                        selected -> Modifier.border(1.5.dp, Lagoon, shape)
+                        plate != null -> Modifier.border(.7.dp, Color.White.copy(.18f), shape)
+                        else -> Modifier
+                    }
+                    Box(
+                        Modifier.fillMaxSize().clip(shape).background(Color(0xff10191a)).then(border),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (plate != null) {
+                            ServicePlate(plate, slide.folder.title)
+                        } else {
+                            val options = if (banner && slide.art.logo!=null) slide.art.ambient else slide.art.cards
+                            var attempt by com.nuvio.tv.ui.rememberArtworkAttempt(options, slide.folder.id)
+                            val image = options.getOrNull(attempt)
+                            val cover = image != null && image == slide.art.cover
+                            val mark = slide.art.logo?.takeUnless { it==image }
+                            var loaded by remember(options, image) { mutableStateOf(false) }
+                            var logoLoaded by remember(mark) { mutableStateOf(false) }
+                            if (image != null) key(image) {
+                                Art(image, artWidth, artHeight, Modifier.fillMaxSize(),
+                                    if(cover || mark==null) ContentScale.Fit else ContentScale.Crop,
+                                    dimensions = { w, h ->
+                                        if (automatic) ratios[slide.folder.id] = artworkRatio(w, h, slide.folder.tileShape.aspectRatio())
+                                    }, ready = { loaded = true }) {
+                                    if (options.getOrNull(attempt) == image) attempt++
+                                }
+                            }
+                            if (!cover || mark!=null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                                listOf(Color.Transparent, Color(0x44000000), Color(0x80000000)))))
+                            if (mark != null) key(mark) {
+                                Art(mark, if(low) 512 else 960, if(low) 288 else 540, Modifier.fillMaxWidth(.70f).fillMaxHeight(.55f),
+                                    ContentScale.Fit, ready = { logoLoaded = true })
+                            }
+                            if (!logoLoaded && (!loaded || !cover || mark!=null)) {
+                                Text(listOfNotNull(slide.folder.coverEmoji, slide.folder.title).joinToString(" "),
+                                    Modifier.align(Alignment.BottomCenter).padding(14.dp), color = Color.White, fontSize = 19.sp,letterSpacing=1.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (!cover) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0x44000000), Color(0x80000000)))))
-                        if (mark != null) key(mark) {
-                            Art(mark, minOf(400,artWidth), minOf(240,artHeight / 2), Modifier.fillMaxWidth(.82f).fillMaxHeight(.45f),
-                                ContentScale.Fit, ready = { logoLoaded = true })
-                        }
-                        if (!logoLoaded && (!loaded || !cover)) {
-                            Text(listOfNotNull(slide.folder.coverEmoji, slide.folder.title).joinToString(" "),
-                                Modifier.padding(12.dp), color = Color.White, fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (animation != null) key(animation) {
-                            val settledFocus by produceState(false, animation) { delay(300); value = true }
-                            if (settledFocus) Art(animation, artWidth, artHeight, Modifier.fillMaxSize(), ContentScale.Crop)
+
+                        // Both built-in plates and custom covers share this focus layer.
+                        // Removing it on blur cancels in-flight work and stops the drawable.
+                        val gif = focusArtwork(
+                            slide.folder.focusGifUrl, slide.folder.focusGifEnabled,
+                            focused = selected, preview = preview
+                        )
+                        if (gif != null) key(gif) {
+                            CollectionFocusGif(gif, artWidth, artHeight, low, plate)
                         }
                     }
                 }
@@ -333,11 +368,48 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
 }
 
 @Composable
-private fun Art(url: String?, w: Int, h: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop,
+private fun CollectionFocusGif(url: String, width: Int, height: Int, low: Boolean, plate: ServiceMark?) {
+    // Avoid decoding intermediate selections while the remote is repeating.
+    val settled by produceState(false, low) {
+        delay(if (low) 250L else 160L)
+        value = true
+    }
+    if (!settled) return
+
+    val context = LocalContext.current
+    val request = remember(context, url, width, height, low) {
+        val limit = if (low) 480 else 960
+        ImageRequest.Builder(context)
+            .data(url)
+            .size(width.coerceAtMost(limit), height.coerceAtMost(limit))
+            .scale(coil3.size.Scale.FIT)
+            // Keep the encoded file in Coil's disk cache, never share a running drawable.
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .repeatCount(-1)
+            .build()
+    }
+    var ready by remember(request) { mutableStateOf(false) }
+    // Keep the original art until decoding succeeds. A clean matte avoids
+    // drawing two logos when a transparent GIF or a different shape is used.
+    val matte = if (ready) Color(plate?.ink ?: 0xff10191aL) else Color.Transparent
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        modifier = Modifier.fillMaxSize().background(matte),
+        alignment = Alignment.Center,
+        contentScale = ContentScale.Fit,
+        onSuccess = { ready = true },
+        onError = { ready = false }
+    )
+}
+
+@Composable
+internal fun Art(url: String?, w: Int, h: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop,
                 dimensions: ((Int, Int) -> Unit)? = null, ready: () -> Unit = {}, failed: () -> Unit = {}) {
     val context = LocalContext.current
-    val request = remember(context, url, w, h) {
-        ImageRequest.Builder(context).data(url).size(w,h).build()
+    val request = remember(context, url, w, h, scale) {
+        ImageRequest.Builder(context).data(url).size(w,h)
+            .scale(if(scale==ContentScale.Fit) coil3.size.Scale.FIT else coil3.size.Scale.FILL).build()
     }
     AsyncImage(model = request, contentDescription = null, modifier = modifier,
         contentScale = scale, onSuccess = {

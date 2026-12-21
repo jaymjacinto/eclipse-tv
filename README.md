@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1120.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2.2 APK (156 MB)"></a>
+  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1130.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2.3 APK (165 MB)"></a>
   &nbsp;
-  <a href="RELEASE.md"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2.2, build 1120"></a>
+  <a href="RELEASE.md"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2.3, build 1130"></a>
 </p>
 <p align="center">
-  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1120.apk">Download 1.2.2</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1130.apk">Download 1.2.3</a></strong> &nbsp; · &nbsp;
   <a href="RELEASE.md">Release notes</a> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
@@ -23,21 +23,34 @@ Pick up an episode from **Continue Watching**, browse your Xperience collections
 
 Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
 
-## New in Eclipse 1.2.2
+## Moving from 1.2.2
 
-**Tracking.** Open **Settings → Tracking** to connect Trakt, SIMKL or MDBList with a code on your TV. Choose your Library and Continue Watching sources separately. Connected services may receive playback activity even when another service supplies the rows.
+**Install Eclipse TV alongside Eclipse. Keep your old app until you’ve checked your profiles.** The signing key changed, so this release uses a separate Android package. Your existing app will stay on 1.2.2.
 
-**Profile startup.** Under **Settings → Profiles**, skip the picker when there’s one unlocked profile or remember the last profile you used. PIN protection still applies.
+1. In Eclipse 1.2.2, open **Settings → Appearance → Eclipse Sync** on each profile you want to move. Choose **Sync now** and wait for confirmation. If you previously saved your settings to Nuvio, you can skip this step.
+2. Install **Eclipse TV** with Downloader code **9396881**. Sign in to the same Nuvio account and open the same profile. Eclipse TV checks for saved appearance settings when you first open each profile.
+3. To retry, open **Settings → Appearance → Theme → Sync → Restore**. Newer Eclipse TV settings take priority. Turn on **Automatic** separately for each TV and profile if you want future changes to sync.
+
+Local-only settings and sign-ins stay in the original installation. Reconnect services as needed. [Get Eclipse 1.2.2 again](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1120.apk) · [Previous release notes](https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.2.2)
+
+## New in Eclipse TV 1.2.3
+
+- Choose banners, posters or either mixed layout for Home. Set the two sizes separately or open **Cinematic Home** to adjust individual rows.
+- Browse compact Collections banners with angled neighbors and animated Xperience artwork where available.
+- Choose a transparent, glass, solid or adaptive navigation bar. The Eclipse logo fades in when the top bar has focus.
+- Settings follows your accent color. Find your trackers and TMDB under **Connections**.
+
+**Tracking.** Open **Settings → Connections → Tracking** to connect Trakt, SIMKL or MDBList with a code on your TV. Choose your Library and Continue Watching sources separately. Connected services may receive playback activity even when another service supplies the rows.
+
+**Profile startup.** Under **Settings → Accounts → Profiles**, skip the picker when there’s one unlocked profile or remember the last profile you used. PIN protection still applies.
 
 ## Artwork and customization
 
 **Original Home backdrops.** Continue Watching and catalog rows now show the selected title’s dedicated backdrop. TMDB artwork can load before credits, ratings and trailers finish.
 
-**Sync your setup.** Sign into Nuvio, choose any profile and open **Settings → Appearance → Eclipse Sync**. Start on the TV you want to copy. Choose **Sync now**, wait for confirmation, then select **Restore** on the second TV using the same account and profile. Turn on **Automatic** on each TV for future changes. On first sync, existing cloud choices take priority. To deliberately replace them, select **Upload**.
-
 **Mix banners and posters.** Open **Settings → Appearance → Collections** and choose **Custom**. Preview the size and format for each Xperience row, then choose **Save**. You can also select Automatic, Banners or Posters for every row. If Collections is empty, check the synced Xperience folders on that profile.
 
-**After updating**, Home shows a short introduction once. Press **Got it** or **Back** to dismiss it.
+
 
 ## Explore the interface
 
@@ -62,25 +75,26 @@ Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/Nuvio
 2. Enter **[9396881](https://aftv.news/9396881)** in the URL field and select **Go**.
 3. When `Eclipse-Latest.apk` finishes downloading, select **Install**, then **Open**.
 
-You can also [download the signed 1.2.2 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1120.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+You can also [download the signed 1.2.3 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1130.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
 <br clear="right">
 
-### Already using Eclipse?
+### Updating Eclipse TV
 
-Open **Settings → About → Check for updates**. Fresh installs start on Stable. Upgrades keep your saved channel and update address. If Android asks you to uninstall, cancel and check the installed package and signing certificate before continuing.
+Once you have installed 1.2.3, open **Settings → System → About → Check for updates** for future releases. If Android asks you to uninstall the old app, cancel and check the package name before continuing.
 
 <details>
 <summary>Version, compatibility and APK verification</summary>
 
-Android shows **1.2.2 (1120)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
+Android shows **1.2.3 (1130)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
 
-- Package ID is <code>tv.eclipse.preview.cinema</code>.
-- File size is 156,317,054 bytes.
-- SHA-256 for <code>Eclipse-1120.apk</code>
+- Package ID is <code>com.jaymjacinto.eclipse.tv</code>.
+- File size is 165,228,721 bytes.
+- Signing certificate SHA-256 is <code>8c198569438d030ec870e372854bf0152a73970cf5c0af0de19d1bc8948e3446</code>.
+- SHA-256 for <code>Eclipse-1130.apk</code>
 
 ```text
-6893dae01d4bc3168858c18366b8a3199dee8760e87322272b1a4b1d105ab79b
+73d2ae66116ece70c56deb8089ffd70586452ab0fdc5151c78a405f7f6deee7d
 ```
 
 </details>
@@ -89,7 +103,7 @@ Android shows **1.2.2 (1120)**. The universal APK includes ARM64, ARMv7, x86 and
 
 Eclipse TV uses Trakt but is not endorsed or certified by Trakt.
 
-Sign in from **Settings → Tracking**. See the [Eclipse TV privacy policy](PRIVACY.md) for details about account linking, playback tracking and disconnecting.
+Sign in from **Settings → Connections → Tracking**. See the [Eclipse TV privacy policy](PRIVACY.md) for details about account linking, playback tracking and disconnecting.
 
 ## Help and feedback
 
@@ -98,9 +112,9 @@ Sign in from **Settings → Tracking**. See the [Eclipse TV privacy policy](PRIV
 <details>
 <summary>Update settings and privacy</summary>
 
-Under **Settings → About → Eclipse update address**, choose **Restore default** and save to reconnect. Clear the address and save to disable the feed.
+Under **Settings → System → About → Eclipse update address**, choose **Restore default** and save to reconnect. Clear the address and save to disable the feed.
 
-Eclipse Sync sends the selected preferences and hashed row identifiers to Nuvio for the signed-in profile. It uses a separate settings record. Performance mode, playback preferences, credentials and viewing history are excluded from this record. Disabling a category leaves its existing cloud copy in place.
+Eclipse Sync sends the selected preferences and hashed row identifiers to Nuvio for the signed-in profile. This version reads existing profile settings during migration and saves future changes separately from 1.2.2. Performance mode, playback preferences, credentials and viewing history are excluded from this record. Disabling a category leaves its existing cloud copy in place.
 
 Update checks contact the configured host for the selected channel. Downloads request the APK by build number. The host receives standard web request information including the device IP address. The default host uses a Cloudflare R2 development endpoint and may be rate limited. Account sync, add-ons and metadata providers contact their respective services. Metadata requests through the Eclipse Worker can include title identifiers and search terms. Keep private API keys on the server.
 
@@ -110,17 +124,25 @@ Update checks contact the configured host for the selected channel. Downloads re
 <details>
 <summary>Build Eclipse from source</summary>
 
-Use JDK 21, Android SDK 36 and the included Gradle wrapper. Set ANDROID_HOME to the SDK directory. For a local test build use a disposable debug signature on a separate device.
+Use JDK 21, Android SDK 36 and the included Gradle wrapper. Set ANDROID_HOME to the SDK directory.
+
+For a connected preview, set `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID` (AUTH V2 device code), `MDBLIST_CLIENT_ID` and `ECLIPSE_WORKER` in the environment or an untracked `local.dev.properties` file. Use public device app IDs and the HTTPS origin of your TMDB Worker. Keep your TMDB key on the Worker and leave client secrets out of the app.
+
+This command builds a separate preview with in-app updates disabled. Keep the same signing key to update an existing preview.
 
 ```sh
-CI_USE_DEBUG_SIGNING=true bash ./gradlew :app:assembleFullRelease
+CI_USE_DEBUG_SIGNING=true bash ./gradlew :app:assembleFullRelease -PeclipseUiPreview=true
 ```
 
-Set your own public `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID` (AUTH V2 device code) and `MDBLIST_CLIENT_ID` in your environment or untracked `local.properties` before building. For release builds, unset CI_USE_DEBUG_SIGNING. Supply your own NUVIO_RELEASE_STORE_FILE, NUVIO_RELEASE_KEY_ALIAS, NUVIO_RELEASE_STORE_PASSWORD and NUVIO_RELEASE_KEY_PASSWORD through the environment. Configure the metadata relay with the Gradle property shown below. Fork maintainers should deploy their own Worker and change the update host, application ID and feed signer check before distributing builds.
+Connected previews require all four values. For a UI test that deliberately omits integrations, add `-PeclipseOfflinePreview=true` to allow missing values.
+
+For release builds, unset CI_USE_DEBUG_SIGNING. Supply your own NUVIO_RELEASE_STORE_FILE, NUVIO_RELEASE_KEY_ALIAS, NUVIO_RELEASE_STORE_PASSWORD and NUVIO_RELEASE_KEY_PASSWORD through the environment. The Gradle property below overrides the configured Worker origin. Fork maintainers should deploy their own Worker and change the update host, application ID and feed signer check before distributing builds.
 
 ```sh
-bash ./gradlew :app:assembleFullRelease -PeclipseWorker=https://your-worker.example.com
+bash ./gradlew :app:assembleFullRelease -PeclipseWorker=https://eclipse-tmdb.your-subdomain.workers.dev
 ```
+
+To sign separately, build with `-PeclipseUnsigned=true` and leave `CI_USE_DEBUG_SIGNING` unset. The unsigned APK must be signed and verified before distribution.
 
 Run `bash scripts/check-rc.sh` with Python 3 and the Kotlin CLI. Privately signed local builds cannot update installations signed by another key.
 
@@ -134,4 +156,4 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [Release instructions](RELEASE.md) · [Change history](ECLIPSE-CHANGES.txt) · [Upstream credits](README-UPSTREAM.md) · [GPL v3 license](LICENSE)
 
-The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.2-1120-source.zip) accompanies the published APK. See the included notices for third-party components.
+The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.3-1130-source.zip) accompanies the published APK. See the included notices for third-party components.

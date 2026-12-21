@@ -27,7 +27,7 @@ class UpdateRepository @Inject constructor(@ApplicationContext private val conte
             require(origin.isNotEmpty() && origin == EclipseFeed.normalize(origin)) {
                 "Set the Eclipse update address in Settings → About first."
             }
-            val url = "$origin/${channel.storedValue}.json"
+            val url = "$origin/eclipse-${channel.storedValue}.json"
             val request = Request.Builder().url(url).header("Cache-Control", "no-cache").build()
             val data = client.newCall(request).execute().use { response ->
                 check(response.code == 200) { "Update feed unavailable (HTTP ${response.code})" }
@@ -36,6 +36,7 @@ class UpdateRepository @Inject constructor(@ApplicationContext private val conte
                 JSONObject(source.readUtf8())
             }
             if (!data.has("version") && data.optBoolean("empty")) throw NoEligibleUpdateException(channel)
+            require(data.optString("applicationId") == context.packageName) { "Wrong Eclipse app" }
             val version = data.getString("version")
             val code = data.getLong("versionCode")
             val size = data.getLong("bytes")

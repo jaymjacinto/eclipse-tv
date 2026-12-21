@@ -27,7 +27,9 @@ private fun digestStyleId(raw: String): String {
 }
 
 internal object StyleRules {
-    val limits = mapOf("accent" to 4, "gradient_profiles" to 4, "gradient_collections" to 4,
+    val limits = mapOf("collection_scale" to 2, "collection_banner" to 2, "art_style" to 4, "art_banner" to 5, "art_poster" to 5,
+        "nav_style" to 3, "nav_opacity" to 100, "accent" to 4, "gradient_profiles" to 8, "gradient_collections" to 8,
+        "gradient_profiles_tint" to 6, "gradient_collections_tint" to 6,
         "view_palette" to 1, "view_idle" to 3, "view_veil" to 3, "view_hide" to 1,
         "view_speed" to 2, "view_shade" to 3, "view_corners" to 3, "view_sort" to 1)
     val flags = setOf("ambient","introMotion","introChime","cinema")
@@ -36,8 +38,8 @@ internal object StyleRules {
     private val formats = setOf("AUTO","BANNER","POSTER")
     fun part(k: String): SyncPart? = when {
         k == "accent" || k == "view_palette" || k.startsWith("gradient_") -> SyncPart.COLORS
-        k == "layout" || k.startsWith("format_") || k.startsWith("size_") || k == "view_sort" -> SyncPart.COLLECTIONS
-        k in homeKeys || k.startsWith("home_") || k.startsWith("shape_") || k == "cinema" -> SyncPart.HOME
+        k == "collection_banner" || k == "collection_scale" || k == "layout" || k.startsWith("format_") || k.startsWith("size_") || k == "view_sort" -> SyncPart.COLLECTIONS
+        k.startsWith("art_") || k in homeKeys || k.startsWith("home_") || k.startsWith("shape_") || k == "cinema" -> SyncPart.HOME
         k in limits || k in flags -> SyncPart.MOTION
         else -> null
     }
@@ -53,6 +55,38 @@ internal object StyleRules {
             k.startsWith("shape_") -> v in setOf("0","1","2")
             else -> v in setOf("Compact","Standard","Large","Cinematic","Extra")
         }
+    }
+
+    data class SyncPlan(
+        val accepted: Map<SyncPart,StyleValues>,
+        val cloud: Map<SyncPart,StyleValues>,
+        val baseline: Map<SyncPart,StyleValues>
+    )
+
+    fun needsLegacy(selected: List<SyncPart>, base: Map<SyncPart,StyleValues>,
+                    current: Map<SyncPart,StyleValues>, action: SyncAction) =
+        action != SyncAction.UPLOAD && selected.any { it !in current && it !in base }
+
+    fun plan(selected: List<SyncPart>, base: Map<SyncPart,StyleValues>, local: StyleValues,
+             current: Map<SyncPart,StyleValues>, legacy: Map<SyncPart,StyleValues>,
+             action: SyncAction, importedBefore: Set<SyncPart> = emptySet()): SyncPlan {
+        val accepted = mutableMapOf<SyncPart,StyleValues>()
+        val updated = current.toMutableMap()
+        val baseline = base.toMutableMap()
+        for (group in selected) {
+            // An imported group has no remote baseline in the new namespace until
+            // its first upload. During a merge retain changes made since the import.
+            val imported = group !in current && group !in base && group in legacy
+            val source = if (imported && (action == SyncAction.RESTORE || group !in importedBefore))
+                legacy[group] else current[group]
+            if (action == SyncAction.RESTORE && source == null) continue
+            val values = local.filterKeys { part(it) == group }
+            val result = reconcile(base[group],values,source,action)
+            accepted[group] = result
+            if (action != SyncAction.RESTORE) updated[group] = result
+            if (group in updated) baseline[group] = result
+        }
+        return SyncPlan(accepted,updated,baseline)
     }
 
     // A missing baseline means a new TV. Prefer the existing cloud snapshot in that case.

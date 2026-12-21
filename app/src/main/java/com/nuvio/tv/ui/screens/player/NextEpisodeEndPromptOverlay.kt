@@ -60,13 +60,15 @@ fun NextEpisodeEndPromptOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.9f))
+            .background(Color.Black.copy(alpha = 0.72f))
             .zIndex(3f),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.78f)
+                .fillMaxWidth(0.72f)
+                .background(com.nuvio.tv.ui.theme.eclipseCanvas(), androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                .padding(vertical = 22.dp)
                 .focusGroup()
                 .padding(horizontal = NuvioTheme.spacing.xxl),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -75,7 +77,7 @@ fun NextEpisodeEndPromptOverlay(
             Text(
                 text = stringResource(R.string.player_next_episode_prompt_title),
                 style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White,
+                color = com.nuvio.tv.Lagoon,
                 textAlign = TextAlign.Center
             )
 

@@ -33,6 +33,11 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -2798,6 +2803,7 @@ private fun PlayerControlsOverlay(
     val subtitleGapPx = with(density) { SUBTITLE_CONTROLS_GAP.toPx() }
     val latestClearanceCallback by rememberUpdatedState(onSubtitleClearanceChanged)
     val latestTitleBoundsCallback by rememberUpdatedState(onSubtitleTitleBoundsChanged)
+    val controlHint = remember { mutableStateOf<Pair<Any, String>?>(null) }
     val titleRights = remember { mutableStateMapOf<String, Float>() }
     var progressBarClearancePx by remember { mutableFloatStateOf(0f) }
     val titleRightPx = titleRights.values.maxOrNull() ?: 0f
@@ -2841,11 +2847,14 @@ private fun PlayerControlsOverlay(
                 )
         )
 
+        controlHint.value?.second?.let { label ->
+            com.nuvio.tv.ui.components.EclipseBadge(label, Modifier.align(Alignment.TopCenter).padding(top = 20.dp))
+        }
         // Bottom gradient
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(200.dp)
+                .height(244.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
@@ -2952,6 +2961,9 @@ private fun PlayerControlsOverlay(
                     onDispose { progressBarClearancePx = 0f }
                 }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.CenterEnd) {
+                        PlayerControlsTimeTextHost(viewModel=viewModel)
+                    }
                     // Column: the host stacks the chapter title above the bar.
                     Column(
                         modifier = Modifier
@@ -2983,14 +2995,17 @@ private fun PlayerControlsOverlay(
             }
 
             // Control buttons row — always LTR regardless of locale
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalControlHint provides controlHint) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs),
+                    modifier=Modifier.background(Color(0xDD101722),RoundedCornerShape(21.dp))
+                        .border(1.dp,Color.White.copy(.32f),RoundedCornerShape(21.dp))
+                        .horizontalScroll(rememberScrollState()).padding(horizontal=17.dp,vertical=9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val hasEpisodeContext = uiState.currentSeason != null && uiState.currentEpisode != null
@@ -3001,6 +3016,10 @@ private fun PlayerControlsOverlay(
                             !it.searching && it.countdownSec == null
                         } != false
 
+                    if(!isLivePlayback) ControlButton(
+                        icon=Icons.Default.FastRewind, contentDescription="Seek backward",
+                        onClick=onSeekBackward, upFocusRequester=progressUpTarget,
+                        onDownKey=onHideControls,onFocused=onResetHideTimer)
                     ControlButton(
                         icon = if (uiState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         iconPainter = if (uiState.isPlaying) customPausePainter else customPlayPainter,
@@ -3012,6 +3031,10 @@ private fun PlayerControlsOverlay(
                         onFocused = onResetHideTimer
                     )
 
+                    if(!isLivePlayback) ControlButton(
+                        icon=Icons.Default.FastForward, contentDescription="Seek forward",
+                        onClick=onSeekForward, upFocusRequester=progressUpTarget,
+                        onDownKey=onHideControls,onFocused=onResetHideTimer)
                     if (showNextEpisodeButton) {
                         ControlButton(
                             icon = Icons.Default.SkipNext,
@@ -3176,7 +3199,7 @@ private fun PlayerControlsOverlay(
                         icon = if (uiState.showMoreDialog) {
                             Icons.AutoMirrored.Filled.KeyboardArrowLeft
                         } else {
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight
+                            Icons.Default.Settings
                         },
                         contentDescription = if (uiState.showMoreDialog) stringResource(R.string.cd_close_more_actions) else stringResource(R.string.cd_more_actions),
                         onClick = onToggleMoreActions,
@@ -3186,8 +3209,7 @@ private fun PlayerControlsOverlay(
                     )
                 }
 
-                // Right side - Time display only
-                PlayerControlsTimeTextHost(viewModel = viewModel)
+
             }
             }
         }
@@ -3303,6 +3325,9 @@ private fun ReportControlButton(
     }
 }
 
+private val LocalControlHint = androidx.compose.runtime.staticCompositionLocalOf<
+    androidx.compose.runtime.MutableState<Pair<Any, String>?>?> { null }
+
 @Composable
 private fun ControlButton(
     icon: ImageVector,
@@ -3317,6 +3342,15 @@ private fun ControlButton(
     contentColor: Color = Color.White
 ) {
     var isFocused by remember { mutableStateOf(false) }
+
+    val hint = LocalControlHint.current
+    val token = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(isFocused, contentDescription, hint) {
+        if (isFocused && hint != null) hint.value = token to contentDescription
+        onDispose {
+            if (hint != null && hint.value?.first === token) hint.value = null
+        }
+    }
 
     IconButton(
         onClick = onClick,
@@ -3361,11 +3395,11 @@ private fun ControlButton(
             },
         colors = IconButtonDefaults.colors(
             containerColor = Color.Transparent,
-            focusedContainerColor = Color.White,
+            focusedContainerColor = com.nuvio.tv.Lagoon,
             contentColor = contentColor,
             focusedContentColor = Color.Black
         ),
-        shape = IconButtonDefaults.shape(shape = CircleShape)
+        shape = IconButtonDefaults.shape(shape = androidx.compose.foundation.shape.CircleShape)
     ) {
         if (iconPainter != null) {
             Icon(

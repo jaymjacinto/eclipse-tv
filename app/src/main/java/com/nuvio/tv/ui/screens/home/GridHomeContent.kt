@@ -376,6 +376,34 @@ fun GridHomeContent(
         val spacing = NuvioTheme.spacing.md
         val availableWidth = gridWidth - horizontalPadding
         val globalLandscape = LocalLandscapePosterMode.current
+        val sizes = rememberHomeSizes()
+        val art = sizes.art
+        val resumeScale = sizes.rows[RESUME]?.factor ?: 1f
+        val customGrid = art.changed || sizes.rows.keys.any { it != RESUME }
+        fun tileType(tile:GridItem) = when(tile) {
+            is GridItem.Content -> tile.item.apiType
+            is GridItem.SeeAll -> tile.type
+            else -> null
+        }
+        fun gridWide(tile:GridItem) = tileType(tile)?.let { art.mode.landscape(it,globalLandscape) } ?: globalLandscape
+        fun factor(tile: GridItem): Float {
+            val type = tileType(tile) ?: return 1f
+            val wide = gridWide(tile)
+            art.size(wide)?.let { return it.factor }
+            if (!customGrid) return 1f
+            val key = when (tile) {
+                is GridItem.Content -> catalogRowStableKey(tile.addonId, tile.addonBaseUrl, type, tile.catalogId)
+                is GridItem.SeeAll -> catalogRowStableKey(tile.addonId, tile.addonBaseUrl, type, tile.catalogId)
+                else -> return 1f
+            }
+            return sizes.catalogSize(key, type, wide).factor
+        }
+        fun columns(tile:GridItem):Int {
+            val min=if(gridWide(tile)) posterCardStyle.height else posterCardStyle.width
+            return ((availableWidth+spacing)/(min*factor(tile)+spacing)).toInt().coerceIn(1,12)
+        }
+        // Share one grid, using variable spans for mixed catalogs. Keep the
+        // existing Adaptive calculation exactly as-is on uncustomized profiles.
         val landscapeGridMinWidth = posterCardStyle.height // portrait height ≈ good landscape card width
         val gridColumnMinSize = if (globalLandscape) landscapeGridMinWidth else posterCardStyle.width
         val actualColumnsPerRow = remember(availableWidth, gridColumnMinSize, spacing) {
@@ -385,9 +413,8 @@ fun GridHomeContent(
         val gridRowCount = if (posterCardStyle.width.value.toInt() <= 104) 2 else 3
 
         // Trim content items per section so SeeAll never ends up alone on a new row.
-        val trimmedPostItems = remember(postItems, actualColumnsPerRow, gridRowCount) {
+        val trimmedPostItems = remember(postItems, actualColumnsPerRow, gridRowCount, sizes, globalLandscape, availableWidth,posterCardStyle) {
             if (actualColumnsPerRow <= 1) return@remember postItems
-            val maxItems = actualColumnsPerRow * gridRowCount
             val result = mutableListOf<Pair<GridItem, String>>()
             // Process sections: collect items between dividers, then trim if needed
             var i = 0
@@ -409,12 +436,15 @@ fun GridHomeContent(
                         }
                         i++
                     }
+                    val firstTile=sectionContent.firstOrNull()?.first
+                    val rowColumns=if(customGrid && firstTile!=null) columns(firstTile) else actualColumnsPerRow
+                    val maxItems=rowColumns*gridRowCount
                     if (seeAllItem != null) {
                         // Limit content and ensure SeeAll isn't alone on last row
                         val capped = sectionContent.take(maxItems - 1)
                         val totalWithSeeAll = capped.size + 1
-                        val lastRowCount = totalWithSeeAll % actualColumnsPerRow
-                        val trimmed = if (lastRowCount == 1 && capped.size >= actualColumnsPerRow) {
+                        val lastRowCount = totalWithSeeAll % rowColumns
+                        val trimmed = if (lastRowCount == 1 && capped.size >= rowColumns) {
                             // SeeAll would be alone — drop one item so it joins previous row
                             capped.dropLast(1)
                         } else {
@@ -435,7 +465,7 @@ fun GridHomeContent(
 
         LazyVerticalGrid(
             state = gridState,
-            columns = GridCells.Adaptive(minSize = gridColumnMinSize),
+            columns = if(customGrid) GridCells.Fixed(24) else GridCells.Adaptive(minSize = gridColumnMinSize),
             modifier = Modifier
                 .fillMaxSize()
                 .onFocusChanged {
@@ -588,7 +618,8 @@ fun GridHomeContent(
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = posterCardStyle.cornerRadius,
                         posterCardWidth = posterCardStyle.width,
-                        posterCardHeight = posterCardStyle.height
+                        posterCardHeight = posterCardStyle.height,
+                        scale = resumeScale
                     )
                 }
             }
@@ -664,7 +695,8 @@ fun GridHomeContent(
                         cardStyle = uiState.continueWatchingCardStyle,
                         cornerRadius = posterCardStyle.cornerRadius,
                         posterCardWidth = posterCardStyle.width,
-                        posterCardHeight = posterCardStyle.height
+                        posterCardHeight = posterCardStyle.height,
+                        scale = resumeScale
                     )
                 }
             }
@@ -677,7 +709,7 @@ fun GridHomeContent(
                     span = { pair ->
                         val spanCount = when (pair.first) {
                             is GridItem.Hero, is GridItem.SectionDivider, is GridItem.CollectionHeader -> maxLineSpan
-                            else -> 1
+                            else -> if(customGrid) maxLineSpan / columns(pair.first) else 1
                         }
                         GridItemSpan(spanCount)
                     },
@@ -692,6 +724,11 @@ fun GridHomeContent(
                         }
                     }
                 ) { (gridItem, itemKey) ->
+                val wide=gridWide(gridItem)
+                val sizeFactor=factor(gridItem)
+                val card=if(sizeFactor==1f) posterCardStyle else posterCardStyle.copy(
+                    width=posterCardStyle.width*sizeFactor,height=posterCardStyle.height*sizeFactor)
+                androidx.compose.runtime.CompositionLocalProvider(LocalLandscapePosterMode provides wide) {
                 when (gridItem) {
                         is GridItem.Hero -> {
                             HeroCarousel(
@@ -755,9 +792,10 @@ fun GridHomeContent(
                             null
                         }
                         GridContentCard(
-                            item = gridItem.item,
+                            item = if (!wide && art.mode!=ArtStyle.ROWS) gridItem.item.copy(posterShape=PosterShape.POSTER)
+                                else gridItem.item,
                             focusRequester = focusRequester ?: focusRequesters.getOrPut(itemKey) { FocusRequester() },
-                            posterCardStyle = posterCardStyle,
+                            posterCardStyle = card,
                             showLabel = uiState.posterLabelsEnabled,
                             isWatched = isCatalogItemWatched(gridItem.item),
                             onFocused = remember(itemKey, gridItem.item) {
@@ -806,7 +844,7 @@ fun GridHomeContent(
                             null
                         }
                         SeeAllGridCard(
-                            posterCardStyle = posterCardStyle,
+                            posterCardStyle = card,
                             focusRequester = focusRequester ?: focusRequesters.getOrPut(itemKey) { FocusRequester() },
                             onFocused = remember(itemKey) {
                                 {
@@ -848,6 +886,7 @@ fun GridHomeContent(
             }
             }
 
+            }
         } // end LazyVerticalGrid
         } // end BoxWithConstraints
 

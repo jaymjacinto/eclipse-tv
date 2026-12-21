@@ -70,6 +70,7 @@ fun LayoutSelectionScreen(
         continueFocusRequester.requestFocus()
     }
 
+    com.nuvio.tv.SetupBackdrop()
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -143,7 +144,7 @@ fun LayoutSelectionScreen(
                 ),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.Primary,
-                    focusedContainerColor = NuvioTheme.colors.FocusBackground
+                    focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF214747)
                 ),
                 border = ButtonDefaults.border(
                     focusedBorder = Border(
@@ -181,8 +182,8 @@ private fun LayoutOptionCard(
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.BackgroundCard
+            containerColor = androidx.compose.ui.graphics.Color(0xF317263B),
+            focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF214747)
         ),
         border = CardDefaults.border(
             border = Border.None,

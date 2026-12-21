@@ -3355,12 +3355,14 @@ private fun BackdropLayer(
                 .drawWithCache {
                     onDrawBehind {
                         if (gradientAlphaState.value > 0f) {
-                            drawImage(
-                                leftGradient,
-                                dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-                                alpha = gradientAlphaState.value,
-                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low
-                            )
+                            // Both fades follow the full backdrop. A fade on the shorter
+                            // title column would stop abruptly above the recommendations.
+                            val bounds = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())
+                            val opacity = gradientAlphaState.value
+                            drawImage(leftGradient, dstSize = bounds, alpha = opacity,
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+                            drawImage(bottomGradient, dstSize = bounds, alpha = opacity,
+                                filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
                         }
                     }
                 }

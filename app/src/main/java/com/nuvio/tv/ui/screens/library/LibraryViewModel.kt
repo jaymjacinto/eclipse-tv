@@ -266,6 +266,13 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    fun clearBrowseFilters() {
+        _uiState.update { current ->
+            current.copy(selectedGenre = null, selectedYear = null,
+                selectedWatchedFilter = LibraryWatchedFilter.ALL).withVisibleItems()
+        }
+    }
+
     fun onSelectGenre(key: String?) {
         _uiState.update { current ->
             val updated = current.copy(selectedGenre = key)

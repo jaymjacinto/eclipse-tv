@@ -35,7 +35,9 @@ internal fun collectionLayout(ids: List<String>): CollectionLayout {
     val prefs = eclipseStyle.prefs
     return remember(viewer, ids, revision, eclipseStyle, eclipseStyle.revision) {
         val mode = CardFormat.entries.find { it.name == prefs.getString("layout", null) }
-        CollectionLayout(mode ?: CardFormat.POSTER, ids.associateWith { id ->
+        val base = mode ?: CardFormat.AUTO
+
+        CollectionLayout(base, ids.associateWith { id ->
             val format = prefs.getString("format_${com.nuvio.tv.styleId(id)}", null)
             val size = prefs.getString("size_${com.nuvio.tv.styleId(id)}", null)
             RowLayout(CardFormat.entries.find { it.name == format && it != CardFormat.CUSTOM } ?: CardFormat.POSTER,

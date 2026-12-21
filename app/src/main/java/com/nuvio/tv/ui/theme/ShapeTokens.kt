@@ -58,21 +58,21 @@ object NuvioRadii {
 
 object NuvioShapes {
     val tokens = NuvioShapeTokens(
-        posterCard = RoundedCornerShape(NuvioRadii.tokens.md),
+        posterCard = RoundedCornerShape(NuvioRadii.tokens.lg),
         backdropCard = RoundedCornerShape(NuvioRadii.tokens.xl),
         collectionCard = RoundedCornerShape(NuvioRadii.tokens.xl),
-        button = RoundedCornerShape(NuvioRadii.tokens.md),
-        iconButton = RoundedCornerShape(NuvioRadii.tokens.md),
-        chip = RoundedCornerShape(NuvioRadii.tokens.md),
+        button = RoundedCornerShape(NuvioRadii.tokens.xl),
+        iconButton = RoundedCornerShape(NuvioRadii.tokens.xl),
+        chip = RoundedCornerShape(NuvioRadii.tokens.xl),
         badge = RoundedCornerShape(NuvioRadii.tokens.xs),
-        dialog = RoundedCornerShape(NuvioRadii.tokens.xl),
-        sidePanel = RoundedCornerShape(NuvioRadii.tokens.xxl),
+        dialog = RoundedCornerShape(NuvioRadii.tokens.panel),
+        sidePanel = RoundedCornerShape(NuvioRadii.tokens.panel),
         sidebar = RoundedCornerShape(16.dp),
-        navItem = RoundedCornerShape(NuvioRadii.tokens.md),
+        navItem = RoundedCornerShape(NuvioRadii.tokens.xl),
         progress = RoundedCornerShape(NuvioRadii.tokens.xxs),
         slider = RoundedCornerShape(NuvioRadii.tokens.full),
-        field = RoundedCornerShape(NuvioRadii.tokens.md),
-        menu = RoundedCornerShape(NuvioRadii.tokens.lg),
+        field = RoundedCornerShape(NuvioRadii.tokens.xl),
+        menu = RoundedCornerShape(NuvioRadii.tokens.panel),
         circle = CircleShape
     )
 }

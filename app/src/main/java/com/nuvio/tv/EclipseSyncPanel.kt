@@ -17,7 +17,7 @@ import java.util.Date
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun EclipseSyncEntry() {
+internal fun EclipseSyncEntry(button: (@Composable (() -> Unit) -> Unit)? = null) {
     val style = LocalStyle.current
     if (style.account == null) return
     val profiles by LocalEclipseCloud.current.profiles.collectAsState()
@@ -25,7 +25,7 @@ internal fun EclipseSyncEntry() {
         ?: "Profile ${style.id}"
     style.syncRevision
     var open by remember(style) { mutableStateOf(false) }
-    com.nuvio.tv.ui.screens.settings.SettingsActionRow("Eclipse Sync",
+    if (button != null) button { open = true } else com.nuvio.tv.ui.screens.settings.SettingsActionRow("Eclipse Sync",
         "Appearance and card layouts for $name",if (style.enabled()) "Automatic" else "Manual",
         onClick = { open = true })
     if (open) key(style) { SyncPanel(style, name) { open = false } }
@@ -51,7 +51,7 @@ private fun SyncPanel(style: EclipseStyle, name: String, close: () -> Unit) {
                 Text("Eclipse Sync",Modifier.weight(1f),fontSize = 25.sp,color = Color.White,fontWeight = FontWeight.Bold)
                 EclipseChoice("Close",action = close)
             }
-            Text("Sync settings for $name only. On first sync, saved cloud choices take priority. Turn on Automatic separately for this profile on each TV.",
+            Text("Restore uses this profile’s saved Eclipse TV settings, including synced 1.2.2 categories when no newer copy exists. Automatic sync is optional on each TV.",
                 color = Color.LightGray,fontSize = 14.sp)
             if (confirm == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

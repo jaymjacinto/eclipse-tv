@@ -41,7 +41,7 @@ data class HomeUiState(
     val catalogTypeSuffixEnabled: Boolean = true,
     val classicFocusGradientEnabled: Boolean = false,
     val focusedPosterBackdropExpandEnabled: Boolean = false,
-    val focusedPosterBackdropExpandDelaySeconds: Int = 3,
+    val focusedPosterBackdropExpandDelaySeconds: Int = 1,
     val focusedPosterBackdropTrailerEnabled: Boolean = false,
     val focusedPosterBackdropTrailerMuted: Boolean = true,
     val focusedPosterBackdropTrailerPlaybackTarget: FocusedPosterTrailerPlaybackTarget =

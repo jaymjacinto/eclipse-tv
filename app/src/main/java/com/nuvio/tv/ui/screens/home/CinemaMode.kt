@@ -66,13 +66,13 @@ internal object Look {
         Text("Home density",color = Color.White)
         Text("Apply a preset to all Home categories. Individual row overrides stay in place.",
             color = Color.LightGray, fontSize = 13.sp)
-        val viewer = com.nuvio.tv.LocalViewerId.current
-        val sizes = remember(eclipseStyle, eclipseStyle.revision) { CinemaHome.read(eclipseStyle.prefs) }
+        val plan = rememberHomeSizes()
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(CinemaSize.Compact,CinemaSize.Standard,CinemaSize.Cinematic).forEach { size ->
                 val preset = if (size == CinemaSize.Cinematic) cinemaDefaults else cinemaDefaults.mapValues { size }
-                EclipseChoice(size.label,selected = preset.all { (k,v) -> sizes.sizeFor(k,k) == v }) {
-                    CinemaHome.save(eclipseStyle.prefs,sizes + preset)
+                EclipseChoice(size.label,selected = plan.art.banner == 0 && plan.art.poster == 0 &&
+                    preset.all { (k,v) -> plan.rows.sizeFor(k,k) == v }) {
+                    CinemaHome.save(eclipseStyle.prefs, plan.all(null).copy(rows = plan.rows + preset))
                 }
             }
         }

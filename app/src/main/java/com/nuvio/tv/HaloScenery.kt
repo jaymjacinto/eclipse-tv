@@ -1,64 +1,143 @@
 package com.nuvio.tv
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 
 
 // The picker uses the most recently active profile on this TV.
-private val gradients = listOf(
+internal val gradients = listOf(
     "Ink" to Color(0xFF020203),
     "Graphite" to Color(0xFF35373D),
     "Midnight" to Color(0xFF104344),
     "Obsidian" to Color(0xFF291D41),
-    "Carbon" to Color(0xFF24384B)
+    "Carbon" to Color(0xFF24384B),
+    "Eclipse" to Spotlight.panel, "Aurora" to Spotlight.mint
 )
+// IDs 0 through 6 are persisted in existing profiles. 5 keeps the original
+// default for each surface. 7 exposes the other surface's wallpaper.
+internal val accentNames = listOf("Mint","Ice blue","Purple","Red","Gold")
+internal val tintNames = listOf("Original","Match accent") + accentNames
+internal val sceneOrder = listOf(5,6,7,8,0,1,2,3,4)
+internal fun sceneName(id: Int, profile: Boolean = false) = when(id) {
+    5 -> if(profile) "Eclipse" else "Forest"
+    6 -> "Aurora"
+    7 -> if(profile) "Forest" else "Eclipse"
+    8 -> "Corona"
+    else -> gradients[id].first
+}
+
+private fun sceneKey(profile: Boolean) = if(profile) "gradient_profiles" else "gradient_collections"
+
 @Composable
-private fun scenery(profile: Boolean): MutableIntState {
-    val context = LocalContext.current
-    val prefs = LocalStyle.current.prefs
-    val key = if (profile) "gradient_profiles" else "gradient_collections"
-    val choice = remember(prefs, key) { mutableIntStateOf(prefs.getInt(key, if (profile) 1 else 2)) }
-    DisposableEffect(choice) {
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { store, name ->
-            if (name == key) choice.intValue = store.getInt(key, if (profile) 1 else 2)
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+internal fun sceneValue(profile: Boolean, tint: Boolean = false): Int {
+    val style = LocalStyle.current
+    return remember(style, style.revision, profile, tint) {
+        val key = sceneKey(profile)
+        if (tint) style.prefs.getInt(key + "_tint",0).takeIf { it in tintNames.indices } ?: 0
+        else style.prefs.getInt(key,5).takeIf { it in sceneOrder } ?: 5
     }
-    return choice
 }
 
 @Composable
 internal fun ScenePicker(profile: Boolean) {
     val prefs = LocalStyle.current.prefs
-    val choice = scenery(profile)
-    Text(if (profile) "Profiles  ·  Background" else "Collections  ·  Background", color = Color.White)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        gradients.forEachIndexed { index, (label, _) ->
-            EclipseChoice(label, selected = choice.intValue == index) {
-                prefs.edit().putInt(if (profile) "gradient_profiles" else "gradient_collections", index).apply()
+    val choice = sceneValue(profile)
+    val tint = sceneValue(profile,true)
+    val key = sceneKey(profile)
+    Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+        Text(if (profile) "Profiles  ·  Background" else "Collections  ·  Background",
+            modifier=Modifier.weight(1f),color=Color.White)
+        Box(Modifier.size(96.dp,54.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))) {
+            EclipseScene(choice,profile)
+        }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        sceneOrder.forEach { index ->
+            EclipseChoice(sceneName(index,profile), selected = choice == index) {
+                prefs.edit().putInt(key, index).apply()
             }
+        }
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        tintNames.forEachIndexed { index, label ->
+            EclipseChoice(label,selected=tint==index) { prefs.edit().putInt(key+"_tint",index).apply() }
         }
     }
 }
 
 @Composable
-internal fun HaloSky(profile: Boolean) {
-    val index = scenery(profile).intValue
-    val shade = gradients.getOrNull(index)?.second ?: Spotlight.ink
+internal fun HaloSky(profile: Boolean) = EclipseScene(sceneValue(profile),profile)
+
+@Composable
+internal fun Wallpaper(id:Int, modifier:Modifier=Modifier, filter: ColorFilter? = null) {
+    Image(androidx.compose.ui.res.painterResource(id),null,modifier.fillMaxSize(),
+        colorFilter=filter,contentScale=androidx.compose.ui.layout.ContentScale.Crop)
+}
+
+// The existing plates are cyan/green. Map their luminous green and blue
+// channels to the chosen hue, preserving neutral highlights and black levels.
+// This is a draw-time filter. Original bypasses it and no images are rewritten.
+private fun sceneFilter(color: Color): ColorFilter {
+    val m = FloatArray(20)
+    val lowest = minOf(color.red,color.green,color.blue)
+    val highest = maxOf(color.red,color.green,color.blue)
+    listOf(color.red,color.green,color.blue).forEachIndexed { i,channel ->
+        val amount = .13f + .87f * (channel-lowest)/(highest-lowest).coerceAtLeast(.001f)
+        m[i*5] = 1f-amount
+        m[i*5+1] = .76f*amount
+        m[i*5+2] = .24f*amount
+    }
+    m[18] = 1f
+    return ColorFilter.colorMatrix(ColorMatrix(m))
+}
+
+@Composable
+internal fun rememberSceneFilter(color: Color?): ColorFilter? =
+    remember(color) { color?.let(::sceneFilter) }
+
+@Composable
+internal fun EclipseScene(index:Int, profile:Boolean=false) {
+    val tint=sceneValue(profile,true)
+    val color=when(tint) {
+        0 -> null
+        1 -> Lagoon
+        else -> accents[tint-2]
+    }
+    if (index >= 5) {
+        val id=when(index) {
+            6 -> R.drawable.b3_aurora
+            8 -> R.drawable.b3_corona
+            else -> if((index==5)==profile) R.drawable.b3_orb else R.drawable.b3_pines
+        }
+        Wallpaper(id, filter = rememberSceneFilter(color))
+        return
+    }
+    val shade=gradients[index].second
+    val end = if(color==null) shade else androidx.compose.ui.graphics.lerp(shade,color,.35f)
     Box(Modifier.fillMaxSize().background(Spotlight.ink).then(
-        if (index == 0) Modifier else Modifier.background(Brush.linearGradient(
-            0f to Spotlight.ink, .52f to Spotlight.panel, 1f to shade,
+        if (index == 0 && color==null) Modifier else Modifier.background(Brush.linearGradient(
+            0f to Spotlight.ink, .52f to Spotlight.panel, 1f to end,
             start = androidx.compose.ui.geometry.Offset(0f, Float.POSITIVE_INFINITY),
             end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f)
         ))
     ))
+}
+
+@Composable
+internal fun SetupBackdrop() {
+    Box(Modifier.fillMaxSize()) {
+        Wallpaper(R.drawable.b3_corona)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            listOf(Color(0x55050E1A), Color(0xD9050E1A)))))
+    }
 }

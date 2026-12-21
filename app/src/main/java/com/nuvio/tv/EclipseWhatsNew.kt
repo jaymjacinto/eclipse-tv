@@ -43,13 +43,15 @@ internal fun EclipseWhatsNew() {
             .border(1.dp,Lagoon.copy(alpha=.32f),corners)
             .verticalScroll(rememberScrollState()).padding(28.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("E C L I P S E    /    1.2.2",color=Lagoon,fontSize=13.sp,fontWeight=FontWeight.Bold)
+            Text("E C L I P S E    /    ${BuildConfig.VERSION_NAME}",color=Lagoon,fontSize=13.sp,fontWeight=FontWeight.Bold)
             Text("What’s new",color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Bold)
-            Text("Profile startup",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            Text("Settings → Profiles now lets you skip a single unlocked profile or remember your last profile.",
+            Text("Your Home screen",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+            Text("Choose banners, posters or a mix in Settings → Appearance → Home Screen. Open Cinematic Home to size individual rows.",
                 color=Color.White,fontSize=15.sp)
-            Text("Tracking accounts",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            Text("Connect Trakt, SIMKL or MDBList under Settings → Tracking. Choose a source for your library and progress.",
+            Text("Collections and themes",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
+            Text("Collections has smaller banners and animated Xperience artwork. In Appearance, customize the navigation bar and pick an accent for the Settings background.",
+                color=Color.White,fontSize=15.sp)
+            Text("Find tracking and TMDB in Settings → Connections.",
                 color=Color.White,fontSize=15.sp)
             EclipseChoice("Got it",Modifier.fillMaxWidth().focusRequester(start),action=::dismiss)
         }

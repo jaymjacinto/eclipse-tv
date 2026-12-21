@@ -22,6 +22,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -496,54 +498,6 @@ fun AdvancedSettingsContent(
             }
         }
 
-        item(key = "startup_settings") {
-            SettingsGroupCard(
-                modifier = Modifier.fillMaxWidth(),
-                title = stringResource(R.string.advanced_section_startup)
-            ) {
-                val profileManager = remember {
-                    dagger.hilt.android.EntryPointAccessors.fromApplication(
-                        context.applicationContext,
-                        ProfileManagerEntryPoint::class.java
-                    ).profileManager()
-                }
-                val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
-                SettingsToggleRow(
-                    title = stringResource(R.string.appearance_startup_splash),
-                    subtitle = stringResource(R.string.appearance_startup_splash_subtitle),
-                    checked = startupSplashEnabled,
-                    onToggle = {
-                        scope.launch {
-                            profileManager.setStartupSplashEnabled(!startupSplashEnabled)
-                        }
-                    }
-                )
-                val rememberLastProfileEnabled by profileManager.rememberLastProfileEnabled.collectAsState()
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_remember_last_profile),
-                    subtitle = stringResource(R.string.advanced_remember_last_profile_subtitle),
-                    checked = rememberLastProfileEnabled,
-                    onToggle = {
-                        scope.launch {
-                            profileManager.setRememberLastProfileEnabled(!rememberLastProfileEnabled)
-                        }
-                    }
-                )
-
-                val confirmExitEnabled by profileManager.confirmExitEnabled.collectAsState()
-                SettingsToggleRow(
-                    title = stringResource(R.string.advanced_confirm_exit),
-                    subtitle = stringResource(R.string.advanced_confirm_exit_subtitle),
-                    checked = confirmExitEnabled,
-                    onToggle = {
-                        scope.launch {
-                            profileManager.setConfirmExitEnabled(!confirmExitEnabled)
-                        }
-                    }
-                )
-            }
-        }
-
         item(key = "playback_issue_reports") {
             SettingsGroupCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -935,5 +889,86 @@ private fun StreamTestResultRow(
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
             color = if (speed != null && !isRunning) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextTertiary
         )
+    }
+}
+
+@Composable
+internal fun EclipseStartupSettings(essential: Boolean) {
+    val vm: ProfileSettingsViewModel = hiltViewModel()
+    val primary by vm.isPrimaryProfileActive.collectAsState()
+    val startup by vm.startupChoice.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val eclipseStyle = com.nuvio.tv.LocalStyle.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SettingsDetailHeader("Startup & exit", "Choose how Eclipse opens and closes.")
+        if (primary) {
+            startup?.let { prefs ->
+                SettingsToggleRow(
+                    title = "Skip single profile",
+                    subtitle = "Open Home automatically when the only profile has no PIN.",
+                    checked = prefs.skipSingle,
+                    onToggle = { vm.setSkipSingle(!prefs.skipSingle) }
+                )
+                SettingsToggleRow(
+                    title = stringResource(R.string.advanced_remember_last_profile),
+                    subtitle = "Open the last unlocked profile on startup. Turn both options off to always choose.",
+                    checked = prefs.remember,
+                    onToggle = { vm.setRememberLast(!prefs.remember) }
+                )
+            }
+        }
+            val eclipsePrefs = eclipseStyle.prefs
+            var introMotion by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipsePrefs.getBoolean("introMotion",true)) }
+            var introChime by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipsePrefs.getBoolean("introChime",false)) }
+            SettingsGroupCard(modifier = Modifier.fillMaxWidth(), title = "Eclipse intro") {
+                SettingsToggleRow(title = "Animated eclipse",subtitle = "Animate the logo while the app loads",
+                    checked = introMotion,onToggle = {
+                        introMotion = !introMotion
+                        eclipsePrefs.edit().putBoolean("introMotion",introMotion).apply()
+                    })
+                SettingsToggleRow(title = "Startup chime",subtitle = "Play a short sound at launch",
+                    checked = introChime,onToggle = {
+                        introChime = !introChime
+                        eclipsePrefs.edit().putBoolean("introChime",introChime).apply()
+                    })
+            }
+        if (!essential) {
+            SettingsGroupCard(
+                modifier = Modifier.fillMaxWidth(),
+                title = "On this TV"
+            ) {
+                val profileManager = remember {
+                    dagger.hilt.android.EntryPointAccessors.fromApplication(
+                        context.applicationContext,
+                        ProfileManagerEntryPoint::class.java
+                    ).profileManager()
+                }
+                val startupSplashEnabled by profileManager.startupSplashEnabled.collectAsState()
+                SettingsToggleRow(
+                    title = stringResource(R.string.appearance_startup_splash),
+                    subtitle = stringResource(R.string.appearance_startup_splash_subtitle),
+                    checked = startupSplashEnabled,
+                    onToggle = {
+                        scope.launch {
+                            profileManager.setStartupSplashEnabled(!startupSplashEnabled)
+                        }
+                    }
+                )
+                val confirmExitEnabled by profileManager.confirmExitEnabled.collectAsState()
+                SettingsToggleRow(
+                    title = stringResource(R.string.advanced_confirm_exit),
+                    subtitle = stringResource(R.string.advanced_confirm_exit_subtitle),
+                    checked = confirmExitEnabled,
+                    onToggle = {
+                        scope.launch {
+                            profileManager.setConfirmExitEnabled(!confirmExitEnabled)
+                        }
+                    }
+                )
+            }
+        }
+
     }
 }

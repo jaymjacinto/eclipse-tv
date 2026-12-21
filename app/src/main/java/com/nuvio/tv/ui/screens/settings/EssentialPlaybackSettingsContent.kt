@@ -82,6 +82,7 @@ fun EssentialPlaybackSettingsContent(
                             Modifier
                         }
                     )
+                    SmartPlayEntry()
                     SettingsToggleRow(
                         title = stringResource(R.string.essential_autoplay_next_episode),
                         subtitle = stringResource(R.string.essential_autoplay_next_episode_subtitle),

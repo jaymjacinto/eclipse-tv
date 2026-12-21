@@ -97,7 +97,7 @@ internal fun ModernHeroScene(
     )
     val isTrailerPlayingFullScreen = {
         val s = state()
-        s.fullScreenBackdrop && s.shouldPlayTrailer && s.trailerFirstFrameRendered
+        s.shouldPlayTrailer && s.trailerFirstFrameRendered
     }
     ModernHeroGradientLayer(
         bgColor = if (EclipsePreferences.mode(LocalContext.current) == 4) Color.Black else bgColor,
@@ -164,6 +164,7 @@ internal fun ModernHeroMediaLayer(
                     onSuccess = {
                         loaded = true
                         HeroBackdropState.update(displayedBackdrop)
+                        com.nuvio.tv.BarScene.key=displayedBackdrop
                     },
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -196,13 +197,12 @@ internal fun ModernHeroMediaLayer(
                     onEnded = onTrailerEnded,
                     onFirstFrameRendered = onFirstFrameRendered,
                     muted = mutedVal,
-                    cropToFill = true,
-                    overscanZoom = MODERN_TRAILER_OVERSCAN_ZOOM,
+                    cropToFill = false,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
                             alpha = transitionProgressState.value
-                        }
+                        }.background(Color.Black)
                 )
             }
         }
@@ -218,6 +218,7 @@ internal fun ModernHeroGradientLayer(
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val shade = Look.read("shade")
+    val edge = androidx.compose.ui.graphics.lerp(bgColor, com.nuvio.tv.Lagoon, .072f)
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -229,7 +230,7 @@ internal fun ModernHeroGradientLayer(
                 val horizontalFadeEndX = size.width * ((if (fullScreen) .77f else .66f) + (shade - 1) * .085f)
                 val colorStops = if (fullScreen) {
                     arrayOf(
-                        0.0f to bgColor,
+                        0.0f to edge,
                         0.22f to bgColor.copy(alpha = 0.90f),
                         0.49f to bgColor.copy(alpha = 0.86f),
                         0.79f to bgColor.copy(alpha = 0.34f),
@@ -237,7 +238,7 @@ internal fun ModernHeroGradientLayer(
                     )
                 } else {
                     arrayOf(
-                        0.0f to bgColor,
+                        0.0f to edge,
                         0.22f to bgColor.copy(alpha = 0.86f),
                         0.48f to bgColor.copy(alpha = 0.83f),
                         0.79f to bgColor.copy(alpha = 0.22f),
@@ -353,7 +354,7 @@ private fun HeroTitleContent(
     val headlineLarge = MaterialTheme.typography.headlineLarge
     val labelMedium = MaterialTheme.typography.labelMedium
     val bodyMedium = MaterialTheme.typography.bodyMedium
-    val logoMaxWidthPx = remember(density) { with(density) { 275.dp.roundToPx() } }
+    val logoMaxWidthPx = remember(density) { with(density) { 304.dp.roundToPx() } }
     val logoHeightPx = remember(density) { with(density) { 80.dp.roundToPx() } }
 
     val logoModel = remember(context, preview.logo, logoMaxWidthPx, logoHeightPx) {
@@ -376,13 +377,13 @@ private fun HeroTitleContent(
     val scaledTitleStyle = remember(headlineLarge, titleScale) {
         headlineLarge.copy(
             fontSize = headlineLarge.fontSize * titleScale,
-            lineHeight = headlineLarge.lineHeight * titleScale
+            lineHeight = headlineLarge.lineHeight * titleScale, fontWeight = FontWeight.Bold
         )
     }
     val scaledDescriptionStyle = remember(bodyMedium, descriptionScale) {
         bodyMedium.copy(
             fontSize = bodyMedium.fontSize * descriptionScale,
-            lineHeight = (bodyMedium.fontSize * 1.28f) * descriptionScale
+            lineHeight = (bodyMedium.fontSize * 1.34f) * descriptionScale
         )
     }
 
@@ -399,8 +400,8 @@ private fun HeroTitleContent(
                 contentDescription = preview.title,
                 onError = { logoLoadFailed = true },
                 modifier = Modifier
-                    .height(56.dp)
-                    .widthIn(min = 100.dp, max = 275.dp)
+                    .height(64.dp)
+                    .widthIn(min = 100.dp, max = 304.dp)
                     .fillMaxWidth(),
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.CenterStart
@@ -492,8 +493,8 @@ private fun HeroTitleContent(
             if (hasLeadingMeta) {
                 Text(
                     text = leadingMetaText,
-                    style = labelMedium,
-                    color = NuvioTheme.colors.TextSecondary,
+                    style = labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = com.nuvio.tv.Lagoon,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (hasTrailingMeta) {
@@ -653,7 +654,7 @@ private fun HeroTitleContent(
             }
         }
 
-        preview.description?.takeIf { it.isNotBlank() }?.let { description ->
+        preview.description?.takeIf { descriptionAutoScrollEnabled && it.isNotBlank() }?.let { description ->
             if (!descriptionAutoScrollEnabled) {
                 Text(description, style = scaledDescriptionStyle.copy(textDirection = description.contentTextDirection()),
                     color = NuvioTheme.colors.TextPrimary, maxLines = descriptionMaxLines,

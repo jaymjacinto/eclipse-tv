@@ -83,7 +83,7 @@ internal fun EclipseHubs(rows:List<CatalogRow>, item:()->ModernCarouselItem?,
 @Composable
 private fun HubTile(title:String,tint:Color,modifier:Modifier = Modifier,primary:Boolean=false,action:()->Unit) {
     var focus by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (primary) 24.dp else 9.dp)
+    val shape = RoundedCornerShape(if (primary) 19.dp else 13.dp)
     Box(modifier.height(37.dp).widthIn(min=88.dp,max=147.dp)
         .onFocusChanged { focus = it.isFocused }
         .background(if (focus) Color.White else if (primary) Lagoon else Color(0xED101922),shape)

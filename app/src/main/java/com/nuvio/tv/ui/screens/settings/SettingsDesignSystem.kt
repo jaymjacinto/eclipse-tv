@@ -101,12 +101,12 @@ import com.nuvio.tv.ui.theme.NuvioRadii
 import com.nuvio.tv.ui.util.rememberRawSvgPainter
 
 internal val SettingsContainerRadius = NuvioComponents.tokens.settings.containerRadius
-internal val SettingsPillRadius = 9.dp
+internal val SettingsPillRadius = 14.dp
 internal val SettingsSecondaryCardRadius = NuvioComponents.tokens.settings.secondaryCardRadius
 internal val SettingsRailItemHeight = 40.dp
 
 internal val SettingsZenRowShape = RoundedCornerShape(22.dp)
-internal val SettingsHorizonRowShape = RoundedCornerShape(10.dp)
+internal val SettingsHorizonRowShape = RoundedCornerShape(14.dp)
 internal val SettingsHorizonGroupShape = RoundedCornerShape(16.dp)
 
 @Composable
@@ -137,7 +137,7 @@ internal fun isFlatSettingsStyle(): Boolean = NuvioTheme.settingsUiStyle != Sett
 
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
-internal fun settingsFocusFillColor(): Color = com.nuvio.tv.Lagoon.copy(alpha = .135f)
+internal fun settingsFocusFillColor(): Color = com.nuvio.tv.Lagoon.copy(alpha = .21f)
 
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
@@ -163,13 +163,13 @@ internal fun settingsTallRowShape(): RoundedCornerShape =
 @Composable
 internal fun settingsRowColors(): CardColors = if (isFlatSettingsStyle()) {
     CardDefaults.colors(
-        containerColor = Color.Transparent,
+        containerColor = NuvioTheme.colors.TextPrimary.copy(.046f),
         focusedContainerColor = settingsFocusFillColor()
     )
 } else {
     CardDefaults.colors(
         containerColor = NuvioTheme.colors.Background,
-        focusedContainerColor = NuvioTheme.colors.Background
+        focusedContainerColor = settingsFocusFillColor()
     )
 }
 
@@ -178,7 +178,9 @@ internal fun settingsRowBorder(
     contentAlpha: Float = 1f,
     shape: RoundedCornerShape = settingsRowShape()
 ): CardBorder = if (isFlatSettingsStyle()) {
-    CardDefaults.border(border = Border.None, focusedBorder = Border.None)
+    CardDefaults.border(border = Border.None, focusedBorder = Border(
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, com.nuvio.tv.Lagoon.copy(alpha = contentAlpha)),
+        shape = shape))
 } else {
     CardDefaults.border(
         focusedBorder = Border(
@@ -202,7 +204,7 @@ private fun SettingsRowLeadingIcon(
     Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = (if (focused && enabled) NuvioTheme.colors.TextPrimary else NuvioTheme.colors.TextSecondary)
+        tint = (if (focused && enabled) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextSecondary)
             .copy(alpha = contentAlpha),
         modifier = Modifier
             .size(NuvioTheme.spacing.xl)
@@ -577,56 +579,14 @@ internal fun SettingsDetailHeader(
     subtitle: String,
     modifier: Modifier = Modifier
 ) {
-    when (NuvioTheme.settingsUiStyle) {
-        SettingsUiStyle.ZEN -> Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(start = settingsHeaderInset(), bottom = NuvioTheme.spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = NuvioTheme.colors.TextPrimary
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextTertiary
-            )
-        }
-        SettingsUiStyle.HORIZON -> Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(start = settingsHeaderInset(), bottom = NuvioTheme.spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xs)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = NuvioTheme.colors.TextPrimary
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextSecondary
-            )
-        }
-        SettingsUiStyle.CLASSIC -> Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 0.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-                color = NuvioTheme.colors.TextPrimary
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NuvioTheme.colors.TextSecondary
-            )
-        }
+    Column(modifier.fillMaxWidth().padding(start = settingsHeaderInset()),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            color = NuvioTheme.colors.TextPrimary)
+        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+            color = NuvioTheme.colors.TextSecondary)
+        Box(Modifier.padding(top = 4.dp).width(42.dp).height(3.dp)
+            .background(com.nuvio.tv.Lagoon, RoundedCornerShape(2.dp)))
     }
 }
 
@@ -1259,17 +1219,10 @@ private fun SettingsTogglePill(
     enabled: Boolean
 ) {
     val alpha = if (enabled) 1f else 0.35f
-    val zen = isFlatSettingsStyle()
-    val trackColor = when {
-        zen && checked -> NuvioTheme.colors.Secondary.copy(alpha = 0.9f * alpha)
-        checked -> NuvioTheme.colors.Secondary.copy(alpha = 0.35f * alpha)
-        else -> NuvioTheme.colors.Border.copy(alpha = alpha)
-    }
-    val knobColor = if (zen && checked) {
-        NuvioTheme.colors.OnSecondary.copy(alpha = alpha)
-    } else {
-        Color.White.copy(alpha = alpha)
-    }
+    val trackColor = if (checked) com.nuvio.tv.Lagoon.copy(alpha = alpha)
+        else NuvioTheme.colors.TextSecondary.copy(alpha = .3f * alpha)
+    val knobColor = if (checked) Color(0xFF08141C).copy(alpha = alpha)
+        else NuvioTheme.colors.TextPrimary.copy(alpha = alpha)
     Box(
         modifier = Modifier
             .width(46.dp)

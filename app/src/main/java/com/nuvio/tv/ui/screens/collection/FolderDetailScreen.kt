@@ -596,7 +596,7 @@ private fun RowsContent(
     onItemLongPress: (MetaPreview, String) -> Unit = { _, _ -> },
     posterCardStyle: PosterCardStyle = PosterCardDefaults.Style,
     focusedPosterBackdropExpandEnabled: Boolean = false,
-    focusedPosterBackdropExpandDelaySeconds: Int = 3,
+    focusedPosterBackdropExpandDelaySeconds: Int = 1,
     focusedPosterBackdropTrailerEnabled: Boolean = false,
     focusedPosterBackdropTrailerMuted: Boolean = true,
     trailerPreviewUrls: Map<String, String> = emptyMap(),

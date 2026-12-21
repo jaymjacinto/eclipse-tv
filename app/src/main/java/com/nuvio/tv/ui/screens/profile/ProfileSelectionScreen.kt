@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -76,6 +77,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -321,11 +326,7 @@ fun ProfileSelectionScreen(
 
         Box(Modifier.fillMaxSize().background(Color(0xFF000000))) {
             com.nuvio.tv.HaloSky(true)
-            com.nuvio.tv.ui.components.BrandWordmark(
-                contentDescription = "Eclipse",
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 48.dp).fillMaxWidth(.51f)
-                    .height(100.dp)
-            )
+            com.nuvio.tv.ui.components.BrandWordmark(Modifier.padding(start=38.dp,top=27.dp).width(158.dp).height(32.dp))
         }
 
         AnimatedContent(
@@ -873,12 +874,12 @@ private fun ProfileSelectionMainContent(
         repeat(2) { withFrameNanos { } }
         runCatching { initial.requestFocus() }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 66.dp,vertical = 28.dp)) {
+    Column(Modifier.fillMaxSize().padding(top=34.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
         Text(if (editMode) stringResource(R.string.profile_manage_title) else screenTitle,
-            color = Color.White,fontSize = 31.sp,fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(14.dp))
-        Column(Modifier.width(328.dp).weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            color=Color.White,fontSize=44.sp,fontWeight=FontWeight.Bold)
+        Spacer(Modifier.height(30.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=28.dp,vertical=10.dp),
+            horizontalArrangement=Arrangement.spacedBy(22.dp,Alignment.CenterHorizontally)) {
             profiles.forEach { profile ->
                 androidx.compose.runtime.key(profile.id) {
                     val url = profile.avatarUrl?.takeIf { it.isNotBlank() } ?: profile.avatarId?.let(avatarImageUrlsById::get)
@@ -894,9 +895,17 @@ private fun ProfileSelectionMainContent(
                 { onProfileFocused(null) },onAddProfileClick,onAddProfileClick)
             if (profiles.isEmpty() && !canAddProfile) Text(stringResource(R.string.profile_selection_empty),color = Color.White)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(22.dp))
         if (!isManagementMode && profiles.isNotEmpty()) {
-            com.nuvio.tv.EclipseChoice(if (editMode) "Done" else "Edit profiles") { editMode = !editMode }
+            var editFocused by remember { mutableStateOf(false) }
+            val fg=if(editFocused) Color.Black else Color.White
+            Row(Modifier.onFocusChanged{editFocused=it.isFocused}.clip(RoundedCornerShape(12.dp))
+                .background(if(editFocused) com.nuvio.tv.Lagoon else Color.Black.copy(.23f))
+                .clickable{editMode=!editMode}.padding(horizontal=20.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                androidx.tv.material3.Icon(Icons.Outlined.Edit,null,Modifier.size(20.dp),tint=fg)
+                Spacer(Modifier.width(9.dp))
+                Text(if(editMode)"Done" else "Edit profiles",color=fg,fontSize=19.sp,fontWeight=FontWeight.Medium)
+            }
         } else Text(screenHint,color = Color.LightGray,fontSize = 14.sp)
     }
 }
@@ -909,10 +918,7 @@ private fun EclipseViewerRow(label:String,profile:UserProfile?,avatarImageUrl:St
     val longPressKeyTracker = rememberLongPressKeyTracker()
     val mint = com.nuvio.tv.Lagoon
     val avatarScale = animateFloatAsState(if (isFocused) 1.07f else 1f, tween(145), label = "Avatar focus")
-    val outline = RoundedCornerShape(16.dp)
-    Row(modifier.fillMaxWidth().height(62.dp).clip(outline)
-            .background(if (isFocused) mint.copy(alpha=.16f) else Color.Transparent)
-            .border(1.5.dp, if (isFocused) mint else Color.Transparent, outline)
+    Column(modifier.width(167.dp)
             .onFocusChanged { isFocused = it.isFocused; if (isFocused) onFocused() }
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
@@ -942,21 +948,23 @@ private fun EclipseViewerRow(label:String,profile:UserProfile?,avatarImageUrl:St
                 }
                 false
             }
-            .clickable(onClick = onClick),
-            verticalAlignment = Alignment.CenterVertically) {
-
-        Spacer(Modifier.width(13.dp))
-        if (profile != null) ProfileAvatarCircle(name = profile.name,colorHex = profile.avatarColorHex,
-            size = 44.dp,avatarImageUrl = avatarImageUrl,isSelected = isFocused,
-            modifier = Modifier.graphicsLayer { scaleX = avatarScale.value; scaleY = avatarScale.value })
-        else Box(Modifier.size(48.dp).border(1.dp,Color.Gray,CircleShape),contentAlignment = Alignment.Center) {
-            Text("+",color = Color.White,fontSize = 26.sp)
+            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null, onClick = onClick),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(156.dp).graphicsLayer { scaleX=avatarScale.value;scaleY=avatarScale.value }
+            .border(if(isFocused) 3.dp else 1.dp, if(isFocused)mint else Color.White.copy(.5f),CircleShape),
+            contentAlignment=Alignment.Center) {
+            if(profile!=null) ProfileAvatarCircle(name=profile.name,colorHex=profile.avatarColorHex,
+                size=if(isFocused)144.dp else 153.dp,avatarImageUrl=avatarImageUrl,isSelected=false,imageCrossfade=false)
+            else Text("+",color=Color.White,fontSize=60.sp)
+            if(locked) Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(32.dp)
+                .background(Color(0xFF081426),CircleShape).border(1.dp,Color.White,CircleShape),contentAlignment=Alignment.Center) {
+                androidx.tv.material3.Icon(Icons.Outlined.Lock,"PIN required",Modifier.size(18.dp),tint=Color.White)
+            }
         }
-        Spacer(Modifier.width(16.dp))
-        Text(label,modifier = Modifier.weight(1f),color = if (isFocused) mint else Color.White,
-            fontWeight = FontWeight.SemiBold,fontSize = 19.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-        if (lastUsed) Text("Last used", color = mint, fontSize = 13.sp, modifier = Modifier.padding(end = 14.dp))
-        if (locked) Text("PIN",color = Color.LightGray,fontSize = 12.sp,modifier = Modifier.padding(end = 14.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(label,color=Color.White,fontWeight=if(isFocused)FontWeight.Bold else FontWeight.Medium,
+            fontSize=22.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 

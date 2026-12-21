@@ -108,11 +108,23 @@ val trackerIds = listOf("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "MDBLIST_CLIENT_ID
     env(name)?.trim()?.takeIf { it.isNotEmpty() } ?: resolveProperty(devProperties, localProperties, name)
 }
 val missingTrackers = trackerIds.filterValues { it.isBlank() }.keys.joinToString()
-val allowIncompletePreview = providers.gradleProperty("eclipseOfflinePreview").orNull == "true"
+val uiPreview = providers.gradleProperty("eclipseUiPreview").orNull == "true"
+val allowIncompletePreview = uiPreview && providers.gradleProperty("eclipseOfflinePreview").orNull == "true"
+// Only the public origin belongs in the app. The TMDB credential stays on the Worker.
+val metadataRelay = (providers.gradleProperty("eclipseWorker").orNull
+    ?: env("ECLIPSE_WORKER")?.takeIf { it.isNotBlank() }
+    ?: resolveProperty(devProperties, localProperties, "ECLIPSE_WORKER")
+).trim().trimEnd('/')
+require(metadataRelay.isEmpty() || Regex("https://[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev").matches(metadataRelay)) {
+    "Expected a production HTTPS workers.dev URL without a path"
+}
 tasks.matching { it.name in setOf("preFullReleaseBuild", "prePlaystoreReleaseBuild") }.configureEach {
     doFirst {
         check(missingTrackers.isEmpty() || allowIncompletePreview) {
             "Release blocked. Missing public IDs: $missingTrackers"
+        }
+        check(!uiPreview || allowIncompletePreview || metadataRelay.isNotEmpty()) {
+            "Connected preview needs ECLIPSE_WORKER or -PeclipseWorker with the TMDB relay origin."
         }
     }
 }
@@ -147,15 +159,17 @@ val eclipseFeed = listOf(eclipseOwner, eclipseRepo).all { it.matches(Regex("[A-Z
 android {
     namespace = "com.nuvio.tv"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = "tv.eclipse.preview.cinema"
+        applicationId = if (uiPreview) "tv.eclipse.preview.ui123b2" else "com.jaymjacinto.eclipse.tv"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Preview" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1120
-        versionName = "1.2.2"
+        versionCode = 1130
+        versionName = "1.2.3"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -168,12 +182,7 @@ android {
         buildConfigField("String", "SIMKL_CLIENT_ID", buildConfigString(trackerIds.getValue("SIMKL_CLIENT_ID")))
         buildConfigField("String", "SIMKL_APP_NAME", buildConfigString(resolveProperty(devProperties, localProperties, "SIMKL_APP_NAME", "eclipse")))
         buildConfigField("String", "MDBLIST_CLIENT_ID", buildConfigString(trackerIds.getValue("MDBLIST_CLIENT_ID")))
-        // Supply only the public origin, never the Worker secret.
-        val relay = providers.gradleProperty("eclipseWorker").orNull.orEmpty().trim().trimEnd('/')
-        require(relay.isEmpty() || Regex("https://[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev").matches(relay)) {
-            "Expected a production HTTPS workers.dev URL without a path"
-        }
-        buildConfigField("String", "ECLIPSE_WORKER", buildConfigString(relay))
+        buildConfigField("String", "ECLIPSE_WORKER", buildConfigString(metadataRelay))
         buildConfigField("String", "TMDB_API_KEY", buildConfigString(""))
 
         buildConfigField("String", "TV_LOGIN_WEB_BASE_URL", "\"${localProperties.getProperty("TV_LOGIN_WEB_BASE_URL", "https://nuvio.tv/tv-login")}\"")
@@ -211,7 +220,7 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "true")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", (!uiPreview).toString())
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -282,10 +291,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = if (useDebugReleaseSigning) {
-                signingConfigs.getByName("debug")
-            } else {
-                signingConfigs.getByName("release")
+            signingConfig = when {
+                providers.gradleProperty("eclipseUnsigned").orNull == "true" -> null
+                useDebugReleaseSigning -> signingConfigs.getByName("debug")
+                else -> signingConfigs.getByName("release")
             }
 
             buildConfigField("boolean", "IS_DEBUG_BUILD", "false")
@@ -391,7 +400,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "tv.eclipse.preview.cinema" else "tv.eclipse.preview")
+        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.ui123b2" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->

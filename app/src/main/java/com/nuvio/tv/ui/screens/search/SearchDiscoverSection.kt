@@ -215,11 +215,18 @@ internal fun DiscoverSection(
                 }
                 uiState.selectedDiscoverGenre?.let { add(localizedGenreLabel(it)) }
             }
-            Text(
-                text = metadataSegments.joinToString(" • "),
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextSecondary
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(metadataSegments.joinToString("  ·  "), modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall, color = NuvioTheme.colors.TextSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val count = uiState.discoverResults.size
+                if (count > 0) {
+                    val position = focusedItemIndex.coerceIn(0, count - 1)
+                    com.nuvio.tv.ui.components.EclipsePosition(position, count)
+                    com.nuvio.tv.ui.components.EclipseBadge("${position + 1} / $count")
+                }
+            }
         }
 
         when {
@@ -343,19 +350,19 @@ private fun DiscoverDropdownPicker(
                     if (blockFocus) Modifier.focusProperties { canFocus = false }
                     else Modifier
                 ),
-            shape = CardDefaults.shape(shape = RoundedCornerShape(11.dp)),
+            shape = CardDefaults.shape(shape = RoundedCornerShape(16.dp)),
             colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground
+                containerColor = androidx.compose.ui.graphics.lerp(NuvioTheme.colors.BackgroundCard, com.nuvio.tv.Lagoon, .065f),
+                focusedContainerColor = com.nuvio.tv.Lagoon
             ),
             border = CardDefaults.border(
                 border = Border(
                     border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(11.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ),
                 focusedBorder = Border(
                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(11.dp)
+                    shape = RoundedCornerShape(16.dp)
                 )
             ),
             scale = CardDefaults.scale(
@@ -363,39 +370,10 @@ private fun DiscoverDropdownPicker(
                 pressedScale = 1.0f
             )
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.TextTertiary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            textDirection = value.contentTextDirection()
-                        ),
-                        color = NuvioTheme.colors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (expanded) stringResource(R.string.cd_collapse, title) else stringResource(R.string.cd_expand, title),
-                        modifier = Modifier.size(20.dp),
-                        tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextSecondary
-                    )
-                }
-            }
+            com.nuvio.tv.ui.components.EclipseFilterFace(
+                title, value, isFocused, expanded,
+                stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand, title)
+            )
         }
 
         DropdownMenu(

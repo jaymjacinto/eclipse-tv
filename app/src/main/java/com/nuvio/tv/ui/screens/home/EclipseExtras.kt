@@ -76,7 +76,6 @@ internal fun EclipseCustomize(close:()->Unit) {
     val prefs = EclipseBrowse.prefs(context)
     var ambient by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipseStyle.prefs.getBoolean("ambient",false)) }
     val first = remember { FocusRequester() }
-    var flags by remember { mutableStateOf(EclipseSmart.flags) }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.width(610.dp).background(Color(0xFF091016),androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
             .padding(22.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -91,7 +90,7 @@ internal fun EclipseCustomize(close:()->Unit) {
             }
             Text("Eclipse accent",color = Color.White)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Mint","Ice blue","Purple","Red","Gold").forEachIndexed { i,name ->
+                com.nuvio.tv.accentNames.forEachIndexed { i,name ->
                     EclipseChoice(name,if (i == 0) Modifier.focusRequester(first) else Modifier,selected = Lagoon == com.nuvio.tv.accents[i]) {
                         com.nuvio.tv.Lagoon = com.nuvio.tv.accents[i]
                         style.edit().putInt("accent",i).apply()
@@ -123,12 +122,26 @@ internal fun EclipseCustomize(close:()->Unit) {
             }
             Text("For missing photos, send credit names to Wikipedia. Applies to all profiles.",
                 color = Color.LightGray, fontSize = 14.sp)
+            EclipseChoice("Done") { close() }
+        }
+        LaunchedEffect(Unit) { first.requestFocus() }
+    }
+}
+
+@Composable
+internal fun EclipseSmartPlay(close: () -> Unit) {
+    val prefs = EclipseBrowse.prefs(LocalContext.current)
+    val first = remember { FocusRequester() }
+    var flags by remember { mutableStateOf(EclipseSmart.flags) }
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.width(610.dp).background(Color(0xFF091016),androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .padding(22.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Smart Play",color = Lagoon,fontSize = 18.sp)
             Text("Enable autoplay in Playback. Preferences use stream labels and apply across profiles.",color = Color.LightGray,fontSize = 14.sp)
             listOf(listOf("4K","HDR","Dolby Vision","Atmos"),listOf("Skip CAM","Skip HEVC","Skip DV","Retry source"),listOf("Match TV","Remember source")).forEach { group ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.forEach { tag ->
-                        EclipseChoice(tag, selected = tag in flags) {
+                        EclipseChoice(tag, if (tag == "4K") Modifier.focusRequester(first) else Modifier, selected = tag in flags) {
                             flags = if (tag in flags) flags - tag else (flags + tag) - when(tag) {
                                 "Skip DV" -> "Dolby Vision"; "Dolby Vision" -> "Skip DV"; else -> ""
                             }

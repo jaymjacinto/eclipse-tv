@@ -422,89 +422,47 @@ internal fun HomeViewModel.requestTrailerPreviewPipeline(
     fallbackYtId: String? = null
 ) {
     if (!AppFeaturePolicy.inAppTrailerPlaybackEnabled) return
-    if (startupGracePeriodActive) return
-    if (ServerItemRef.isServerId(itemId)) return
-
-    // Resolve fallbackYtId from catalog item if not provided
-    val resolvedFallbackYtId = fallbackYtId ?: findCatalogItemById(itemId)?.trailerYtIds?.firstOrNull()
-
-    // Always bump version — only the latest request (highest version) will proceed after debounce
-    activeTrailerPreviewItemId = itemId
-    trailerPreviewRequestVersion++
-    val requestVersion = trailerPreviewRequestVersion
-
-    if (trailerPreviewNegativeCache.contains(itemId)) return
-    if (trailerPreviewUrlsState.containsKey(itemId)) return
-    if (!trailerPreviewLoadingIds.add(itemId)) return
-
+    val fallback = fallbackYtId ?: findCatalogItemById(itemId)?.trailerYtIds?.firstOrNull()
+    // One owner on Main. Repeated notifications for the same focus must not
+    // invalidate a pending lookup. A -> B -> A can start A again immediately.
+    if (activeTrailerPreviewItemId == itemId && activeTrailerFallback == fallback &&
+        trailerPreviewJob?.isActive == true) return
     trailerPreviewJob?.cancel()
-    trailerPreviewJob = viewModelScope.launch(Dispatchers.IO) {
-        try {
-            // Debounce: wait for focus to settle before hitting network
-            delay(180)
+    activeTrailerPreviewItemId = itemId
+    activeTrailerFallback = fallback
+    val version = ++trailerPreviewRequestVersion
+    if (ServerItemRef.isServerId(itemId) || itemId in trailerPreviewNegativeCache ||
+        trailerPreviewUrlsState.containsKey(itemId)) return
 
-            // Only the LATEST request proceeds — all earlier ones are stale
-            if (trailerPreviewRequestVersion != requestVersion) {
-                return@launch
-            }
-
+    trailerPreviewJob = viewModelScope.launch {
+        // A focus during startup must survive the grace window. Debounce once.
+        delay(maxOf(150L, remainingStartupGraceMs()))
+        val source = withContext(Dispatchers.IO) {
             val tmdbId = try {
                 tmdbService.ensureTmdbId(itemId, apiType)
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (_: Exception) {
                 null
             }
-
-            val trailerSource = trailerService.getTrailerPlaybackSource(
-                title = title,
-                year = extractYear(releaseInfo),
-                tmdbId = tmdbId,
-                type = apiType
-            )
-
-            withContext(Dispatchers.Main) {
-                if (trailerSource?.videoUrl.isNullOrBlank()) {
-                    val fallbackSource = resolvedFallbackYtId?.let { ytId ->
-                        trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
-                            youtubeUrl = "https://www.youtube.com/watch?v=$ytId",
-                            title = title,
-                            year = extractYear(releaseInfo)
-                        )
-                    }
-                    if (fallbackSource?.videoUrl != null) {
-                        if (trailerPreviewUrlsState[itemId] != fallbackSource.videoUrl) {
-                            trailerPreviewUrlsState[itemId] = fallbackSource.videoUrl
-                        }
-                        val fallbackAudio = fallbackSource.audioUrl
-                        if (fallbackAudio.isNullOrBlank()) {
-                            trailerPreviewAudioUrlsState.remove(itemId)
-                        } else if (trailerPreviewAudioUrlsState[itemId] != fallbackAudio) {
-                            trailerPreviewAudioUrlsState[itemId] = fallbackAudio
-                        }
-                    } else {
-                        // While YouTube is rate limiting, a miss isn't remembered, so the
-                        // trailer comes back on a later focus once the pause is over.
-                        if (!trailerService.isRateLimited()) {
-                            trailerPreviewNegativeCache.add(itemId)
-                        }
-                        trailerPreviewUrlsState.remove(itemId)
-                        trailerPreviewAudioUrlsState.remove(itemId)
-                    }
-                } else {
-                    val videoUrl = trailerSource.videoUrl
-                    if (trailerPreviewUrlsState[itemId] != videoUrl) {
-                        trailerPreviewUrlsState[itemId] = videoUrl
-                    }
-                    val audioUrl = trailerSource.audioUrl
-                    if (audioUrl.isNullOrBlank()) {
-                        trailerPreviewAudioUrlsState.remove(itemId)
-                    } else if (trailerPreviewAudioUrlsState[itemId] != audioUrl) {
-                        trailerPreviewAudioUrlsState[itemId] = audioUrl
-                    }
-                }
+            val year = extractYear(releaseInfo)
+            trailerService.getTrailerPlaybackSource(
+                title = title, year = year, tmdbId = tmdbId, type = apiType
+            )?.takeIf { it.videoUrl.isNotBlank() } ?: fallback?.let { id ->
+                trailerService.getTrailerPlaybackSourceFromYouTubeUrl(
+                    youtubeUrl = "https://www.youtube.com/watch?v=$id", title = title, year = year
+                )
             }
-        } finally {
-            trailerPreviewLoadingIds.remove(itemId)
         }
+        if (version != trailerPreviewRequestVersion || activeTrailerPreviewItemId != itemId) return@launch
+        if (source == null || source.videoUrl.isBlank()) {
+            if (!trailerService.isRateLimited()) trailerPreviewNegativeCache.add(itemId)
+            return@launch
+        }
+        val audio = source.audioUrl
+        if (audio.isNullOrBlank()) trailerPreviewAudioUrlsState.remove(itemId)
+        else trailerPreviewAudioUrlsState[itemId] = audio
+        trailerPreviewUrlsState[itemId] = source.videoUrl
     }
 }
 
@@ -1043,10 +1001,6 @@ private fun HomeViewModel.updateCatalogItemWithMeta(itemId: String, meta: Meta) 
     // Only retry if this item is currently focused — avoid prefetching trailers for adjacent items.
     if (incomingTrailerYtIds.isNotEmpty() && !trailerPreviewUrlsState.containsKey(itemId) && activeTrailerPreviewItemId == itemId) {
         trailerPreviewNegativeCache.remove(itemId)
-        trailerPreviewLoadingIds.remove(itemId)
-        // Bump version so any in-flight pipeline for this item treats itself as stale
-        // and won't overwrite the retry result with a negative cache entry.
-        trailerPreviewRequestVersion++
         val currentItem = findCatalogItemById(itemId) ?: return
         requestTrailerPreviewPipeline(currentItem)
     }

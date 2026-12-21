@@ -65,6 +65,8 @@ fun LayoutSettingsContent(
     var expandedSections by rememberSaveable(essentialMode) {
         mutableStateOf(if (essentialMode) listOf(LayoutSection.HOME_LAYOUT.name) else emptyList())
     }
+    var sizing by remember { mutableStateOf(false) }
+    if (sizing) com.nuvio.tv.ui.screens.home.CinemaSettings { sizing = false }
     val customPosterQrFocusRequester = remember { FocusRequester() }
     val streamBadgeQrFocusRequester = remember { FocusRequester() }
 
@@ -98,6 +100,14 @@ fun LayoutSettingsContent(
                         contentPadding = PaddingValues(bottom = 18.dp),
                         verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
                     ) {
+                        item(key = "eclipse-home-sizes") {
+                            SettingsActionRow(
+                                title = "Home card sizes",
+                                subtitle = "Preview and resize individual rows for this profile",
+                                modifier = initialFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier,
+                                onClick = { sizing = true }
+                            )
+                        }
                         items(items = sections, key = { it.name }) { section ->
                             val expanded = section.name in expandedSections
                             SettingsCollapsibleSection(
@@ -112,7 +122,7 @@ fun LayoutSettingsContent(
                                         expandedSections + section.name
                                     }
                                 },
-                                focusRequester = if (section == sections.first()) initialFocusRequester else null,
+                                focusRequester = null,
                                 modifier = Modifier.testTag(LayoutSettingsTestTags.section(section))
                             ) {
                                 LayoutSectionContent(

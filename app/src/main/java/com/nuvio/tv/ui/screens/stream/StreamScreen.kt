@@ -1055,10 +1055,10 @@ private fun ErrorState(
             border = CardDefaults.border(
                 focusedBorder = Border(
                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(NuvioTheme.radii.sm)
+                    shape = RoundedCornerShape(NuvioTheme.radii.lg)
                 )
             ),
-            shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.sm)),
+            shape = CardDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.lg)),
             scale = CardDefaults.scale(focusedScale = 1.02f)
         ) {
             Text(

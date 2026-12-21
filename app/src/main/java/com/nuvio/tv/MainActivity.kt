@@ -470,7 +470,7 @@ open class MainActivity : ComponentActivity() {
                 val ready = kotlinx.coroutines.withTimeoutOrNull(8500L) {
                     val choice = profileManager.startupChoice.filterNotNull().first()
                     if (!choice.eligible()) {
-                        reason = if (choice.ids.size == 1) "Check Skip single profile in Settings" else ""
+                        reason = if (choice.ids.size == 1) "Check Settings → Startup & exit → Skip single profile" else ""
                         return@withTimeoutOrNull null
                     }
                     val locks = kotlinx.coroutines.withTimeoutOrNull(4200L) {
@@ -1086,14 +1086,17 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    val rootRoutes = remember(discoverLocation) {
+                    // Expose Discover on the Eclipse bar while retaining an explicit opt-out.
+                    val showDiscoverTab = discoverLocation == DiscoverLocation.IN_SIDEBAR ||
+                        (modernSidebarEnabled && discoverLocation == DiscoverLocation.IN_SEARCH)
+                    val rootRoutes = remember(showDiscoverTab) {
                         buildSet {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
                             add(Screen.CollectionHub.route)
                             add(Screen.Settings.route)
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
+                            if (showDiscoverTab) {
                                 add(Screen.Discover.route)
                             }
                         }
@@ -1110,7 +1113,7 @@ open class MainActivity : ComponentActivity() {
                         strNavSearch,
                         strNavLibrary,
                         strNavSettings,
-                        discoverLocation
+                        showDiscoverTab
                     ) {
                         buildList {
                             add(
@@ -1121,7 +1124,7 @@ open class MainActivity : ComponentActivity() {
                                 )
                             )
                             add(DrawerItem(Screen.CollectionHub.route, "Collections", R.raw.sidebar_library))
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
+                            if (showDiscoverTab) {
                                 add(
                                     DrawerItem(
                                         route = Screen.Discover.route,
@@ -2030,6 +2033,8 @@ private fun ModernSidebarScaffold(
     val sidebarDeflateOffsetX = NuvioTheme.spacing.none
     val sidebarDeflateOffsetY = NuvioTheme.spacing.none
 
+    var settingsHome by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+
     LaunchedEffect(isSidebarExpanded, sidebarCollapsePending, pendingContentFocusTransfer, showSidebar) {
         if (!showSidebar || !pendingContentFocusTransfer || isSidebarExpanded || sidebarCollapsePending) {
             return@LaunchedEffect
@@ -2153,6 +2158,7 @@ private fun ModernSidebarScaffold(
             CompositionLocalProvider(
                 LocalSidebarExpanded provides isSidebarExpanded,
                 LocalViewer provides activeProfileName,
+                LocalSettingsHome provides settingsHome,
                 LocalEclipseMenu provides {
                     isSidebarExpanded = true
                     sidebarCollapsePending = false
@@ -2186,6 +2192,7 @@ private fun ModernSidebarScaffold(
                         sidebarCollapsePending = true
                     },
                     onSelect = { target ->
+                        if (target == Screen.Settings.route) settingsHome++
                         keyboardController?.hide()
                         onNavigate(target)
                         navigateToDrawerRoute(navController, currentRoute, target)

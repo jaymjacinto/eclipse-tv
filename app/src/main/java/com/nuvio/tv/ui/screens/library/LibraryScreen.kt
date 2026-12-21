@@ -309,7 +309,7 @@ fun LibraryScreen(
         state = gridState,
         modifier = Modifier
             .fillMaxSize()
-            .background(NuvioTheme.colors.Background)
+            .background(com.nuvio.tv.ui.theme.eclipseCanvas())
             .focusRestorer {
                 val lastKey = lastFocusedPosterKey
                 (if (lastKey != null && lastKey in posterFocusRequesters) {
@@ -391,6 +391,20 @@ fun LibraryScreen(
                                     stringResource(R.string.cloud_library_refresh)
                                 }
                             )
+                        }
+                    }
+                } else if (viewMode == LibraryViewMode.Saved) {
+                    {
+                        val filtered = uiState.selectedGenre != null || uiState.selectedYear != null ||
+                            uiState.selectedWatchedFilter != LibraryWatchedFilter.ALL
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            com.nuvio.tv.ui.components.EclipseBadge(
+                                "${uiState.visibleItems.size}  ·  ${stringResource(uiState.selectedSortOption.labelResId)}")
+                            if (filtered) Button(onClick = {
+                                primaryFocusRequester.requestFocus()
+                                viewModel.clearBrowseFilters()
+                            }) { Text("Clear filters") }
                         }
                     }
                 } else {
@@ -754,8 +768,10 @@ private fun LibraryViewModeRow(
                             this.selected = selected
                         },
                     colors = ButtonDefaults.colors(
-                        containerColor = if (selected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
-                        contentColor = NuvioTheme.colors.TextPrimary
+                        containerColor = if (selected) androidx.compose.ui.graphics.lerp(Color.Black, com.nuvio.tv.Lagoon, .18f) else NuvioTheme.colors.BackgroundCard,
+                        contentColor = if (selected) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextPrimary,
+                        focusedContainerColor = com.nuvio.tv.Lagoon,
+                        focusedContentColor = Color.Black
                     )
                 ) {
                     Text(
@@ -878,14 +894,14 @@ private fun CloudLibrarySearchRow(
             border = ClickableSurfaceDefaults.border(
                 border = Border(
                     border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    shape = RoundedCornerShape(NuvioTheme.radii.xl)
                 ),
                 focusedBorder = Border(
                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(NuvioTheme.radii.md)
+                    shape = RoundedCornerShape(NuvioTheme.radii.xl)
                 )
             ),
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
         ) {
             BasicTextField(
@@ -1374,19 +1390,19 @@ private fun LibraryDropdownPicker(
                 )
                 .onSizeChanged { anchorSize = it }
                 .onFocusChanged { isFocused = it.isFocused },
-            shape = CardDefaults.shape(shape = RoundedCornerShape(11.dp)),
+            shape = CardDefaults.shape(shape = RoundedCornerShape(16.dp)),
             colors = CardDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
-                focusedContainerColor = NuvioTheme.colors.FocusBackground
+                containerColor = androidx.compose.ui.graphics.lerp(NuvioTheme.colors.BackgroundCard, com.nuvio.tv.Lagoon, .065f),
+                focusedContainerColor = com.nuvio.tv.Lagoon
             ),
             border = CardDefaults.border(
                 border = androidx.tv.material3.Border(
                     border = BorderStroke(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border),
-                    shape = RoundedCornerShape(11.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ),
                 focusedBorder = androidx.tv.material3.Border(
                     border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                    shape = RoundedCornerShape(11.dp)
+                    shape = RoundedCornerShape(16.dp)
                 )
             ),
             scale = CardDefaults.scale(
@@ -1394,36 +1410,10 @@ private fun LibraryDropdownPicker(
                 pressedScale = 1.0f
             )
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NuvioTheme.colors.TextTertiary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = NuvioTheme.colors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = if (expanded) stringResource(R.string.cd_collapse, title) else stringResource(R.string.cd_expand, title),
-                        tint = if (isFocused) NuvioTheme.colors.FocusRing else NuvioTheme.colors.TextSecondary
-                    )
-                }
-            }
+            com.nuvio.tv.ui.components.EclipseFilterFace(
+                title, value, isFocused, expanded,
+                stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand, title)
+            )
         }
 
         DropdownMenu(

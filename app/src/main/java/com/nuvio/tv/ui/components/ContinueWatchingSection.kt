@@ -47,6 +47,7 @@ import com.nuvio.tv.R
 import com.nuvio.tv.domain.model.CardDepthSurface
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -412,7 +413,8 @@ fun ContinueWatchingCard(
     isFocused: Boolean = false,
     cornerRadius: Dp = NuvioTheme.radii.md,
     posterTitleOverride: TextStyle? = null,
-    cinemaFocus: Boolean = false
+    cinemaFocus: Boolean = false,
+    eclipseLandscape: Boolean = false
 ) {
     val isPosterStyle = cardStyle == ContinueWatchingCardStyle.POSTER
     val isWideStyle = cardStyle == ContinueWatchingCardStyle.WIDE
@@ -420,8 +422,8 @@ fun ContinueWatchingCard(
         continueWatchingUsesEpisodeThumbnails(cardStyle, useEpisodeThumbnails)
     // The wide card shows its art in a poster shaped strip, so it resolves artwork the same way a poster card does.
     val usePosterArtwork = isPosterStyle || isWideStyle
-    // Poster cards put their title under the artwork like the mobile app, the landscape card keeps it on top.
-    val textBelowArtwork = isPosterStyle
+    val separateLabel = eclipseLandscape && cardStyle == ContinueWatchingCardStyle.CARD
+    val textBelowArtwork = isPosterStyle || separateLabel
 
     // Follow the user's poster corner radius so these cards match the catalog rows.
     val cwCardShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
@@ -682,7 +684,7 @@ fun ContinueWatchingCard(
                     .then(
                         if (textBelowArtwork && isFocused) {
                             Modifier.border(
-                                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
+                                border = if (separateLabel) BorderStroke(2.dp, com.nuvio.tv.Lagoon) else NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
                                 shape = cwClipShape
                             )
                         } else {
@@ -763,7 +765,7 @@ fun ContinueWatchingCard(
 
                 // Remaining time badge - hide progress labels in poster style (only show next-up/new episode badges)
                 val showBadgeInPoster = progress == null
-                if (!isPosterStyle || showBadgeInPoster) {
+                if (!textBelowArtwork || showBadgeInPoster) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -783,7 +785,7 @@ fun ContinueWatchingCard(
                 if (progress != null) {
                     // The poster card lifts its bar off the bottom edge and sits it on a pill, matching mobile.
                     val barInset =
-                        if (isPosterStyle) NuvioTheme.spacing.sm else NuvioTheme.spacing.xs
+                        if (textBelowArtwork) NuvioTheme.spacing.sm else NuvioTheme.spacing.xs
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -804,15 +806,15 @@ fun ContinueWatchingCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(1.5.dp))
-                                .height(2.5.dp)
-                                .background(Color.Black.copy(alpha = 0.3f))
+                                .height(if(separateLabel) 4.dp else 2.5.dp)
+                                .background(if(separateLabel) Color.White.copy(.32f) else Color.Black.copy(alpha = 0.3f))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(progressFraction)
                                     .clip(RoundedCornerShape(1.5.dp))
-                                    .height(2.5.dp)
-                                    .background(NuvioTheme.colors.Secondary)
+                                    .height(if(separateLabel) 4.dp else 2.5.dp)
+                                    .background(if(separateLabel) com.nuvio.tv.Lagoon else NuvioTheme.colors.Secondary)
                             )
                         }
                     }
@@ -822,7 +824,7 @@ fun ContinueWatchingCard(
             if (textBelowArtwork) {
                 // The title wraps to two lines beside the episode code like the mobile poster card, and the
                 // row height is fixed so a one line title does not make its card shorter than the rest.
-                val titleBlockHeight = if (posterTitleOverride != null) 46.dp else POSTER_TITLE_BLOCK_HEIGHT
+                val titleBlockHeight = if(separateLabel) 28.dp else if (posterTitleOverride != null) 46.dp else POSTER_TITLE_BLOCK_HEIGHT
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -838,9 +840,9 @@ fun ContinueWatchingCard(
                     Box(modifier = Modifier.weight(1f)) {
                         Text(
                             text = titleText,
-                            style = titleStyle,
+                            style = if(separateLabel) titleStyle.copy(fontSize=17.sp,lineHeight=21.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold) else titleStyle,
                             color = NuvioTheme.colors.TextPrimary,
-                            maxLines = 2,
+                            maxLines = if(separateLabel) 1 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

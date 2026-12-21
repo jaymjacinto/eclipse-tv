@@ -160,24 +160,26 @@ internal fun ModernHomeRowsList(
     val density = LocalDensity.current
     val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
-    val viewer = com.nuvio.tv.LocalViewerId.current
     val eclipseStyle = com.nuvio.tv.LocalStyle.current
-    val sizes = remember(eclipseStyle,eclipseStyle.revision) { CinemaHome.read(eclipseStyle.prefs) }
-    LaunchedEffect(eclipseStyle,viewer,carouselRows) {
-        val samples = carouselRows.list.map { row ->
-            CinemaRow(row.cinemaKey(),row.title,row.cinemaGroup(),
-                row.items.list.take(5).mapNotNull { it.imageUrl?.takeIf(String::isNotBlank) })
-        }
-        if (samples.isNotEmpty()) {
-            CinemaHome.owner = viewer
-            CinemaHome.rows = samples
-        }
+    val plan = rememberHomeSizes()
+    val art = plan.art
+    val sizes = plan.rows
+    LaunchedEffect(eclipseStyle, carouselRows, useLandscapePosters, EclipseBrowse.revision) {
+        CinemaHome.samples(eclipseStyle.prefs, carouselRows.list.map { row ->
+            val legacyWide = if (row.catalogId == null) null else when (eclipseStyle.shape(row.key)) {
+                1 -> false
+                2 -> true
+                else -> eclipseWideRow(useLandscapePosters, row.apiType)
+            }
+            CinemaRow(row.cinemaKey(), row.title, row.cinemaGroup(),
+                row.items.list.take(5).mapNotNull { it.imageUrl?.takeIf(String::isNotBlank) }, legacyWide)
+        })
     }
     val verticalPrefetchImageLoader = context.imageLoader
     val latestCarouselRowsForImagePrefetch = rememberUpdatedState(carouselRows)
 
     LaunchedEffect(
-        sizes, EclipseBrowse.revision, verticalPrefetchImageLoader,
+        art, sizes, EclipseBrowse.revision, verticalPrefetchImageLoader,
         verticalRowListState,
         density,
         useLandscapePosters,
@@ -202,12 +204,12 @@ internal fun ModernHomeRowsList(
                             .getOrNull(lastVisibleRowIndex + rowOffset) ?: continue
                         for (i in 0 until minOf(prefetchItemsPerRow, row.items.list.size)) {
                             val item = row.items.list[i]
-                            val wide = when (if(row.catalogId==null) 0 else eclipseStyle.shape(row.key)) {
+                            val wide = when (art.orientation(row,useLandscapePosters,eclipseStyle)) {
                                 1 -> false
                                 2 -> true
                                 else -> eclipseWideRow(useLandscapePosters, row.apiType)
                             }
-                            val zoom = sizes.sizeFor(row.cinemaKey(),row.cinemaGroup()).factor
+                            val zoom = art.zoom(row,wide,sizes)
                             val url = item.prefetchArtwork(wide, alwaysShowLandscapeClearlogo) ?: continue
                             val extras = item.fallbackExtras(url, wide, alwaysShowLandscapeClearlogo)
                             val metrics = item.catalogCardRequestMetrics(
@@ -391,13 +393,14 @@ internal fun ModernHomeRowsList(
                 key = { index, row -> "${row.key}_$index" },
                 contentType = { _, row -> row.apiType ?: "modern_home_row" }
             ) { _, original ->
-                val shape = remember(eclipseStyle, original.key, EclipseBrowse.revision) {
-                    if (original.catalogId == null) 0 else eclipseStyle.shape( original.key)
+                val shape = remember(eclipseStyle, art, original.key, original.apiType, original.catalogId, useLandscapePosters, EclipseBrowse.revision) {
+                    art.orientation(original,useLandscapePosters,eclipseStyle)
                 }
+                val wide = if(shape==0) eclipseWideRow(useLandscapePosters,original.apiType) else shape==2
                 val row = remember(original, shape) {
-                    if (shape == 0) original else original.withShape(shape == 2)
+                    if (shape == 0) original else original.withShape(wide)
                 }
-                val zoom = sizes.sizeFor(row.cinemaKey(),row.cinemaGroup()).factor
+                val zoom = art.zoom(row,wide,sizes)
                 val stableOnContinueWatchingOptions = remember(onContinueWatchingOptions) {
                     { item: ContinueWatchingItem -> onContinueWatchingOptions(item) }
                 }
@@ -457,7 +460,7 @@ internal fun ModernHomeRowsList(
                     pendingRowFocusNonce = pendingRowFocusNonce,
                     onPendingRowFocusCleared = onPendingRowFocusCleared,
                     onRowItemFocused = stableOnRowItemFocused,
-                    useLandscapePosters = if (shape == 0) eclipseWideRow(useLandscapePosters, row.apiType) else shape == 2,
+                    useLandscapePosters = wide,
                     alwaysShowLandscapeClearlogo = alwaysShowLandscapeClearlogo,
                     showLabels = showLabels,
                     posterCardCornerRadius = posterCardCornerRadius,

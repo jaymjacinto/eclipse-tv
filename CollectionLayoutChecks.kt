@@ -29,7 +29,11 @@ fun main() {
                 for (p in listOf(center.toFloat(),center+.5f,center+1f)) {
                     val gap = slotOffset(i+1,p,widths)-slotOffset(i,p,widths)
                     val pair = widths[carouselIndex(i,n)] + widths[carouselIndex(i+1,n)]
-                    check(abs(gap - pair*.506f) < .001f)
+                    check(gap >= pair * .425f - .001f && gap <= pair * .52f + .001f)
+                    if (p == center.toFloat() && i == center) {
+                        val expected = widths[carouselIndex(i,n)]*.52f + widths[carouselIndex(i+1,n)]*.425f
+                        check(abs(gap - expected) < .001f)
+                    }
                 }
             }
         }

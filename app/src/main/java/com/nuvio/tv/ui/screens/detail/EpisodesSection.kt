@@ -137,11 +137,11 @@ fun SeasonTabs(
         regularSeasons + specials
     }
 
-    val tabShape = remember { RoundedCornerShape(9.dp) }
+    val tabShape = remember { RoundedCornerShape(16.dp) }
     val tabBorder = CardDefaults.border(
         focusedBorder = Border(
             border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-            shape = RoundedCornerShape(9.dp)
+            shape = RoundedCornerShape(16.dp)
         )
     )
     val tabScale = CardDefaults.scale(focusedScale = 1.0f)
@@ -811,9 +811,14 @@ private fun EpisodeCard(
     }
     val strEpisode = stringResource(R.string.episodes_episode)
     val strUnavailable = stringResource(R.string.episodes_unavailable)
-    val episodeCode = remember(episode.episode, strEpisode) {
-        val prefix = strEpisode.uppercase(Locale.getDefault())
-        episode.episode?.let { number -> "$prefix $number" } ?: prefix
+    val episodeCode = remember(episode.season, episode.episode, strEpisode) {
+        val season = episode.season
+        val number = episode.episode
+        when {
+            number == null -> strEpisode
+            season == null -> "$strEpisode $number"
+            else -> "S${season.toString().padStart(2, '0')}  E${number.toString().padStart(2, '0')}"
+        }
     }
 
     val primaryColor = com.nuvio.tv.Lagoon
@@ -963,7 +968,9 @@ private fun EpisodeCard(
                         )
                 ) {
                     Text(
-                        text = episodeCode,
+                        text = if (showProgress && !isWatched) {
+                            "$episodeCode   ·   ${(progressPercent.coerceIn(0f, 1f) * 100).toInt()}%"
+                        } else episodeCode,
                         style = episodeBadgeStyle,
                         color = if (isFocused) Color.Black else Color.White,
                         maxLines = 1
@@ -1235,7 +1242,7 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 metadataIconSize = NuvioTheme.spacing.lg,
                 imdbLogoWidth = 28.dp,
                 imdbLogoHeight = 14.dp,
-                progressBarHeight = 3.dp,
+                progressBarHeight = 4.dp,
                 statusBadgeSize = NuvioTheme.spacing.xxl,
                 statusIconSize = 20.dp,
                 statusBadgeInset = NuvioTheme.spacing.lg
@@ -1260,7 +1267,7 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 metadataIconSize = 15.dp,
                 imdbLogoWidth = 26.dp,
                 imdbLogoHeight = 13.dp,
-                progressBarHeight = 3.dp,
+                progressBarHeight = 4.dp,
                 statusBadgeSize = 28.dp,
                 statusIconSize = 18.dp,
                 statusBadgeInset = 14.dp
@@ -1285,7 +1292,7 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 metadataIconSize = 14.dp,
                 imdbLogoWidth = NuvioTheme.spacing.xl,
                 imdbLogoHeight = NuvioTheme.spacing.md,
-                progressBarHeight = 3.dp,
+                progressBarHeight = 4.dp,
                 statusBadgeSize = NuvioTheme.spacing.xl,
                 statusIconSize = NuvioTheme.spacing.lg,
                 statusBadgeInset = NuvioTheme.spacing.md
@@ -1310,7 +1317,7 @@ private fun rememberEpisodeCardMetrics(posterCardCornerRadiusDp: Int = 12): Epis
                 metadataIconSize = 13.dp,
                 imdbLogoWidth = 22.dp,
                 imdbLogoHeight = 11.dp,
-                progressBarHeight = 3.dp,
+                progressBarHeight = 4.dp,
                 statusBadgeSize = 22.dp,
                 statusIconSize = 14.dp,
                 statusBadgeInset = 10.dp

@@ -161,12 +161,14 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     reconcilePosterStatusObserversPipeline(emptyList())
     _fullCatalogRows.value = emptyList()
     hasRenderedFirstCatalog = false
-    trailerPreviewLoadingIds.clear()
+    trailerPreviewJob?.cancel()
+    trailerPreviewJob = null
+    activeTrailerFallback = null
     trailerPreviewNegativeCache.clear()
     trailerPreviewUrlsState.clear()
     trailerPreviewAudioUrlsState.clear()
     activeTrailerPreviewItemId = null
-    trailerPreviewRequestVersion = 0L
+    trailerPreviewRequestVersion++
     prefetchedExternalMetaIds.clear()
     externalMetaPrefetchInFlightIds.clear()
     externalMetaPrefetchJob?.cancel()

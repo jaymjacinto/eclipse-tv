@@ -470,11 +470,10 @@ internal fun SubtitleSelectionOverlay(
         }
 
         Column(verticalArrangement = Arrangement.Bottom) {
-            Text(
-                text = stringResource(R.string.subtitle_dialog_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                modifier = Modifier.padding(bottom = NuvioTheme.spacing.md)
+            com.nuvio.tv.ui.components.EclipseHeading(
+                stringResource(R.string.subtitle_dialog_title),
+                Modifier.padding(bottom = NuvioTheme.spacing.md),
+                languageItems.size.toString()
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -839,7 +838,7 @@ private fun SubtitleStyleRail(
                 Card(
                     onClick = { dispatchStyleEvent(PlayerEvent.OnShowSubtitleDelayOverlay) },
                     colors = overlayCardColors(selected = false),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(styleCardModifier)
@@ -1047,7 +1046,7 @@ private fun SubtitleStyleRail(
                 Card(
                     onClick = { dispatchStyleEvent(PlayerEvent.OnResetSubtitleDefaults) },
                     colors = overlayCardColors(selected = false),
-                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+                    shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
                     modifier = Modifier
                         .then(styleCardModifier)
                         .focusRequester(requireNotNull(focusRequesters[StyleFocusKey.Reset]))
@@ -1097,7 +1096,7 @@ private fun RailColumn(
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            color = NuvioTheme.colors.TextTertiary
+            color = com.nuvio.tv.Lagoon
         )
         content()
     }
@@ -1112,7 +1111,7 @@ private fun SubtitleLanguageCard(
     onMoveRight: (() -> Unit)?,
     onFocused: () -> Unit
 ) {
-    val textColor = if (isSelected) NuvioTheme.colors.OnSecondary else Color.White
+    val textColor = if (isSelected) Color(0xFF07101B) else Color.White
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val moveToOptionsKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 
@@ -1153,7 +1152,7 @@ private fun SubtitleLanguageCard(
                 }
             },
         colors = overlayCardColors(selected = isSelected),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
         border = overlayCardBorder(),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
@@ -1190,9 +1189,9 @@ private fun SubtitleOptionCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val titleColor = if (item.isSelected) NuvioTheme.colors.OnSecondary else Color.White
+    val titleColor = if (item.isSelected) Color(0xFF07101B) else Color.White
     val metaColor = if (item.isSelected) {
-        NuvioTheme.colors.OnSecondary.copy(alpha = 0.72f)
+        Color(0xFF07101B).copy(alpha = 0.72f)
     } else {
         NuvioTheme.colors.TextTertiary
     }
@@ -1249,7 +1248,7 @@ private fun SubtitleOptionCard(
                 }
             },
         colors = overlayCardColors(selected = item.isSelected),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
         border = overlayCardBorder(),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
@@ -1288,7 +1287,7 @@ private fun SubtitleOptionCard(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = NuvioTheme.colors.OnSecondary
+                    tint = Color(0xFF07101B)
                 )
             }
         }
@@ -1315,7 +1314,7 @@ private fun CountBadge(
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) NuvioTheme.colors.OnSecondary else NuvioTheme.colors.OnSecondary
+            color = if (selected) Color(0xFF07101B) else Color(0xFF07101B)
         )
     }
 }
@@ -1326,7 +1325,7 @@ private fun SourceChip(label: String, selected: Boolean = false) {
         modifier = Modifier
             .background(
                 if (selected) {
-                    NuvioTheme.colors.OnSecondary.copy(alpha = 0.14f)
+                    Color(0xFF07101B).copy(alpha = 0.14f)
                 } else {
                     Color.White.copy(alpha = 0.08f)
                 },
@@ -1336,7 +1335,7 @@ private fun SourceChip(label: String, selected: Boolean = false) {
                 if (selected) {
                     Modifier.border(
                         width = NuvioTheme.spacing.hairline,
-                        color = NuvioTheme.colors.OnSecondary.copy(alpha = 0.22f),
+                        color = Color(0xFF07101B).copy(alpha = 0.22f),
                         shape = RoundedCornerShape(999.dp)
                     )
                 } else {
@@ -1349,7 +1348,7 @@ private fun SourceChip(label: String, selected: Boolean = false) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) {
-                NuvioTheme.colors.OnSecondary.copy(alpha = 0.9f)
+                Color(0xFF07101B).copy(alpha = 0.9f)
             } else {
                 Color.White.copy(alpha = 0.78f)
             }
@@ -1442,7 +1441,7 @@ private fun StepperRow(
         Box(
             modifier = Modifier
                 .width(valueWidth)
-                .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(NuvioTheme.radii.md))
+                .background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(NuvioTheme.radii.xl))
                 .padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm),
             contentAlignment = Alignment.Center
         ) {
@@ -1504,7 +1503,7 @@ private fun StepperButton(
                 if (isFocused) {
                     Modifier.border(
                         NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                        RoundedCornerShape(NuvioTheme.radii.md)
+                        RoundedCornerShape(NuvioTheme.radii.xl)
                     )
                 } else {
                     Modifier
@@ -1522,7 +1521,7 @@ private fun StepperButton(
             contentColor = Color.White,
             focusedContentColor = Color.White
         ),
-        shape = IconButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = IconButtonDefaults.shape(shape = RoundedCornerShape(NuvioTheme.radii.xl)),
         scale = IconButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Icon(imageVector = icon, contentDescription = contentDescription)
@@ -1598,13 +1597,13 @@ private fun ToggleChip(
                 .then(switchSemantics)
         },
         colors = overlayCardColors(selected = isEnabled),
-        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.md)),
+        shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (isEnabled) NuvioTheme.colors.OnSecondary else Color.White,
+            color = if (isEnabled) Color(0xFF07101B) else Color.White,
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
         )
     }
@@ -1707,19 +1706,19 @@ private fun ColorChip(
 
 @Composable
 private fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
-    containerColor = if (selected) com.nuvio.tv.Lagoon else Color.Transparent,
-    focusedContainerColor = if (selected) com.nuvio.tv.Lagoon else Color.Transparent
+    containerColor = if (selected) com.nuvio.tv.Lagoon else Color(0x9C122130),
+    focusedContainerColor = if (selected) com.nuvio.tv.Lagoon else androidx.compose.ui.graphics.lerp(Color(0xFF07101B), com.nuvio.tv.Lagoon, .22f)
 )
 
 @Composable
 private fun overlayCardBorder() = CardDefaults.border(
     border = Border(
         border = BorderStroke(NuvioTheme.spacing.xxs, Color.Transparent),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
+        shape = RoundedCornerShape(NuvioTheme.radii.xl)
     ),
     focusedBorder = Border(
         border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-        shape = RoundedCornerShape(NuvioTheme.radii.md)
+        shape = RoundedCornerShape(NuvioTheme.radii.xl)
     )
 )
 

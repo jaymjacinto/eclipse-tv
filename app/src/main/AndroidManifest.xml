@@ -36,7 +36,7 @@
         android:allowBackup="false"
         android:banner="@drawable/eclipse_banner"
         android:icon="@drawable/eclipse_icon"
-        android:label="@string/eclipse_launcher_title"
+        android:label="${eclipseTitle}"
         android:largeHeap="true"
         android:extractNativeLibs="true"
         android:usesCleartextTraffic="true"
@@ -111,7 +111,7 @@
             android:enabled="true"
             android:exported="true"
             android:icon="@drawable/eclipse_icon"
-            android:label="@string/eclipse_launcher_title"
+            android:label="${eclipseTitle}"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -128,7 +128,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@drawable/eclipse_icon_arctic_blue"
-            android:label="@string/eclipse_launcher_title"
+            android:label="${eclipseTitle}"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -145,7 +145,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@drawable/eclipse_icon_emerald"
-            android:label="@string/eclipse_launcher_title"
+            android:label="${eclipseTitle}"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -162,7 +162,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@drawable/eclipse_icon_rose_gold"
-            android:label="@string/eclipse_launcher_title"
+            android:label="${eclipseTitle}"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -179,7 +179,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@drawable/eclipse_icon_copper"
-            android:label="@string/eclipse_launcher_title"
+            android:label="${eclipseTitle}"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
@@ -196,7 +196,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@drawable/eclipse_icon_graphite"
-            android:label="@string/eclipse_launcher_title"
+            android:label="${eclipseTitle}"
             android:launchMode="singleTop"
             android:theme="@style/Theme.MyApplication.Launcher">
             <intent-filter>
