@@ -124,6 +124,24 @@ class EclipseCloud @Inject constructor(
           catch (_: Exception) { null }
     }
 
+    // Independent namespace keeps 1.2.x appearance snapshots readable. Never upload
+    // playlists, addresses, credentials, viewing history or the device visibility toggle.
+    internal suspend fun livePreferences(style: EclipseStyle, upload: com.nuvio.tv.live.Choices?): com.nuvio.tv.live.Choices {
+        val platform = "eclipse_live_prefs_1"
+        val before = pull(style,platform)
+        if (upload != null) {
+            require(upload.valid())
+            val json = Json.encodeToJsonElement(upload).jsonObject
+            require(json.toString().length <= 64000)
+            push(style,platform,json,before?.updatedAt)
+            check(pull(style,platform)?.settingsJson == json)
+            return upload
+        }
+        val doc = before?.settingsJson ?: throw NoSuchElementException()
+        require(doc.toString().length <= 64000)
+        return Json.decodeFromJsonElement<com.nuvio.tv.live.Choices>(doc).also { require(it.valid()) }
+    }
+
     internal suspend fun inspect(style: EclipseStyle) = execute(style,null,null)
 
     internal suspend fun sync(style: EclipseStyle, action: SyncAction = SyncAction.MERGE,
@@ -317,5 +335,8 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
             }
         }
     }
-    CompositionLocalProvider(LocalStyle provides style, LocalEclipseCloud provides service, content = content)
+    val live = remember(style) { com.nuvio.tv.live.LiveStore(context.applicationContext, style) }
+    DisposableEffect(live) { onDispose { live.close() } }
+    CompositionLocalProvider(LocalStyle provides style, LocalEclipseCloud provides service,
+        com.nuvio.tv.live.LocalLive provides live, content = content)
 }

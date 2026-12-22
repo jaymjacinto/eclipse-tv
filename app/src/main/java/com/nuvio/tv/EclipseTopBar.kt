@@ -83,20 +83,8 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
                 else -> false
             }
         }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Keep the wordmark's space reserved. Moving focus between tabs must
-        // neither reposition the navigation targets nor retrigger the fade.
-        val showBrand = inside && enabled && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-        val brandAlpha = androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (showBrand) 1f else 0f,
-            animationSpec = androidx.compose.animation.core.tween(
-                durationMillis = com.nuvio.tv.ui.screens.home.Look.duration(if (showBrand) 210 else 250),
-                easing = androidx.compose.animation.core.FastOutSlowInEasing
-            ),
-            label = "Navigation wordmark"
-        )
-        com.nuvio.tv.ui.components.BrandWordmark(
-            Modifier.width(131.dp).height(28.dp).graphicsLayer { alpha = brandAlpha.value }
-        )
+        // The brand belongs to the bar and must remain visible independently of D-pad focus.
+        com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(131.dp).height(28.dp))
         Spacer(Modifier.width(12.dp))
         Row(
             Modifier.weight(1f)

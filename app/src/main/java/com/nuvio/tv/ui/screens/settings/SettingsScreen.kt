@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.filled.BugReport
@@ -131,6 +132,7 @@ private sealed interface ExperienceModeLoadState {
 
 @Composable
 private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec = when (category) {
+    SettingsCategory.LIVE_TV -> SettingsSectionSpec(category, "Live TV", androidx.compose.material.icons.Icons.Default.LiveTv, destination = SettingsSectionDestination.Inline)
     SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, stringResource(R.string.settings_account), Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PROFILES -> SettingsSectionSpec(category, stringResource(R.string.settings_profiles), Icons.Default.People, destination = SettingsSectionDestination.Inline)
     SettingsCategory.ECLIPSE_SYNC -> SettingsSectionSpec(category, "Eclipse Sync", Icons.Default.Sync, destination = SettingsSectionDestination.External)
@@ -196,6 +198,14 @@ fun SettingsScreen(
 
     var opened by rememberSaveable(com.nuvio.tv.LocalSettingsHome.current, com.nuvio.tv.LocalViewerId.current) { mutableStateOf<String?>(null) }
     var last by rememberSaveable { mutableStateOf<String?>(null) }
+    val live = com.nuvio.tv.live.LocalLive.current
+    LaunchedEffect(live) {
+        if (live.openSetup) {
+            live.openSetup=false
+            last=SettingsCategory.LIVE_TV.name
+            opened=SettingsCategory.LIVE_TV.name
+        }
+    }
     val current = visibleSections.firstOrNull { it.category.name == opened }
     EclipseSettingsFrame(showBuiltInHeader) {
         // Keep the Accounts grid mounted so Back returns to the same focused tile.
@@ -278,6 +288,7 @@ private fun SettingsDetailPane(
 ) {
     when (selectedCategory) {
         SettingsCategory.ECLIPSE_SYNC -> error("Sync is presented over the Accounts grid")
+        SettingsCategory.LIVE_TV -> com.nuvio.tv.live.LiveSettings()
         SettingsCategory.STARTUP -> EclipseStartupSettings(isEssentialMode)
         SettingsCategory.EXPERIENCE -> EssentialAdvancedSettingsContent(
             experienceModeViewModel = experienceModeViewModel,

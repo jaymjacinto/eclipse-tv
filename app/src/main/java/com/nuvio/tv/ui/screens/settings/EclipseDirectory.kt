@@ -37,6 +37,7 @@ private fun SettingsCategory.hint() = when(this) {
     SettingsCategory.TRACKING -> "History & watchlists"
     SettingsCategory.WATCH_PARTY -> "Watch with friends"
     SettingsCategory.INTEGRATION -> "Metadata & linked services"
+    SettingsCategory.LIVE_TV -> "Channels, guide & playback"
     SettingsCategory.ACCOUNT -> "Sign-in & sync"
     SettingsCategory.ECLIPSE_SYNC -> "Sync this profile’s appearance"
     SettingsCategory.PROFILES -> "Manage viewers"
@@ -61,6 +62,7 @@ internal fun EclipseSettingsFrame(header: Boolean, content: @Composable () -> Un
 
 private fun graphic(name:String) = when(name) {
     "Appearance" -> Icons.Outlined.Palette to "Theme, cards & layout"
+    "Live TV" -> Icons.Outlined.LiveTv to "Playlists, guide & playback"
     "Playback" -> Icons.Outlined.PlayCircleOutline to "Video, audio & subtitles"
     "Home & Collections" -> Icons.Outlined.Layers to "Rows & artwork"
     "Accounts" -> Icons.Outlined.PeopleOutline to "Profiles & sync"
@@ -110,9 +112,11 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
             }
             Spacer(Modifier.height(16.dp))
             val cols = if(count <= 2 || count == 4) 2 else 3
+            val scroll = key(parent?.first) { rememberScrollState() }
+            Column(Modifier.weight(1f).verticalScroll(scroll)) {
             repeat((count + cols - 1) / cols) { r ->
                 if(r > 0) Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth().weight(1f,fill=false).heightIn(max=166.dp),
+                Row(Modifier.fillMaxWidth().height(154.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     repeat(cols) { c ->
                         val i = r*cols+c
@@ -135,7 +139,12 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
                     }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(8.dp))
+            }
+            if (count > 6) {
+                Text(if (scroll.canScrollForward) "↓   More settings" else "↑   Previous settings",
+                    color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
     }
     LaunchedEffect(parent) {

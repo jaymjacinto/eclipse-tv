@@ -1231,6 +1231,18 @@ private fun PlaybackNavHost(
             )
         }
 
+        composable(Screen.LiveTV.route) {
+            com.nuvio.tv.live.LiveScreen {
+                // Settings is a sibling tab. Saving it on top of Live TV would
+                // restore the settings panel when the viewer returns to the guide.
+                navController.navigate(Screen.Settings.route) {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+
         composable(Screen.CollectionHub.route) {
             com.nuvio.tv.ui.screens.collection.CollectionCarousel { parentId, folderId ->
                 navController.navigate(Screen.FolderDetail.createRoute(parentId, folderId))

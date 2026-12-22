@@ -163,13 +163,13 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = if (uiPreview) "tv.eclipse.preview.sync124" else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sync Beta" else "Eclipse TV"
+        applicationId = if (uiPreview) "tv.eclipse.preview.live130" else "com.jaymjacinto.eclipse.tv"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Live Preview" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1133
-        versionName = "1.2.4"
+        versionCode = if (uiPreview) 1136 else 1133
+        versionName = if (uiPreview) "1.3.0-preview.3" else "1.2.4"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -338,7 +338,7 @@ android {
 
     splits {
         abi {
-            isEnable = !buildingAppBundle
+            isEnable = !buildingAppBundle && !uiPreview
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isUniversalApk = true
@@ -400,7 +400,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.sync124" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
+        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.live130" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
@@ -638,6 +638,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     testImplementation("io.mockk:mockk:1.13.12")
+    testImplementation("net.sf.kxml:kxml2:2.3.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:5.3.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation(libs.androidx.compose.ui.test.manifest)

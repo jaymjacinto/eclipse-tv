@@ -12,6 +12,7 @@ fun main() {
         check(opensSettingsGroup(accounts.first,accounts.second.size))
         check(accounts.second.count { it == SettingsCategory.ECLIPSE_SYNC } == 1)
         check(SettingsCategory.STARTUP in flat)
+        check(groups.single { it.first == "Live TV" }.second == listOf(SettingsCategory.LIVE_TV))
         check((SettingsCategory.PROFILES in flat) == (mask and 1 != 0))
         check((SettingsCategory.ACCOUNT in flat) == (mask and 1 != 0))
         check((SettingsCategory.WATCH_PARTY in flat) == (mask and 8 != 0))

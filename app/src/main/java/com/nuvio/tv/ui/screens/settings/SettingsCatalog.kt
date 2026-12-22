@@ -19,6 +19,7 @@ internal enum class SettingsCategory(val group: SettingsRailGroup) {
     PLAYBACK(SettingsRailGroup.WATCH),
     INTEGRATION(SettingsRailGroup.SERVICES),
     TRACKING(SettingsRailGroup.SERVICES),
+    LIVE_TV(SettingsRailGroup.SERVICES),
     ADVANCED(SettingsRailGroup.SYSTEM),
     STARTUP(SettingsRailGroup.SYSTEM),
     ABOUT(SettingsRailGroup.SYSTEM),
@@ -52,6 +53,7 @@ internal fun eclipseGroups(visible: Collection<SettingsCategory>) = listOf(
     "Home & Collections" to listOf(SettingsCategory.LAYOUT, SettingsCategory.CONTENT_DISCOVERY),
     "Accounts" to listOf(SettingsCategory.ACCOUNT, SettingsCategory.PROFILES, SettingsCategory.ECLIPSE_SYNC, SettingsCategory.WATCH_PARTY),
     "Connections" to listOf(SettingsCategory.INTEGRATION, SettingsCategory.TRACKING),
+    "Live TV" to listOf(SettingsCategory.LIVE_TV),
     "System" to listOf(SettingsCategory.STARTUP, SettingsCategory.ADVANCED, SettingsCategory.ABOUT, SettingsCategory.DEBUG, SettingsCategory.EXPERIENCE)
 ).map { (title, items) -> title to items.filter { it in visible } }.filter { it.second.isNotEmpty() }
 
