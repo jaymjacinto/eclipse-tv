@@ -19,7 +19,21 @@ class AmbientIdleController {
         _lastInteractionAt.value = SystemClock.uptimeMillis()
     }
 
+    // The guide and full-screen player can briefly overlap when switching surfaces.
+    // Give each visible surface its own token. All calls run on the UI thread.
+    private val liveSurfaces = mutableSetOf<Any>()
+
+    internal fun setLivePlayback(token: Any, active: Boolean) {
+        if (active) {
+            if (liveSurfaces.add(token) && _isShowing.value) dismiss()
+        } else if (liveSurfaces.remove(token) && liveSurfaces.isEmpty()) {
+            // Give a viewer a fresh idle period after pausing or leaving Live TV.
+            onInteraction()
+        }
+    }
+
     fun show() {
+        if (liveSurfaces.isNotEmpty()) return
         _isShowing.value = true
     }
 

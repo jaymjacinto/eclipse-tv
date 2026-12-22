@@ -1,3 +1,39 @@
+# Eclipse TV 1.3.0 · Build 1152
+
+**Live TV comes to Eclipse TV.** Browse the schedule while your channel keeps playing. Press OK to tune in or hold OK for channel options. The guide and full-screen player share one stream.
+
+### Set up Live TV
+
+1. Open **Settings → Live TV**, turn on **Show Live TV** and select **Sources**.
+2. Add your M3U playlist or Xtream Codes account. If you have additional XMLTV guides, add each as a separate source. Eclipse includes no channels or subscriptions.
+3. Open **Channels & groups** to move or hide multiple provider groups. In **Guide & display**, adjust row size, text and colors. **Hide unlisted channels** removes entire rows that have no current program.
+
+### Find more program artwork
+
+Eclipse prioritizes current listings in large guides, checks for posters from other airings and skips broken image links. Open **Sources → Guide artwork coverage** to see which feeds supply images. Optional Cinemeta, TVmaze and TMDB lookups can share program titles or IDs with those services. You can turn them on or off under **Guide & display → Program artwork**. Artwork availability varies.
+
+### Watch with the remote
+
+With playback controls closed, use **Up/Down** to change channels, **Left** for the compact guide and **Right** for the previous channel. Press **OK** to see controls. **Back** closes the current panel first. Pause and seeking depend on the stream.
+
+### Performance and updates
+
+Eclipse reuses the guide index, cancels outdated searches and keeps cached images visible during background checks. You can reopen the update notes in **Settings → About**.
+
+### Install or update
+
+**Already using 1.2.3 or 1.2.4?** Install the update over your existing app. Keep your current installation and data in place. Eclipse 1.2.2 and preview builds use separate packages.
+
+[Download the signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1152.apk) · [Downloader code 9396881](https://aftv.news/9396881) · [Matching source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.3.0-1152-source.zip)
+
+Build **1152** · Android package `com.jaymjacinto.eclipse.tv`
+
+APK SHA-256 `ebdf66674e63effd8abf1f1c971e8ff59a7c66943f3e50e82b0ca61c024cf930`
+
+Live TV is adapted from [Nuvio + IPTV by homelessbrian and contributors](https://github.com/homelessbrian/NuvioPlusIPTV). Eclipse TV uses Trakt but is not endorsed or certified by Trakt.
+
+---
+
 # Eclipse TV 1.2.4 · Build 1133
 
 Find **Eclipse Sync** under **Settings → Accounts** on every profile. The comparison shows the settings on this TV alongside the saved copy. You can choose colors and backgrounds, Home cards, Collections, and navigation and motion separately.

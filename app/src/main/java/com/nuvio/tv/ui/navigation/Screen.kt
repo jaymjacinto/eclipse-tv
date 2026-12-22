@@ -173,6 +173,7 @@ sealed class Screen(val route: String) {
         }
     }
 
+    data object LiveTV : Screen("live_tv")
     data object CollectionHub : Screen("collection_hub")
     data object Collections : Screen("collections")
 

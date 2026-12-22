@@ -25,6 +25,12 @@ import com.nuvio.tv.EclipseChoice
 import com.nuvio.tv.Lagoon
 import com.nuvio.tv.LocalViewer
 
+// A remote selection can replace the current subtree before the next frame.
+// Retry only while the requesting screen is still in composition.
+internal fun FocusRequester.trySettingsFocus():Boolean = try {
+    requestFocus()
+} catch(_:IllegalStateException){ false }
+
 private val paper = Color(0xFFF4F7FC)
 private val muted = Color(0xFFADBDCB)
 private val ink = Color(0xFF07101B)
@@ -37,6 +43,7 @@ private fun SettingsCategory.hint() = when(this) {
     SettingsCategory.TRACKING -> "History & watchlists"
     SettingsCategory.WATCH_PARTY -> "Watch with friends"
     SettingsCategory.INTEGRATION -> "Metadata & linked services"
+    SettingsCategory.LIVE_TV -> "Channels, guide & playback"
     SettingsCategory.ACCOUNT -> "Sign-in & sync"
     SettingsCategory.ECLIPSE_SYNC -> "Sync this profile’s appearance"
     SettingsCategory.PROFILES -> "Manage viewers"
@@ -61,6 +68,7 @@ internal fun EclipseSettingsFrame(header: Boolean, content: @Composable () -> Un
 
 private fun graphic(name:String) = when(name) {
     "Appearance" -> Icons.Outlined.Palette to "Theme, cards & layout"
+    "Live TV" -> Icons.Outlined.LiveTv to "Playlists, guide & playback"
     "Playback" -> Icons.Outlined.PlayCircleOutline to "Video, audio & subtitles"
     "Home & Collections" -> Icons.Outlined.Layers to "Rows & artwork"
     "Accounts" -> Icons.Outlined.PeopleOutline to "Profiles & sync"
@@ -78,7 +86,7 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
     var anchor by rememberSaveable { mutableStateOf("") }
     val parent = groups.firstOrNull { it.first == nested }
     BackHandler(parent != null) { nested = "" }
-    val first = remember(parent) { FocusRequester() }
+    val first = remember(parent?.first) { FocusRequester() }
     val expanded = LocalSidebarExpanded.current
     val entry = Modifier.focusRequester(first).then(if (content != FocusRequester.Default) Modifier.focusRequester(content) else Modifier)
     val up = Modifier.onPreviewKeyEvent { e ->
@@ -110,15 +118,18 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
             }
             Spacer(Modifier.height(16.dp))
             val cols = if(count <= 2 || count == 4) 2 else 3
+            val scroll = key(parent?.first) { rememberScrollState() }
+            key(parent?.first) {
+            Column(Modifier.weight(1f).verticalScroll(scroll)) {
             repeat((count + cols - 1) / cols) { r ->
                 if(r > 0) Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth().weight(1f,fill=false).heightIn(max=166.dp),
+                Row(Modifier.fillMaxWidth().height(154.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     repeat(cols) { c ->
                         val i = r*cols+c
                         if(i >= count) Spacer(Modifier.weight(1f)) else {
-                            val spec = destinations?.get(i)?.let { byId.getValue(it) }
-                            val name = spec?.title ?: groups[i].first
+                            val spec = destinations?.getOrNull(i)?.let { byId[it] }
+                            val name = spec?.title ?: groups.getOrNull(i)?.first.orEmpty()
                             val art = if (spec == null && name == "Accounts" && SettingsCategory.ACCOUNT !in byId)
                                 Icons.Outlined.PeopleOutline to "Profile sync" else graphic(name)
                             DashboardTile(name, spec?.category?.hint() ?: art.second, spec?.icon ?: art.first,
@@ -135,11 +146,20 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
                     }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(8.dp))
+            }
+            }
+            if (count > 6) {
+                Text(if (scroll.canScrollForward) "↓   More settings" else "↑   Previous settings",
+                    color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
         }
     }
-    LaunchedEffect(parent) {
-        if (!expanded) { withFrameNanos { }; first.requestFocus() }
+    LaunchedEffect(first,expanded) {
+        if(!expanded) repeat(4) {
+            withFrameNanos { }
+            if(first.trySettingsFocus())return@LaunchedEffect
+        }
     }
 }
 
@@ -170,7 +190,7 @@ private fun DashboardTile(name:String, subtitle:String, icon:androidx.compose.ui
 @Composable
 internal fun EclipseTopic(spec: SettingsSectionSpec, group: String, close: () -> Unit, detail: @Composable () -> Unit) {
     val entry = remember { FocusRequester() }
-    var entered by remember { mutableStateOf(false) }
+    var entered by remember(spec.category) { mutableStateOf(false) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
         Column(Modifier.width(184.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EclipseChoice("‹  All settings") { close() }
@@ -179,13 +199,15 @@ internal fun EclipseTopic(spec: SettingsSectionSpec, group: String, close: () ->
             Text(group.uppercase(), color = Lagoon, fontSize = 12.sp, letterSpacing = 1.6.sp)
             Text(spec.category.hint(), fontSize = 19.sp, lineHeight = 25.sp, color = paper)
         }
-        Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.hasFocus) entered = true }
+        Box(Modifier.weight(1f).fillMaxHeight().onFocusChanged { entered = it.hasFocus }
             .focusRequester(entry).focusGroup()) { detail() }
     }
-    LaunchedEffect(Unit) {
-        repeat(12) {
+    val barOpen=LocalSidebarExpanded.current
+    LaunchedEffect(spec.category,barOpen) {
+        if(barOpen)return@LaunchedEffect
+        repeat(8) {
             withFrameNanos { }
-            if (entered || entry.requestFocus()) return@LaunchedEffect
+            if (entered || entry.trySettingsFocus()) return@LaunchedEffect
         }
     }
 }

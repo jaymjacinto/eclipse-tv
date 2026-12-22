@@ -1,0 +1,310 @@
+// Nuvio + IPTV by homelessbrian and contributors, GPL-3.0. Eclipse integration 2026-12-21. See LIVE-TV-PORT.md.
+package com.nuvio.tv.livetv.ui
+
+import android.content.Context
+import androidx.compose.runtime.*
+import com.nuvio.tv.live.*
+import com.nuvio.tv.livetv.model.*
+import com.nuvio.tv.livetv.player.LiveTvPlaybackController
+import com.nuvio.tv.livetv.data.CatchupUrlBuilder
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+enum class LiveMenuStyle { CLASSIC, MODERN, MODERN_BLUR }
+data class LiveTvUiState(
+    val groups: List<ChannelGroup> = emptyList(),
+    val selectedGroupId: String = ChannelGroup.ALL,
+    val channels: List<LiveChannel> = emptyList(),
+    val allVisibleChannels: List<LiveChannel> = emptyList(),
+    val hasSources: Boolean = true,
+    val searchQuery: String = "",
+    /** Non-special groups in the order shown, used when the user moves a group. */
+    val orderableGroupIds: List<String> = emptyList(),
+    val customGroups: List<ChannelGroup> = emptyList(),
+    /** Where "back" and fallbacks go: All channels, or the first group when that's hidden. */
+    val defaultGroupId: String = ChannelGroup.ALL
+) {
+    /** The group to switch to so [channel] is in the list. */
+    fun groupFor(channel: LiveChannel): String =
+        if (groups.any { it.id == ChannelGroup.ALL }) ChannelGroup.ALL else channel.groupId
+}
+
+internal data class LiveTvStatus(val loading:Boolean, val message:String?)
+
+// Eclipse owns source credentials and profile lifecycle. Adapt only the visible
+// rows to Nuvio + IPTV models. No extra copy of a large lineup or XMLTV guide.
+internal fun Channel.toLive(index:Int, cfg:Choices):LiveChannel {
+    val id="list:"+main.group
+    return LiveChannel(key,"local","Live TV",cfg.channelNames[key] ?: displayLabel(main.name),main.id,main.alias,
+        logo,id,cfg.groupNames[id] ?: main.group,numberAt(index,cfg),
+        main.url,main.headers,sources.drop(1).map { it.url to it.headers },
+        logoBackups=sources.mapNotNull { it.logo }.filter { it!=logo }.distinct().take(3),
+        stationId=station?.id,guideName=station?.name)
+}
+internal fun Channel.numberAt(index:Int, cfg:Choices) =
+    cfg.channelNumbers[key] ?: main.number.toIntOrNull() ?: (index+1)
+
+internal class ChannelRows(val group:Group, private val cfg:Choices, private val offset:Int=0):AbstractList<LiveChannel>() {
+    override val size get()=group.rows.size
+    fun numbered(number:Int):LiveChannel? {
+        group.rows.forEachIndexed { i,c -> if(c.numberAt(i+offset,cfg)==number) return get(i) }
+        return null
+    }
+    // Reuse only the visible window. Never materialize the entire playlist for lazy keys.
+    private val window=arrayOfNulls<LiveChannel>(48)
+    private val indices=IntArray(48){-1}
+    override fun get(index:Int):LiveChannel {
+        val slot=index%window.size
+        if(indices[slot]!=index){
+            window[slot]=group.rows[index].toLive(index+offset,cfg)
+            indices[slot]=index
+        }
+        return window[slot]!!
+    }
+    override fun equals(other:Any?)=this===other
+    override fun hashCode()=System.identityHashCode(this)
+}
+// Search scans provider rows off the main thread. Only visible hits need UI models.
+internal class SearchRows(private val rows:ChannelRows, private val hits:IntArray,override val size:Int):AbstractList<LiveChannel>() {
+    override fun get(index:Int):LiveChannel {
+        if(index !in indices) throw IndexOutOfBoundsException()
+        return rows[hits[index]]
+    }
+    fun position(key:String?):Int {
+        val original=rows.group.index(key)
+        if(original<0) return -1
+        return hits.binarySearch(original,0,size).let { if(it<0) -1 else it }
+    }
+    override fun equals(other:Any?)=this===other
+    override fun hashCode()=System.identityHashCode(this)
+}
+
+internal fun searchRows(group:Group, prefs:Choices, term:String, offset:Int, checkActive:()->Unit):List<LiveChannel> {
+    if(term.isBlank()) return emptyList()
+    val hits=IntArray(group.rows.size)
+    var count=0
+    group.rows.forEachIndexed { i,c ->
+        if(i%64==0) checkActive()
+        if((prefs.channelNames[c.key] ?: c.main.name).contains(term,true) ||
+            (prefs.channelNumbers[c.key]?.toString() ?: c.main.number)==term ||
+            c.shows.any { it.title.contains(term,true) }) hits[count++]=i
+    }
+    return SearchRows(ChannelRows(group,prefs,offset),hits,count)
+}
+
+internal fun List<LiveChannel>.position(key:String?):Int =
+    if(this is ChannelRows) group.index(key) else if(this is SearchRows) position(key) else indexOfFirst { it.key==key }
+
+internal class Listings(private val all:Group?) {
+    private val recent=object:LinkedHashMap<String,List<EpgProgram>>(64,0.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,List<EpgProgram>>?)=size>64
+    }
+    operator fun get(key:String):List<EpgProgram>? {
+        val group=all ?: return null
+        return recent.getOrPut(key) {
+            group.rows.getOrNull(group.index(key))?.shows.orEmpty().map {
+                EpgProgram(it.start,it.end,it.title,description=it.description.ifBlank{null},
+                    icon=it.artwork.ifBlank{null},alternateArt=it.alternateArt.ifBlank{null},category=it.category.ifBlank{null},episode=it.episode.ifBlank{null})
+            }
+        }
+    }
+}
+
+internal class LiveTvViewModel(context:Context,private val store:LiveStore,private val scope:CoroutineScope) {
+    val playback=LiveTvPlaybackController(context)
+    val playbackState=playback.state
+    val now=MutableStateFlow(System.currentTimeMillis())
+    private var selected by mutableStateOf(if(store.options.rememberGroup) store.lastGroup else "all")
+    private var query by mutableStateOf("")
+    private var search by mutableStateOf<List<LiveChannel>>(emptyList())
+    private var searchJob:Job?=null
+    private var autoStarted=false
+    private var returning=false
+    val menuStyle=MutableStateFlow(LiveMenuStyle.CLASSIC)
+    private val cfg get()=store.options
+    private val all get()=store.directory.firstOrNull{it.key=="all"}
+    private fun <T> observe(read:()->T)=snapshotFlow(read).stateIn(scope,SharingStarted.Eagerly,read())
+    val settings=observe { LiveTvSettings(showChannelNumbers=cfg.numbers,showChannelLogos=cfg.logos,
+        showPreview=cfg.preview,showProgramDetails=cfg.details,compactRows=cfg.density==0,
+        rowDensity=cfg.density,guideText=cfg.textSize,logoSize=cfg.logoSize,pinned=cfg.pinned,autoPlayLastChannel=cfg.startup==1,openFullscreenOnSelect=true,
+        infoBannerSeconds=listOf(3,4,8)[cfg.duration],autoReconnect=cfg.retry,solidHighlight=false,
+        resumeLastInPreview=cfg.startup==0 && cfg.preview,rememberLastGroup=cfg.rememberGroup) }
+    val userState=observe { LiveUserState(hiddenChannels=cfg.hidden,hiddenGroups=cfg.hiddenGroups,
+        favorites=cfg.favorites,recent=store.recent,lastChannelKey=store.recent.firstOrNull(),
+        previousChannelKey=store.recent.getOrNull(1),lastGroupId=selected,
+        epgOverrides=cfg.matches.mapValues { EpgAssignment("guide",it.value) }) }
+    val status=observe { LiveTvStatus(store.busy && store.directory.isEmpty(),store.status.ifBlank{null}) }
+    val programs=snapshotFlow{all}.map{Listings(it)}.stateIn(scope,SharingStarted.Eagerly,Listings(all))
+    val epgSources=snapshotFlow { store.stations }.mapLatest { stations ->
+        withContext(Dispatchers.Default) {
+            if(stations.isEmpty()) emptyList() else listOf(EpgSourceChannels("guide","XMLTV","Guide",
+                stations.map { EpgChannelEntry(it.id,listOf(it.name),it.icon) }))
+        }
+    }.stateIn(scope,SharingStarted.WhileSubscribed(0),emptyList())
+    fun autoMatch(key:String):EpgAssignment? {
+        val g=all ?: return null
+        return g.rows.getOrNull(g.index(key))?.station?.let{EpgAssignment("guide",it.id)}
+    }
+    private val menu by derivedStateOf {
+        val groups=store.directory
+        val builtIns=listOf("favorites" to "Favorites","recent" to "Recent","all" to "All channels","sports" to "Live & upcoming")
+        val shortcuts=builtIns.map { (id,name) ->
+            val count=if(store.opening?.groupKey==id)store.opening?.total else groups.firstOrNull { it.key==id }?.rows?.size
+            ChannelGroup(id,name,count ?: 0,true)
+        }
+        val items=shortcuts + groups.filter { it.key.startsWith("list:") || it.key.startsWith("custom:") }.map { ChannelGroup(it.key,cfg.groupNames[it.key] ?: if(it.key.startsWith("list:")) displayLabel(it.title,true) else it.title,
+            if(it.key==store.opening?.groupKey) store.opening?.total ?: it.rows.size else it.rows.size,
+            !it.key.startsWith("list:") && !it.key.startsWith("custom:")) }
+        Triple(listOf(ChannelGroup(ChannelGroup.SEARCH,"Search",0,true))+items,
+            items.filterNot{it.special}.map{it.id},items.filter{it.id.startsWith("custom:")})
+    }
+    private val allRows by derivedStateOf { all?.let {ChannelRows(it,cfg,store.opening?.offset ?: 0)} }
+    val uiState=observe {
+        val groups=store.directory
+        val offset=store.opening?.offset ?: 0
+        val group=groups.firstOrNull { it.key==selected } ?: if(selected in listOf("favorites","recent","sports")) Group(selected,"",emptyList()) else all
+        val isSearch=selected==ChannelGroup.SEARCH
+        val (items,order,custom)=menu
+        val full=allRows ?: emptyList()
+        LiveTvUiState(items,
+            if(isSearch) selected else group?.key ?: "all",
+            if(isSearch) search else if(group===all) full else group?.let {ChannelRows(it,cfg,offset)} ?: emptyList(),
+            full,!store.ready || store.sources.any{!it.onlyGuide},query,
+            order,custom)
+    }
+    init {
+        scope.launch { while(isActive){now.value=System.currentTimeMillis();store.checkListingChanges(now.value);delay(60_000L - Math.floorMod(now.value,60_000L))} }
+        scope.launch {settings.collect { playback.autoReconnect=it.autoReconnect }}
+        scope.launch { snapshotFlow{all}.collect { if(selected==ChannelGroup.SEARCH) setSearchQuery(query) } }
+    }
+    fun selectGroup(id:String) {
+        selected=id
+        if(id!=ChannelGroup.SEARCH) {
+            searchJob?.cancel()
+            search=emptyList()
+            store.lastGroup=id
+        } else if(query.isNotBlank()) runSearch()
+    }
+    fun setSearchQuery(q:String) {
+        query=q.trim()
+        selected=ChannelGroup.SEARCH
+        runSearch()
+    }
+    private fun runSearch() {
+        searchJob?.cancel()
+        search=emptyList()
+        val group=all ?: return
+        val prefs=cfg
+        val term=query
+        if(term.isBlank())return
+        val offset=store.opening?.offset ?: 0
+        searchJob=scope.launch {
+            delay(85)
+            search=withContext(Dispatchers.Default) {
+                searchRows(group,prefs,term,offset) { ensureActive() }
+            }
+        }
+    }
+    val savedKey get()=if(cfg.startup==2)null else store.lastSelection ?: store.recent.firstOrNull()
+    fun rememberRow(rows:List<LiveChannel>,index:Int) {
+        if(rows is ChannelRows && rows.group.key==selected) store.rememberPosition(rows.group,index)
+    }
+    val pictureMode get()=cfg.pictureMode
+    fun setPictureMode(mode:Int) { store.change(cfg.copy(pictureMode=mode)) }
+    fun preview(channel:LiveChannel) {
+        playback.play(channel)
+        val g=all ?: return
+        g.rows.getOrNull(g.index(channel.key))?.let { store.tune(it) }
+        val group=store.directory.firstOrNull{it.key==selected && it.index(channel.key)>=0} ?: g
+        store.rememberPosition(group,group.index(channel.key))
+    }
+    fun channelsWithHidden():List<LiveChannel> {
+        val visible=uiState.value.channels
+        val hidden=store.lineup.asSequence().filter { it.key in cfg.hidden &&
+            (selected=="all" || selected.removePrefix("list:") in it.groups ||
+                selected=="favorites" && it.key in cfg.favorites || selected=="recent" && it.key in store.recent ||
+                it.key in cfg.custom[selected.removePrefix("custom:")].orEmpty()) }.map{it.toLive(0,cfg)}.toList()
+        if(hidden.isEmpty()) return visible
+        return object:AbstractList<LiveChannel>() {
+            override val size=visible.size+hidden.size
+            override fun get(index:Int)=if(index<visible.size)visible[index] else hidden[index-visible.size]
+        }
+    }
+    fun saveVisibility(rows:List<LiveChannel>,hidden:Set<String>){
+        val keys=rows.mapTo(hashSetOf()){it.key}
+        store.change(cfg.copy(hidden=(cfg.hidden-keys)+(hidden intersect keys)))
+    }
+    fun markFullscreenOpened(){returning=true}
+    fun consumeReturningFromFullscreen()=returning.also{returning=false}
+    fun toggleFavorite(c:LiveChannel)=store.change(cfg.copy(favorites=cfg.favorites.flip(c.key)))
+    fun moveFavorite(c:LiveChannel,d:Int)=store.change(cfg.copy(favorites=cfg.favorites.move(c.key,d)))
+    fun moveChannel(c:LiveChannel,d:Int){
+        if(store.opening!=null) return
+        val g=all ?: return
+        val i=g.index(c.key)
+        if(i<0 || i+d !in g.rows.indices || maxOf(i,i+d)>=1500) return
+        store.change(cfg.copy(order=g.rows.take(maxOf(i+1,i+d+1,cfg.order.size)).map{it.key}.move(c.key,d)))
+    }
+    fun hideChannel(c:LiveChannel)=store.change(cfg.copy(hidden=cfg.hidden+c.key))
+    fun hideGroup(id:String){
+        store.change(cfg.copy(hiddenGroups=cfg.hiddenGroups+id))
+        if(selected==id)selectGroup("all")
+    }
+    fun refresh()=store.refresh()
+    fun fullEpgScan()=store.refreshGuide()
+    fun setChannelEpg(c:LiveChannel,source:String,id:String){
+        if(source=="guide")store.change(cfg.copy(matches=cfg.matches+(c.key to id)))
+    }
+    fun resetChannelEpg(c:LiveChannel)=store.change(cfg.copy(matches=cfg.matches-c.key))
+    fun renameChannel(c:LiveChannel,name:String)=store.change(cfg.copy(channelNames=if(name.isBlank())cfg.channelNames-c.key else cfg.channelNames+(c.key to name.take(160))))
+    fun setChannelNumber(c:LiveChannel,n:Int?)=store.change(cfg.copy(channelNumbers=if(n==null || n<=0)cfg.channelNumbers-c.key else cfg.channelNumbers+(c.key to n)))
+    fun renameGroup(id:String,name:String)=store.change(cfg.copy(groupNames=if(name.isBlank())cfg.groupNames-id else cfg.groupNames+(id to name.take(90))))
+    fun moveGroup(id:String,delta:Int)=store.change(cfg.copy(categoryOrder=uiState.value.orderableGroupIds.move(id,delta).take(1500)))
+    private fun custom(id:String,edit:(List<String>)->List<String>){
+        val name=id.removePrefix("custom:").trim().take(32)
+        if(name.isNotBlank())store.change(cfg.copy(custom=cfg.custom+(name to edit(cfg.custom[name].orEmpty()))))
+    }
+    fun createGroupWith(name:String,c:LiveChannel?)=custom(name){(it+listOfNotNull(c?.key)).distinct()}
+    fun addToGroup(id:String,c:LiveChannel)=custom(id){(it+c.key).distinct()}
+    fun removeFromGroup(id:String,c:LiveChannel)=custom(id){it-c.key}
+    fun moveInGroup(id:String,c:LiveChannel,d:Int)=custom(id){it.move(c.key,d)}
+    fun deleteGroup(id:String){
+        store.change(cfg.copy(custom=cfg.custom-id.removePrefix("custom:"),groupNames=cfg.groupNames-id))
+        if(selected==id)selectGroup("all")
+    }
+    fun channelByKey(key:String?):LiveChannel? {
+        val g=all ?: return null
+        val i=g.index(key)
+        return g.rows.getOrNull(i)?.toLive(i,cfg)
+    }
+    fun currentProgram(key:String)=programs.value[key]?.firstOrNull{it.isLive(now.value)}
+    fun previousChannel()=channelByKey(store.recent.getOrNull(1))
+    fun channelByNumber(n:Int)=allRows?.numbered(n)
+    fun zapList()=uiState.value.channels.ifEmpty{uiState.value.allVisibleChannels}
+    fun zap(key:String?,direction:Int):LiveChannel? {
+        val rows=zapList()
+        if(rows.isEmpty())return null
+        val i=rows.position(key)
+        return rows[if(i<0)0 else Math.floorMod(i+direction,rows.size)]
+    }
+    private suspend fun lastWatched():LiveChannel? {
+        val key=store.recent.firstOrNull() ?: return null
+        return withTimeoutOrNull(15000){snapshotFlow{channelByKey(key)}.filterNotNull().first()}
+    }
+    suspend fun resumeCandidate()=if(settings.value.resumeLastInPreview)lastWatched() else null
+    suspend fun autoPlayCandidate():LiveChannel? {
+        if(autoStarted || !settings.value.autoPlayLastChannel)return null
+        autoStarted=true
+        return lastWatched()
+    }
+    fun playCatchup(channel: LiveChannel, program: EpgProgram): Boolean {
+        val catchup = channel.catchup ?: return false
+        val now = System.currentTimeMillis()
+        if (!CatchupUrlBuilder.isAvailable(catchup, program.startMs, now)) return false
+        val shift = settings.value.epgOffsetMinutes * 60_000L
+        val url = CatchupUrlBuilder.build(channel.url, catchup, program.startMs - shift, program.stopMs - shift, now)
+            ?: return false
+        playback.play(channel, overrideUrl = url, catchupTitle = program.title)
+        return true
+    }
+}

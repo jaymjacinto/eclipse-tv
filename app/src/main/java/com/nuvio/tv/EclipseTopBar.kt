@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 
+internal val LocalAboutRequest = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 internal val LocalSettingsHome = compositionLocalOf { 0 }
 internal val LocalEclipseMenu = staticCompositionLocalOf<(() -> Unit)?> { null }
 internal val LocalViewerId = staticCompositionLocalOf { 1 }
@@ -44,7 +45,7 @@ internal fun EclipseChoice(label: String, modifier: Modifier = Modifier, selecte
 internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requesters: Map<String, FocusRequester>,
 
     enabled: Boolean, opacity: () -> Float, onProfile: () -> Unit,
-    onClose: () -> Unit, onSelect: (String) -> Unit) {
+    onClose: () -> Unit, onAbout: () -> Unit, onSelect: (String) -> Unit) {
     val lastStep = remember { longArrayOf(0L) }
     val manager = androidx.compose.ui.platform.LocalFocusManager.current
     val hide = com.nuvio.tv.ui.screens.home.Look.read("hide") == 1 && !enabled &&
@@ -83,20 +84,15 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
                 else -> false
             }
         }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        // Keep the wordmark's space reserved. Moving focus between tabs must
-        // neither reposition the navigation targets nor retrigger the fade.
-        val showBrand = inside && enabled && androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-        val brandAlpha = androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (showBrand) 1f else 0f,
-            animationSpec = androidx.compose.animation.core.tween(
-                durationMillis = com.nuvio.tv.ui.screens.home.Look.duration(if (showBrand) 210 else 250),
-                easing = androidx.compose.animation.core.FastOutSlowInEasing
-            ),
-            label = "Navigation wordmark"
-        )
-        com.nuvio.tv.ui.components.BrandWordmark(
-            Modifier.width(131.dp).height(28.dp).graphicsLayer { alpha = brandAlpha.value }
-        )
+        // The brand belongs to the bar and must remain visible independently of D-pad focus.
+        var brandFocus by remember { mutableStateOf(false) }
+        Box(Modifier.width(131.dp).height(36.dp).focusProperties { canFocus=enabled }
+            .onFocusChanged { brandFocus=it.isFocused }
+            .background(if(brandFocus)Lagoon.copy(.15f) else Color.Transparent,RoundedCornerShape(9.dp))
+            .border(2.dp,if(brandFocus)Lagoon else Color.Transparent,RoundedCornerShape(9.dp))
+            .clickable(onClickLabel="About Eclipse",onClick=onAbout),contentAlignment=Alignment.Center) {
+            com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(125.dp).height(28.dp))
+        }
         Spacer(Modifier.width(12.dp))
         Row(
             Modifier.weight(1f)

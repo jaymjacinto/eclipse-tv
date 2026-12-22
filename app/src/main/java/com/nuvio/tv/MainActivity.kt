@@ -49,6 +49,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -1089,12 +1090,20 @@ open class MainActivity : ComponentActivity() {
                     // Expose Discover on the Eclipse bar while retaining an explicit opt-out.
                     val showDiscoverTab = discoverLocation == DiscoverLocation.IN_SIDEBAR ||
                         (modernSidebarEnabled && discoverLocation == DiscoverLocation.IN_SEARCH)
-                    val rootRoutes = remember(showDiscoverTab) {
+                    val live = com.nuvio.tv.live.LocalLive.current
+                    val showLive = live.enabled
+                    LaunchedEffect(showLive, currentRoute) {
+                        if (!showLive && currentRoute == Screen.LiveTV.route) {
+                            navigateToDrawerRoute(navController, currentRoute, Screen.Home.route)
+                        }
+                    }
+                    val rootRoutes = remember(showDiscoverTab, showLive) {
                         buildSet {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
                             add(Screen.CollectionHub.route)
+                            if (showLive) add(Screen.LiveTV.route)
                             add(Screen.Settings.route)
                             if (showDiscoverTab) {
                                 add(Screen.Discover.route)
@@ -1113,6 +1122,7 @@ open class MainActivity : ComponentActivity() {
                         strNavSearch,
                         strNavLibrary,
                         strNavSettings,
+                        showLive,
                         showDiscoverTab
                     ) {
                         buildList {
@@ -1123,6 +1133,7 @@ open class MainActivity : ComponentActivity() {
                                     icon = Icons.Default.Home
                                 )
                             )
+                            if (showLive) add(DrawerItem(Screen.LiveTV.route, "Live TV", icon = Icons.Default.PlayArrow))
                             add(DrawerItem(Screen.CollectionHub.route, "Collections", R.raw.sidebar_library))
                             if (showDiscoverTab) {
                                 add(
@@ -1753,6 +1764,7 @@ private fun LegacySidebarScaffold(
         ) {
             CompositionLocalProvider(
                 LocalSidebarExpanded provides (drawerState.currentValue == DrawerValue.Open),
+                LocalEclipseMenu provides { pendingSidebarFocusRequest = true; drawerState.setValue(DrawerValue.Open) },
                 LocalContentFocusRequester provides contentFocusRequester
             ) {
                 NuvioNavHost(
@@ -2033,6 +2045,7 @@ private fun ModernSidebarScaffold(
     val sidebarDeflateOffsetX = NuvioTheme.spacing.none
     val sidebarDeflateOffsetY = NuvioTheme.spacing.none
 
+    val aboutRequest=remember { mutableStateOf(false) }
     var settingsHome by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     LaunchedEffect(isSidebarExpanded, sidebarCollapsePending, pendingContentFocusTransfer, showSidebar) {
@@ -2158,6 +2171,7 @@ private fun ModernSidebarScaffold(
             CompositionLocalProvider(
                 LocalSidebarExpanded provides isSidebarExpanded,
                 LocalViewer provides activeProfileName,
+                LocalAboutRequest provides aboutRequest,
                 LocalSettingsHome provides settingsHome,
                 LocalEclipseMenu provides {
                     isSidebarExpanded = true
@@ -2174,8 +2188,9 @@ private fun ModernSidebarScaffold(
             }
         }
 
-        val eclipseHome = (currentRoute == Screen.Settings.route && hideBuiltInHeaders) || currentRoute == Screen.CollectionHub.route || (currentRoute == Screen.Home.route && !sidebarCollapsed)
-        if (showSidebar && (sidebarVisible || sidebarShowExpandedPanel || eclipseHome)) {
+        val liveRoute = currentRoute == Screen.LiveTV.route
+        val eclipseHome = liveRoute || (currentRoute == Screen.Settings.route && hideBuiltInHeaders) || currentRoute == Screen.CollectionHub.route || (currentRoute == Screen.Home.route && !sidebarCollapsed)
+        if (showSidebar && (!liveRoute || !com.nuvio.tv.live.LocalLive.current.fullscreen || isSidebarExpanded) && (sidebarVisible || sidebarShowExpandedPanel || eclipseHome)) {
             val panelShape = RoundedCornerShape(sidebarTokens.panelRadius)
             val showExpandedPanel = isSidebarExpanded || sidebarShowExpandedPanel
 
@@ -2191,7 +2206,20 @@ private fun ModernSidebarScaffold(
                         pendingContentFocusTransfer = true
                         sidebarCollapsePending = true
                     },
+                    onAbout = {
+                        val target=Screen.Settings.route
+                        settingsHome++
+                        aboutRequest.value=true
+                        keyboardController?.hide()
+                        onNavigate(target)
+                        navigateToDrawerRoute(navController,currentRoute,target)
+                        pendingSidebarFocusRequest=false
+                        isSidebarExpanded=false
+                        sidebarCollapsePending=false
+                        pendingContentFocusTransfer=false
+                    },
                     onSelect = { target ->
+                        aboutRequest.value=false
                         if (target == Screen.Settings.route) settingsHome++
                         keyboardController?.hide()
                         onNavigate(target)

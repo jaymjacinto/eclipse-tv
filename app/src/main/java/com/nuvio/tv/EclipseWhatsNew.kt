@@ -12,7 +12,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import androidx.tv.material3.Text
-import kotlinx.coroutines.delay
+import androidx.compose.ui.input.key.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun EclipseWhatsNew() {
@@ -21,39 +23,63 @@ internal fun EclipseWhatsNew() {
     val code = BuildConfig.VERSION_CODE
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(code) {
-        val seen = prefs.getInt("seen",0)
-        if (seen >= code) return@LaunchedEffect
-        @Suppress("DEPRECATION")
-        val info = context.packageManager.getPackageInfo(context.packageName,0)
-        if (shouldShowRelease(info.firstInstallTime,info.lastUpdateTime,seen,code)) {
-            delay(650)
-            visible = true
-        } else prefs.edit().putInt("seen",code).apply()
+        visible = withContext(Dispatchers.IO) {
+            val seen = prefs.getInt("seen",0)
+            if (seen >= code) return@withContext false
+            @Suppress("DEPRECATION")
+            val info = try { context.packageManager.getPackageInfo(context.packageName,0) }
+                catch (_: android.content.pm.PackageManager.NameNotFoundException) { return@withContext false }
+            val show = shouldShowRelease(info.firstInstallTime,info.lastUpdateTime,seen,code)
+            if (!show) prefs.edit().putInt("seen",code).apply()
+            show
+        }
     }
-    if (!visible) return
-    fun dismiss() {
+    if (visible) EclipseReleaseDialog {
         prefs.edit().putInt("seen",code).apply()
         visible = false
     }
+}
+
+@Composable
+internal fun EclipseReleaseDialog(dismiss:()->Unit) {
+    var index by remember { mutableIntStateOf(0) }
     val start = remember { FocusRequester() }
-    Dialog(::dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+    val page = releasePages[index]
+    val last = releasePages.lastIndex
+    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         val corners = RoundedCornerShape(22.dp)
         Column(Modifier.width(590.dp)
             .background(Brush.linearGradient(listOf(lerp(Color(0xff071018),Lagoon,.1f),Color(0xff060b10))),corners)
             .border(1.dp,Lagoon.copy(alpha=.32f),corners)
-            .verticalScroll(rememberScrollState()).padding(28.dp),
-            verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Text("E C L I P S E    /    ${BuildConfig.VERSION_NAME}",color=Lagoon,fontSize=13.sp,fontWeight=FontWeight.Bold)
-            Text("What’s new",color=Color.White,fontSize=29.sp,fontWeight=FontWeight.Bold)
-            Text("Your Home screen",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            Text("Choose banners, posters or a mix in Settings → Appearance → Home Screen. Open Cinematic Home to size individual rows.",
-                color=Color.White,fontSize=15.sp)
-            Text("Collections and themes",color=Lagoon,fontWeight=FontWeight.SemiBold,fontSize=18.sp)
-            Text("Collections has smaller banners and animated Xperience artwork. In Appearance, customize the navigation bar and pick an accent for the Settings background.",
-                color=Color.White,fontSize=15.sp)
-            Text("Find tracking and TMDB in Settings → Connections.",
-                color=Color.White,fontSize=15.sp)
-            EclipseChoice("Got it",Modifier.fillMaxWidth().focusRequester(start),action=::dismiss)
+            .onPreviewKeyEvent { event ->
+                val step = when(event.key) {
+                    Key.DirectionLeft -> -1
+                    Key.DirectionRight -> 1
+                    else -> return@onPreviewKeyEvent false
+                }
+                if(event.type==KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount==0)
+                    index=(index+step).coerceIn(0,last)
+                true
+            }.padding(28.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
+                Text("E C L I P S E    /    ${BuildConfig.VERSION_NAME}",color=Lagoon,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                Text("${index+1}   /   ${releasePages.size}",color=Lagoon,fontSize=13.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                releasePages.indices.forEach {
+                    Box(Modifier.weight(1f).height(3.dp).background(if(it<=index) Lagoon else Color.White.copy(.18f),corners))
+                }
+            }
+            Text(page.title,color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Bold)
+            key(index) {
+                Column(Modifier.weight(1f,fill=false).heightIn(min=158.dp).verticalScroll(rememberScrollState())) {
+                    Text(page.body,color=Color(0xffe1eaf3),fontSize=16.sp,lineHeight=22.sp)
+                }
+            }
+            Text("←  →   Change page       Back   Close",color=Color(0xffbfcede),fontSize=13.sp)
+            EclipseChoice(if(index==last) "Done" else "Next",Modifier.fillMaxWidth().focusRequester(start)) {
+                if(index==last) dismiss() else index++
+            }
         }
         LaunchedEffect(Unit) { withFrameNanos { }; start.requestFocus() }
     }

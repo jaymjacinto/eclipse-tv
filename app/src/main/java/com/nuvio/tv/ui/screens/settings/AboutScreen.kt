@@ -125,7 +125,7 @@ fun AboutSettingsContent(
                             )
 
                             Text(
-                                text = "Eclipse 1.0   ·   Based on Nuvio TV",
+                                text = "Eclipse   ·   Based on Nuvio TV",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = NuvioTheme.colors.TextSecondary,
                                 textAlign = TextAlign.Center
@@ -138,6 +138,13 @@ fun AboutSettingsContent(
                                 textAlign = TextAlign.Center
                             )
 
+                            val diagnosis by androidx.compose.runtime.produceState("",context) {
+                                value=lastSettingsIssue(context.applicationContext)
+                            }
+                            if(diagnosis.isNotEmpty()) Text(
+                                text=diagnosis,style=MaterialTheme.typography.labelSmall,
+                                color=NuvioTheme.colors.TextSecondary,textAlign=TextAlign.Center
+                            )
                             Spacer(modifier = Modifier.height(NuvioTheme.spacing.xxs))
 
                             if (AppFeaturePolicy.inAppUpdatesEnabled) {
@@ -164,6 +171,15 @@ fun AboutSettingsContent(
                                     context.startActivity(intent)
                                 }
                             )
+
+                            val reading = remember { mutableStateOf(false) }
+                            SettingsActionRow(
+                                title = "What’s new in Eclipse 1.3",
+                                subtitle = "Read the release notes and remote shortcuts",
+                                trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                onClick = { reading.value = true }
+                            )
+                            if (reading.value) com.nuvio.tv.EclipseReleaseDialog { reading.value = false }
 
                             if (AppFeaturePolicy.supportNuvioEnabled) {
                                 SettingsActionRow(

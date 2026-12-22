@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1133.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.2.4 APK (165 MB)"></a>
+  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1152.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.3.0 APK (167 MB)"></a>
   &nbsp;
-  <a href="RELEASE.md"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.2.4, build 1133"></a>
+  <a href="RELEASE.md"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.3.0, build 1152"></a>
 </p>
 <p align="center">
-  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1133.apk">Download 1.2.4</a></strong> &nbsp; · &nbsp;
+  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1152.apk">Download 1.3.0</a></strong> &nbsp; · &nbsp;
   <a href="RELEASE.md">Release notes</a> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
@@ -23,15 +23,23 @@ Pick up an episode from **Continue Watching**, browse your Xperience collections
 
 Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
 
-## New in Eclipse TV 1.2.4
+## New in Eclipse TV 1.3.0
+
+**Watch Live TV while you browse the guide.** Open **Settings → Live TV**, enable **Show Live TV** and add your own M3U playlist or Xtream Codes account under **Sources**. Add extra XMLTV guides there too.
+
+- Press **OK** to tune in. Hold **OK** for channel options.
+- Move or hide groups together, change the row size and filter out channels without a current listing.
+- Check **Sources → Guide artwork coverage** to see which guides provide images. Choose optional poster lookups under **Guide & display → Program artwork**.
+
+**Updating from 1.2.3 or 1.2.4?** Install 1.3.0 over your current version. Keep your existing installation and data in place. Preview builds are separate apps.
+
+## Eclipse Sync
 
 **Eclipse Sync** is now in **Settings → Accounts** for every profile. Compare your local and cloud settings side by side. Choose which categories to transfer and see which TV saved the latest copy when available.
 
 1. On the TV you want to copy from, select **Save to cloud** and confirm.
 2. On the other TV, open the same Nuvio account and profile. Select **Refresh** and check the copy code and settings.
 3. Select **Restore to this TV** and confirm. Categories you skip stay unchanged.
-
-**Already on 1.2.3?** Install 1.2.4 over it. Keep your app and data in place.
 
 ## Moving from 1.2.2
 
@@ -47,7 +55,7 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 
 - Choose banners, posters or either mixed layout for Home. Set the two sizes separately or open **Cinematic Home** to adjust individual rows.
 - Browse compact Collections banners with angled neighbors and animated Xperience artwork where available.
-- Choose a transparent, glass, solid or adaptive navigation bar. The Eclipse logo fades in when the top bar has focus.
+- Choose a transparent, glass, solid or adaptive navigation bar. Select the Eclipse logo to open About.
 - Settings follows your accent color. Find your trackers and TMDB under **Connections**.
 
 **Tracking.** Open **Settings → Connections → Tracking** to connect Trakt, SIMKL or MDBList with a code on your TV. Choose your Library and Continue Watching sources separately. Connected services may receive playback activity even when another service supplies the rows.
@@ -85,7 +93,7 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 2. Enter **[9396881](https://aftv.news/9396881)** in the URL field and select **Go**.
 3. When `Eclipse-Latest.apk` finishes downloading, select **Install**, then **Open**.
 
-You can also [download the signed 1.2.4 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1133.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+You can also [download the signed 1.3.0 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1152.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
 <br clear="right">
 
@@ -96,15 +104,15 @@ On Eclipse TV 1.2.3 or later, open **Settings → System → About → Check for
 <details>
 <summary>Version, compatibility and APK verification</summary>
 
-Android shows **1.2.4 (1133)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
+Android shows **1.3.0 (1152)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
 
 - Package ID is <code>com.jaymjacinto.eclipse.tv</code>.
-- File size is 165,154,794 bytes.
+- File size is 166,637,930 bytes.
 - Signing certificate SHA-256 is <code>8c198569438d030ec870e372854bf0152a73970cf5c0af0de19d1bc8948e3446</code>.
-- SHA-256 for <code>Eclipse-1133.apk</code>
+- SHA-256 for <code>Eclipse-1152.apk</code>
 
 ```text
-bd76daf86b70a4316313efc5f254129879db8347645c2da6af9d726aa28c94ff
+ebdf66674e63effd8abf1f1c971e8ff59a7c66943f3e50e82b0ca61c024cf930
 ```
 
 </details>
@@ -160,10 +168,12 @@ Run `bash scripts/check-rc.sh` with Python 3 and the Kotlin CLI. Privately signe
 
 ## Credits and license
 
+Live TV adapts [Nuvio + IPTV by homelessbrian and contributors](https://github.com/homelessbrian/NuvioPlusIPTV). See [Live TV attribution](LIVE-TV-PORT.md) for the upstream revision and integration details.
+
 Eclipse builds on the work of the [Nuvio TV contributors](https://github.com/NuvioMedia/NuvioTV/graphs/contributors) and is independently maintained. Eclipse is unaffiliated with Nuvio.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [Release instructions](RELEASE.md) · [Change history](ECLIPSE-CHANGES.txt) · [Upstream credits](README-UPSTREAM.md) · [GPL v3 license](LICENSE)
 
-The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.2.4-1133-source.zip) accompanies the published APK. See the included notices for third-party components.
+The matching [source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.3.0-1152-source.zip) accompanies the published APK. See the included notices for third-party components.

@@ -12,10 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Stale-while-revalidate [CacheStrategy]:
@@ -26,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Background revalidation runs only when the cached response has an ETag or
  * Last-Modified. Without a validator a GET always returns 200 and the body
  * would be discarded, then the UI would download the same image again.
- * Revalidation uses its own dispatcher so it cannot take slots from visible loads.
+ * Admission is bounded before IO is scheduled.
  * A 200 invalidates the on-screen image only when the validator actually changed.
  */
 @OptIn(ExperimentalCoilApi::class)
@@ -38,17 +36,11 @@ class StaleWhileRevalidateCacheStrategy(
     companion object {
         private const val TAG = "NuvioSWR"
         private const val REVALIDATION_COOLDOWN_MS = 10L * 60 * 1000 // 10 min
-        private const val REVALIDATION_MAX_REQUESTS = 8
-        private val revalidatingUrls = ConcurrentHashMap.newKeySet<String>()
-        private val revalidatedAt = ConcurrentHashMap<String, Long>()
+        private val window = RevalidationWindow(REVALIDATION_COOLDOWN_MS)
     }
 
     private val revalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val delegate = CacheControlCacheStrategy()
-    private val revalidationDispatcher = Dispatcher().apply {
-        maxRequests = REVALIDATION_MAX_REQUESTS
-        maxRequestsPerHost = REVALIDATION_MAX_REQUESTS
-    }
 
     @Volatile
     private var quietClient: OkHttpClient? = null
@@ -68,12 +60,7 @@ class StaleWhileRevalidateCacheStrategy(
                 cacheResponse.headers["last-modified"],
             )
         ) {
-            val url = networkRequest.url
-            val lastRevalidated = revalidatedAt[url]
-            val now = System.currentTimeMillis()
-            if (lastRevalidated == null || (now - lastRevalidated) > REVALIDATION_COOLDOWN_MS) {
-                scheduleBackgroundRevalidation(url, cacheResponse)
-            }
+            scheduleBackgroundRevalidation(networkRequest.url, cacheResponse)
         }
         return CacheStrategy.ReadResult(cacheResponse)
     }
@@ -91,14 +78,14 @@ class StaleWhileRevalidateCacheStrategy(
         quietClient?.let { return it }
         return synchronized(this) {
             quietClient ?: revalidationClient().newBuilder()
-                .dispatcher(revalidationDispatcher)
+                .callTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
                 .also { quietClient = it }
         }
     }
 
     private fun scheduleBackgroundRevalidation(url: String, cachedResponse: NetworkResponse) {
-        if (!revalidatingUrls.add(url)) return
+        if (!window.tryStart(url)) return
 
         revalidationScope.launch {
             try {
@@ -128,7 +115,7 @@ class StaleWhileRevalidateCacheStrategy(
                         }
                         StaleRevalidationResult.Unchanged -> {
                             if (response.code != 304 && response.code !in 200..299) {
-                                Log.w(TAG, "Revalidation ${response.code}: ${url.take(80)}")
+                                Log.w(TAG, "Revalidation ${response.code}")
                             }
                         }
                     }
@@ -137,11 +124,10 @@ class StaleWhileRevalidateCacheStrategy(
                 }
             } catch (e: Exception) {
                 if (e !is kotlinx.coroutines.CancellationException) {
-                    Log.w(TAG, "Revalidation error: ${url.take(80)} - ${e.message}")
+                    Log.w(TAG, "Revalidation error")
                 }
             } finally {
-                revalidatingUrls.remove(url)
-                revalidatedAt[url] = System.currentTimeMillis()
+                window.finish(url)
             }
         }
     }

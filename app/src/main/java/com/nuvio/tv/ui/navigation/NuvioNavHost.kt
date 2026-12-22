@@ -124,7 +124,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = targetState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
+            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isStreamToPlayer(from, to) && isAutoPlayNav)) {
                 EnterTransition.None
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -136,7 +136,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = targetState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isStreamToPlayer(from, to) && isAutoPlayNav) {
+            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isStreamToPlayer(from, to) && isAutoPlayNav)) {
                 ExitTransition.None
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -148,7 +148,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = initialState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
+            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isPlayerToStream(from, to) && isAutoPlayNav)) {
                 EnterTransition.None
             } else {
                 fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -160,7 +160,7 @@ private fun PlaybackNavHost(
             val isAutoPlayNav = initialState.arguments
                 ?.getString("autoPlayNav")
                 ?.toBooleanStrictOrNull() == true
-            if (isPlayerToStream(from, to) && isAutoPlayNav) {
+            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isPlayerToStream(from, to) && isAutoPlayNav)) {
                 ExitTransition.None
             } else {
                 fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
@@ -1229,6 +1229,18 @@ private fun PlaybackNavHost(
                     )
                 }
             )
+        }
+
+        composable(Screen.LiveTV.route) {
+            com.nuvio.tv.live.LiveScreen {
+                // Settings is a sibling tab. Saving it on top of Live TV would
+                // restore the settings panel when the viewer returns to the guide.
+                navController.navigate(Screen.Settings.route) {
+                    popUpTo(navController.graph.startDestinationId) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
         }
 
         composable(Screen.CollectionHub.route) {

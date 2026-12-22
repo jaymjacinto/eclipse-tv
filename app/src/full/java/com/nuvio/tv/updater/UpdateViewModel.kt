@@ -57,6 +57,7 @@ class UpdateViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(UpdateUiState())
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
     private var updateCheckJob: Job? = null
+    private var installJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -315,9 +316,11 @@ class UpdateViewModel @Inject constructor(
         }
 
         _uiState.update { it.copy(showUnknownSourcesDialog = false) }
-        viewModelScope.launch(Dispatchers.IO) {
+        if (installJob?.isActive == true) return
+        installJob = viewModelScope.launch(Dispatchers.IO) {
             if (runCatching { verifyRelease(context, release, apkFile) }.isFailure) {
-                downloadStore.clear()
+                downloadStore.clear(apkFile)
+                if (_uiState.value.update != release) return@launch
                 _uiState.update { it.copy(downloadedApkPath = null, showBanner = true,
                     errorMessage = "Could not verify this Eclipse update. Download it again.") }
                 return@launch
@@ -343,7 +346,7 @@ class UpdateViewModel @Inject constructor(
         val installed = AppUpdate(
             tag = tag,
             title = tag,
-            notes = "",
+            notes = com.nuvio.tv.eclipseReleaseNotes,
             releaseUrl = null,
             assetName = "",
             assetUrl = "",

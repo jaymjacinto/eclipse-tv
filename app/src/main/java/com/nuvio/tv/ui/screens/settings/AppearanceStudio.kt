@@ -98,12 +98,12 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
                     .onFocusChanged {focus=it.isFocused; if(focus) section=i}
                     .onPreviewKeyEvent { e ->
                         if(e.key==Key.DirectionDown) {
-                            if(e.type==KeyEventType.KeyDown) first.requestFocus()
+                            if(e.type==KeyEventType.KeyDown) first.trySettingsFocus()
                             true
                         } else false
                     }
                     .clip(shape).background(if(focus) Lagoon else if(active) Lagoon.copy(.16f) else Color(0xff152338))
-                    .clickable { if(active) first.requestFocus() else section=i },
+                    .clickable { if(active) first.trySettingsFocus() else section=i },
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                     val fg=if(focus) Color(0xff011724) else if(active) Lagoon else soft
                     Icon(listOf(Icons.Outlined.Home,Icons.Outlined.ViewCarousel,Icons.Outlined.Menu,Icons.Outlined.Palette)[i],
@@ -117,7 +117,7 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
         Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(20.dp)) {
             val start=Modifier.focusRequester(first).onPreviewKeyEvent { e->
                 if(e.key==Key.DirectionUp){
-                    if(e.type==KeyEventType.KeyDown) tabs[section].requestFocus()
+                    if(e.type==KeyEventType.KeyDown) tabs[section].trySettingsFocus()
                     true
                 } else false
             }
@@ -241,7 +241,7 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
     LaunchedEffect(restoreLink, cinema, section) {
         if (restoreLink && !cinema) {
             withFrameNanos { }
-            if (section == 0) cinemaLink.requestFocus()
+            if (section == 0) cinemaLink.trySettingsFocus()
             restoreLink = false
         }
     }

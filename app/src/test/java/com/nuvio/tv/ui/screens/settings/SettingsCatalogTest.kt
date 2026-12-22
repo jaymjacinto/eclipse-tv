@@ -26,6 +26,7 @@ class SettingsCatalogTest {
                 SettingsCategory.PLAYBACK,
                 SettingsCategory.INTEGRATION,
                 SettingsCategory.TRACKING,
+                SettingsCategory.LIVE_TV,
                 SettingsCategory.ADVANCED,
                 SettingsCategory.STARTUP,
                 SettingsCategory.ABOUT,

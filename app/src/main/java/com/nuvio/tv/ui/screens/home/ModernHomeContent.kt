@@ -1043,11 +1043,10 @@ internal fun ModernHomeContent(
                                     is ModernPayload.ContinueWatching -> onContinueWatchingClick(payload.item)
                                 }
                             }
-                            val extra:(()->Unit)? = when {
-                                payload is ModernPayload.ContinueWatching -> { { optionsItem.value=payload.item } }
-                                catalog!=null && selected.metaPreview!=null -> { { onCatalogItemLongPress(selected.metaPreview,catalog.addonBaseUrl) } }
-                                else -> null
-                            }
+                            // Catalog options stay on the card's long press.
+                            val extra:(()->Unit)? = if (payload is ModernPayload.ContinueWatching) {
+                                { optionsItem.value=payload.item }
+                            } else null
                             HeroActions(payload,heroButton,contentFocusRequester,openMenu,action,extra)
                         }
                     }

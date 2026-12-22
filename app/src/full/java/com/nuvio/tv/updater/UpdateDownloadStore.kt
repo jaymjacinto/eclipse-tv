@@ -7,6 +7,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -52,37 +54,47 @@ class UpdateDownloadStore @Inject constructor(
     suspend fun download(
         update: AppUpdate,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
-    ): Result<File> = downloadMutex.withLock {
-        downloadedFileFor(update)?.let { cached ->
-            if (runCatching { verifyRelease(context, update, cached) }.isSuccess)
-                return@withLock Result.success(cached)
-            cached.delete()
-        }
-        val destination = destinationFor(update)
-        apkDownloader.download(update.assetUrl, destination, onProgress)
-            .mapCatching { file ->
-                try {
-                    verifyRelease(context, update, file)
-                    file
-                } catch (failure: Exception) {
-                    file.delete()
-                    throw failure
+    ): Result<File> = withContext(Dispatchers.IO) {
+        downloadMutex.withLock {
+            downloadedFileFor(update)?.let { cached ->
+                if (runCatching { verifyRelease(context, update, cached) }.isSuccess)
+                    return@withLock Result.success(cached)
+                cached.delete()
+            }
+            val destination = destinationFor(update)
+            apkDownloader.download(update.assetUrl, destination, onProgress)
+                .mapCatching { file ->
+                    try {
+                        verifyRelease(context, update, file)
+                        file
+                    } catch (failure: Exception) {
+                        file.delete()
+                        throw failure
+                    }
                 }
-            }
-            .onSuccess { file ->
-                updatesDir.listFiles()?.filter { it != file }?.forEach { it.delete() }
-                updatePreferences.setDownloadedUpdate(update.tag, file.absolutePath)
-            }
+                .onSuccess { file ->
+                    updatesDir.listFiles()?.filter { it != file }?.forEach { it.delete() }
+                    updatePreferences.setDownloadedUpdate(update.tag, file.absolutePath)
+                }
+        }
     }
 
-    /** Drops the downloaded APK once it is installed, outdated, or no longer wanted. */
-    suspend fun clear() {
+    private suspend fun clearLocked() {
         updatesDir.deleteRecursively()
         updatePreferences.setDownloadedUpdate(null, null)
     }
 
-    suspend fun clearIfInstalled() {
-        val (tag, _) = updatePreferences.downloadedUpdate.first() ?: return
-        if (!VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME)) clear()
+    suspend fun clear(expected: File? = null) = withContext(Dispatchers.IO) {
+        downloadMutex.withLock {
+            if (expected == null || updatePreferences.downloadedUpdate.first()?.second == expected.absolutePath)
+                clearLocked()
+        }
+    }
+
+    suspend fun clearIfInstalled() = withContext(Dispatchers.IO) {
+        downloadMutex.withLock {
+            val (tag, _) = updatePreferences.downloadedUpdate.first() ?: return@withLock
+            if (!VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME)) clearLocked()
+        }
     }
 }

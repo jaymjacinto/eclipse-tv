@@ -7,7 +7,7 @@ const routes = [
   new RegExp("^find/(?:tt|nm)?[0-9]{1,12}$"),
   new RegExp("^genre/(?:tv|movie)/list$"),
   new RegExp("^discover/(?:movie|tv)$"),
-  new RegExp("^search/(?:keyword|company|collection)$"),
+  new RegExp("^search/(?:keyword|company|collection|multi)$"),
   new RegExp("^configuration$"),
 ];
 const fields = new Set(('language include_image_language page external_source query include_adult year first_air_date_year first_air_date.gte first_air_date.lte primary_release_date.gte primary_release_date.lte sort_by vote_average.gte vote_average.lte vote_count.gte watch_region with_companies with_genres with_keywords with_networks with_origin_country with_original_language with_status with_watch_monetization_types with_watch_providers without_companies without_genres without_keywords without_watch_providers').split(' '));
@@ -36,6 +36,11 @@ export default {
     if (!fields.has(k) || target.searchParams.has(k) || v.length > 320 ||
         (k === 'page' && !/^(?:[1-9][0-9]?|[1-4][0-9][0-9]|500)$/.test(v))) return message('Invalid query',400);
     target.searchParams.set(k,v);
+  }
+  if (path === 'search/multi' && (!target.searchParams.get('query')?.trim() ||
+      target.searchParams.get('include_adult') !== 'false' ||
+      [...target.searchParams.keys()].some(k => !['query','include_adult'].includes(k)))) {
+    return message('Invalid title search',400);
   }
   const key = (env.TMDB_API_KEY || '').trim().replace(/^Bearer[ ]+/i,'');
   if (!key) return message('Add the TMDB_API_KEY secret and deploy.',503);
