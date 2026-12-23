@@ -218,7 +218,7 @@ internal fun ModernHeroGradientLayer(
 ) {
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val shade = Look.read("shade")
-    val edge = androidx.compose.ui.graphics.lerp(bgColor, com.nuvio.tv.Lagoon, .072f)
+    val edge = androidx.compose.ui.graphics.lerp(bgColor, com.nuvio.tv.Lagoon, .045f)
     Box(
         modifier = modifier
             .graphicsLayer {

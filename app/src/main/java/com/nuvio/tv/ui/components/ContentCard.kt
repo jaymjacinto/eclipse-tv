@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
@@ -184,15 +185,17 @@ fun ContentCard(
 
     // Only pay the animation cost on the card that is actually focused/expanding.
     // Unfocused cards snap directly to baseCardWidth — no animation state overhead.
-    val animatedCardWidth = when {
-        !effectiveExpandEnabled -> baseCardWidth
-        !isFocused && !isBackdropExpanded -> baseCardWidth
-        else -> {
-            val targetCardWidth = if (isBackdropExpanded) expandedCardWidth else baseCardWidth
-            val width by animateDpAsState(targetValue = targetCardWidth, label = "contentCardWidth")
-            width
+    val cardWidthModifier = if (effectiveExpandEnabled && (isFocused || isBackdropExpanded)) {
+        val animatedWidth = animateDpAsState(
+            targetValue = if (isBackdropExpanded) expandedCardWidth else baseCardWidth,
+            label = "contentCardWidth"
+        )
+        Modifier.layout { measurable, constraints ->
+            val w = animatedWidth.value.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
+            val child = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+            layout(w, child.height) { child.placeRelative(0, 0) }
         }
-    }
+    } else Modifier.width(baseCardWidth)
     val metaTokensContext = LocalContext.current
     val metaTokens = if (isBackdropExpanded) {
         remember(metaTokensContext, item.type, item.rawType, item.genres, item.releaseInfo, item.imdbRating, item.seasonCount, showImdbRatings) {
@@ -232,7 +235,7 @@ fun ContentCard(
     Column(
         horizontalAlignment = Alignment.Start,
         modifier = modifier
-            .width(animatedCardWidth)
+            .then(cardWidthModifier)
             .recompositionHighlighter()
     ) {
         val context = LocalContext.current
@@ -449,15 +452,12 @@ fun ContentCard(
 
                 // Only allocate animation state when trailer is actually playing.
                 val trailerCoverAlpha = if (shouldPlayTrailerPreview) {
-                    val alpha by animateFloatAsState(
+                    animateFloatAsState(
                         targetValue = if (!trailerFirstFrameRendered) 1f else 0f,
                         animationSpec = tween(durationMillis = 250),
                         label = "trailerCoverAlpha"
                     )
-                    alpha
-                } else {
-                    0f
-                }
+                } else null
 
                 if (shouldPlayTrailerPreview) {
                     // Black plate under FIT-mode video so non-16:9 trailers letterbox
@@ -491,7 +491,7 @@ fun ContentCard(
                         contentDescription = null,
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = trailerCoverAlpha },
+                            .graphicsLayer { alpha = trailerCoverAlpha?.value ?: 0f },
                         contentScale = ContentScale.Crop
                     )
                 }

@@ -19,7 +19,7 @@ class ProtectedProfilePreferences(
     private val preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val lock = Any()
 
-    fun read(profileId: Int): String? = synchronized(lock) {
+    fun read(profileId: Int, preserveOnFailure:Boolean=false): String? = synchronized(lock) {
         val key = "profile.$profileId"
         val value = preferences.getString(key, null) ?: return@synchronized null
         try {
@@ -30,6 +30,7 @@ class ProtectedProfilePreferences(
             cipher.updateAAD("$keyAlias:$key".toByteArray(Charsets.UTF_8))
             cipher.doFinal(decode(parts[1])).toString(Charsets.UTF_8)
         } catch (_: Exception) {
+            if (preserveOnFailure) throw IOException("Protected storage unavailable")
             if (!preferences.edit().remove(key).commit()) throw IOException("Unable to clear protected credentials")
             null
         }

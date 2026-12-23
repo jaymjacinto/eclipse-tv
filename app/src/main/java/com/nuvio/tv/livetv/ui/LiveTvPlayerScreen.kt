@@ -150,7 +150,7 @@ internal fun LiveTvPlayerScreen(
         viewModel.zap(playback.channelKey, direction)?.let { viewModel.preview(it) }
     }
 
-    val nowProgram=current?.let { ch -> programs[ch.key]?.firstOrNull { it.isLive(now) } }
+    val nowProgram=current?.let { ch -> programs[ch.key]?.atTime(now) }
     val watchingTitle=playback.catchupTitle ?: nowProgram?.title
     val archive=playback.catchupTitle!=null
     val controls=viewModel.playback
@@ -283,7 +283,7 @@ internal fun LiveTvPlayerScreen(
 
         // A passive tune banner keeps channel-up/down available. OK activates the controls.
         if(bannerVisible && current != null && !listVisible && dialog==PlayerDialog.NONE) {
-            val next=programs[current.key]?.firstOrNull { it.startMs >= (nowProgram?.stopMs ?: now) }
+            val next=programs[current.key]?.let { it.getOrNull(it.firstAfter(nowProgram?.stopMs ?: now)) }
             val time24=settings.use24HourClock
             InfoBanner(
                 modifier=Modifier.align(Alignment.BottomCenter),
@@ -321,7 +321,7 @@ internal fun LiveTvPlayerScreen(
                 LazyColumn(Modifier.weight(1f),state=state,verticalArrangement=Arrangement.spacedBy(3.dp)) {
                     items(zapList,key={it.key}){ch->
                         val events=programs[ch.key].orEmpty()
-                        val event=events.firstOrNull {it.isLive(now)}
+                        val event=events.atTime(now)
                         val live=ch.key==playback.channelKey
                         LiveFocusRow(
                             modifier=Modifier.fillMaxWidth().then(if (ch.key==zapList.getOrNull(startIdx)?.key) Modifier.focusRequester(listFocus) else Modifier),
@@ -469,7 +469,7 @@ private fun InfoBanner(
     resolution:String?,actions:List<Transport>,cursor:Int
 ) {
     Column(modifier.fillMaxWidth().background(Brush.verticalGradient(
-        0f to Color.Transparent,.35f to Color(0xb0000708),1f to Color(0xfa010607)))
+        0f to Color.Transparent,.35f to Color(0xb00C0C0F),1f to Color(0xfa0C0C0F)))
         .padding(start=36.dp,end=36.dp,top=54.dp,bottom=22.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(18.dp)){
           Column(Modifier.weight(1f)) {
@@ -504,7 +504,7 @@ private fun InfoBanner(
                 horizontalArrangement=Arrangement.spacedBy(7.dp)){
                 actions.forEachIndexed { index,item ->
                     val active=index==cursor
-                    val color=if(active)Color(0xff07111c) else paper
+                    val color=if(active)Color(0xff101013) else paper
                     Row(Modifier.weight(1f).height(40.dp)
                         .background(if(active)mint else Color.White.copy(.12f),RoundedCornerShape(10.dp)),
                         verticalAlignment=Alignment.CenterVertically,

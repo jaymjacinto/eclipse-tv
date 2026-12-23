@@ -6,10 +6,11 @@ internal object UpdateBannerPolicy {
         force: Boolean,
         bannerEnabled: Boolean,
         dismissedTag: String?,
-        updateTag: String
+        updateTag: String,
+        important: Boolean
     ): Boolean {
         if (!isRemoteNewer) return false
         if (force) return true
-        return bannerEnabled && dismissedTag != updateTag
+        return important && bannerEnabled && dismissedTag != updateTag
     }
 }

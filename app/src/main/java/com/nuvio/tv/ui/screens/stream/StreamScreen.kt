@@ -902,7 +902,7 @@ private fun RightStreamSection(
                     )
                     .background(
                         if (hazeState != null) {
-                            Color(0xFF111A1C).copy(alpha = 0.82f)
+                            Color(0xFF18181B).copy(alpha = 0.82f)
                         } else {
                             NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f)
                         }

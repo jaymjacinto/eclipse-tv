@@ -453,7 +453,7 @@ internal fun PlaybackMemoryUsageCard(settings: PlayerSettings) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(color = NuvioTheme.colors.BackgroundCard, shape = RoundedCornerShape(10.dp))
+            .background(color = settingsCharcoal, shape = RoundedCornerShape(10.dp))
             .border(NuvioTheme.spacing.hairline, usageColor.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {

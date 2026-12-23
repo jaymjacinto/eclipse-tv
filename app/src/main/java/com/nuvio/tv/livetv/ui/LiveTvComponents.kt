@@ -114,21 +114,21 @@ internal fun LiveText(
 }
 
 internal val mint get() = com.nuvio.tv.Lagoon
-internal fun tint(fraction:Float) = androidx.compose.ui.graphics.lerp(Color(0xff0a1119),mint,fraction)
+internal fun tint(fraction:Float) = androidx.compose.ui.graphics.lerp(Color(0xff19191b),mint,fraction)
 internal val hideListingLabel:Boolean @Composable get() = com.nuvio.tv.live.LocalLive.current.options.hideNoListings
 internal val paper = Color(0xfff6faf9)
-internal val slate = Color(0xffb7c8ca)
-internal val glass = Color(0xff101e21)
+internal val slate = Color(0xffc1c1c6)
+internal val glass = Color(0xff1c1c1f)
 internal val ocean:Brush @Composable get() {
-    val accent = if(com.nuvio.tv.live.LocalLive.current.options.profileTint) mint else Color(0xff738192)
+    val accent = if(com.nuvio.tv.live.LocalLive.current.options.profileTint) mint else Color(0xff48484c)
     return remember(accent) {
-        val base=Color(0xff080c12)
-        Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(base,accent,.24f),
-            androidx.compose.ui.graphics.lerp(base,accent,.065f),base))
+        val base=Color(0xff141416)
+        Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(base,accent,.105f),
+            androidx.compose.ui.graphics.lerp(base,accent,.035f),base))
     }
 }
-internal fun guideSurface() = Color(0xff172328)
-internal fun guideSurfaceVariant() = Color(0xff203135)
+internal fun guideSurface() = Color(0xff242427)
+internal fun guideSurfaceVariant() = Color(0xff303034)
 
 @Composable
 internal fun PlayingBars() {
@@ -282,7 +282,7 @@ internal fun LiveDialog(
                 .heightIn(max = 620.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(glass)
-                .border(1.dp, Color(0xff39494a), RoundedCornerShape(16.dp))
+                .border(1.dp, Color(0xff444449), RoundedCornerShape(16.dp))
                 .padding(20.dp)
         ) {
             content()

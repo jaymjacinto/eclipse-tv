@@ -257,6 +257,12 @@ class AuthManager @Inject constructor(
         }
     }
 
+    internal fun officialSourceToken(account:String):String? {
+        if(serverConfiguration.isCustom || serverConfiguration.backendUrl.trimEnd('/')!="https://api.nuvio.tv" ||
+            currentUserId!=account) return null
+        return auth.currentAccessTokenOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     val isAuthenticated: Boolean
         get() = _authState.value is AuthState.FullAccount
 

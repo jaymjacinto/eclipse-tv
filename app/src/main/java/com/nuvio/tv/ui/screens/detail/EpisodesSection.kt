@@ -354,7 +354,7 @@ fun SeasonTabs(
                     },
                 shape = CardDefaults.shape(shape = tabShape),
                 colors = CardDefaults.colors(
-                    containerColor = if (isSelected) androidx.compose.ui.graphics.lerp(com.nuvio.tv.Spotlight.panel, com.nuvio.tv.Lagoon, .24f) else Color(0xEA111919),
+                    containerColor = if (isSelected) androidx.compose.ui.graphics.lerp(com.nuvio.tv.Spotlight.panel, com.nuvio.tv.Lagoon, .24f) else Color(0xEA17171A),
                     focusedContainerColor = com.nuvio.tv.Lagoon
                 ),
                 border = tabBorder,
@@ -743,7 +743,7 @@ private fun EpisodeCard(
             fontWeight = FontWeight.SemiBold
         )
     }
-    val badgeBgColor = if (isFocused) com.nuvio.tv.Lagoon else Color(0xE6070C0D)
+    val badgeBgColor = if (isFocused) com.nuvio.tv.Lagoon else Color(0xE60C0C0F)
     val badgeShape = remember(cardMetrics.episodeBadgeCornerRadius) { RoundedCornerShape(cardMetrics.episodeBadgeCornerRadius) }
     val progressBgColor = remember { Color.Black.copy(alpha = 0.45f) }
     val notStartedBadgeColor = remember(textSecondary) { textSecondary.copy(alpha = 0.9f) }

@@ -487,7 +487,7 @@ private fun MembershipPanelBack(
                 .focusProperties { canFocus = isVisible }
                 .fillMaxWidth(),
             colors = ButtonDefaults.colors(
-                containerColor = NuvioTheme.colors.BackgroundCard,
+                containerColor = settingsCharcoal,
                 focusedContainerColor = NuvioTheme.colors.FocusBackground,
                 contentColor = NuvioTheme.colors.TextPrimary,
                 focusedContentColor = NuvioTheme.colors.Primary

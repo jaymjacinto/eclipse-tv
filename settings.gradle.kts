@@ -3,7 +3,7 @@ pluginManagement {
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("com[.]google[.](android|firebase|testing|mlkit).*")
                 includeGroupByRegex("androidx.*")
             }
         }
@@ -14,7 +14,11 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        google { content {
+includeGroupByRegex("com[.]android.*")
+includeGroupByRegex("androidx.*")
+includeGroupByRegex("com[.]google[.](android|firebase|testing|mlkit).*")
+} }
         mavenCentral()
         maven("https://jitpack.io")
     }
@@ -23,4 +27,4 @@ dependencyResolutionManagement {
 rootProject.name = "My Application"
 include(":app")
 include(":baselineprofile")
-include(":ffmpeg-decoder-downmix")
+

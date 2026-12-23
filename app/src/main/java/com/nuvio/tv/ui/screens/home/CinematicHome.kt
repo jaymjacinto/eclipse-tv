@@ -95,7 +95,7 @@ internal fun CinemaSettings(close:()->Unit) {
     val current = if (all) common ?: draft.rows.sizeFor(RESUME, RESUME) else draft.effective(selected)
     val initial = remember { FocusRequester() }
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF020203)).padding(horizontal=38.dp,vertical=24.dp),
+        Column(Modifier.fillMaxSize().background(Color(0xFF141416)).padding(horizontal=38.dp,vertical=24.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Cinematic Home",color=Color.White,fontSize=26.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
@@ -126,13 +126,13 @@ internal fun CinemaSettings(close:()->Unit) {
                     Text(selected.title,color=CinemaMint,fontSize=18.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     val portrait=selected.wide == false
                     val w=(if(portrait) 87.dp else 164.dp)*current.factor
-                    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF091016)),
+                    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(11.dp)).background(Color(0xFF141416)),
                         contentAlignment=Alignment.CenterStart) {
                         Row(Modifier.wrapContentWidth(Alignment.Start,unbounded=true).padding(start=14.dp), horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                             repeat(5) { index ->
                                 val shape=RoundedCornerShape(8.dp)
                                 Box(Modifier.width(w).aspectRatio(if(portrait) 2f/3 else 16f/9)
-                                    .clip(shape).background(if(index%2==0) CinemaMint.copy(alpha = .2f) else Color(0xFF243037))
+                                    .clip(shape).background(if(index%2==0) CinemaMint.copy(alpha = .2f) else Color(0xFF2E2E31))
                                     .then(if(index==0) Modifier.border(2.dp,CinemaMint,shape) else Modifier),
                                     contentAlignment=Alignment.Center) {
                                     com.nuvio.tv.ui.components.BrandWordmark(Modifier.fillMaxWidth(.76f))

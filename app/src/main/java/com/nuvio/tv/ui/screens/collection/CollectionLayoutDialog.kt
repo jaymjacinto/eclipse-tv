@@ -70,7 +70,7 @@ internal fun CollectionLayoutDialog(close: () -> Unit) {
     var edits by remember(viewer) { mutableStateOf(emptyMap<String, RowLayout>()) }
     val initial = remember { FocusRequester() }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xff061117)).padding(36.dp,24.dp),
+        Column(Modifier.fillMaxSize().background(Color(0xff0F0F12)).padding(36.dp,24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Collections",Modifier.weight(1f),color = Color.White,fontSize = 26.sp,fontWeight = FontWeight.Bold)

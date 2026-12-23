@@ -86,10 +86,10 @@ private fun HubTile(title:String,tint:Color,modifier:Modifier = Modifier,primary
     val shape = RoundedCornerShape(if (primary) 19.dp else 13.dp)
     Box(modifier.height(37.dp).widthIn(min=88.dp,max=147.dp)
         .onFocusChanged { focus = it.isFocused }
-        .background(if (focus) Color.White else if (primary) Lagoon else Color(0xED101922),shape)
+        .background(if (focus) Color.White else if (primary) Lagoon else Color(0xED18181B),shape)
         .border(if (focus) 2.dp else 1.dp,if (focus) Lagoon else Color(0x20FFFFFF),shape)
         .clickable(onClick=action).padding(horizontal=12.dp),contentAlignment=Alignment.Center) {
-        Text(title, color=if (focus || primary) Color(0xFF07131B) else tint, fontSize=14.sp,
+        Text(title, color=if (focus || primary) Color(0xFF111114) else tint, fontSize=14.sp,
             fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }

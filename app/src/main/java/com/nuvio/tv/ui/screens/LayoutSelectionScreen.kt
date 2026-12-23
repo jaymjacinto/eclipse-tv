@@ -144,7 +144,7 @@ fun LayoutSelectionScreen(
                 ),
                 colors = ButtonDefaults.colors(
                     containerColor = NuvioTheme.colors.Primary,
-                    focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF214747)
+                    focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF3D3D40)
                 ),
                 border = ButtonDefaults.border(
                     focusedBorder = Border(
@@ -182,8 +182,8 @@ private fun LayoutOptionCard(
         modifier = modifier
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.Color(0xF317263B),
-            focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF214747)
+            containerColor = androidx.compose.ui.graphics.Color(0xF3252528),
+            focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF3D3D40)
         ),
         border = CardDefaults.border(
             border = Border.None,

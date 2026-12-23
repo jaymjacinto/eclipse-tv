@@ -43,7 +43,8 @@ class UpdateRepository @Inject constructor(@ApplicationContext private val conte
             val hash = data.getString("sha256")
             require(validRelease(version, code, size, hash, channel)) { "Invalid Eclipse release" }
             AppUpdate(version, "Eclipse $version", data.optString("notes").take(4000),
-                null, "Eclipse-$code-$hash.apk", "$origin/Eclipse-$code.apk", size, hash, code)
+                null, "Eclipse-$code-$hash.apk", "$origin/Eclipse-$code.apk", size, hash, code,
+                important = data.optBoolean("important", false))
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 }

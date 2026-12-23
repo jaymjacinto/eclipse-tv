@@ -345,7 +345,7 @@ fun AddonManagerScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A3A5C)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF26262A)),
                         shape = RoundedCornerShape(NuvioTheme.radii.md)
                     ) {
                         Text(

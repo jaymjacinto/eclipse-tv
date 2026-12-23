@@ -1286,6 +1286,9 @@ open class MainActivity : ComponentActivity() {
                                 !updateState.showUnknownSourcesDialog && startupLoadingState.complete) {
                                 EclipseWhatsNew()
                             }
+                            BrowseFramePolicy(this@MainActivity.window,
+                                actualRoute != null && !actualRoute.startsWith("player/") &&
+                                    !(actualRoute == Screen.LiveTV.route && live.fullscreen) && !isTrailerPlaying)
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&
@@ -1310,28 +1313,30 @@ open class MainActivity : ComponentActivity() {
                         complete = startupLoadingState.complete,
                         destination = startupDestination
                     )
-                    val animatedSplashAlpha by animateFloatAsState(
+                    val animatedSplashAlpha = animateFloatAsState(
                         targetValue = if (showSplash) 1f else 0f,
                         animationSpec = tween(if (showSplash) 0 else 400),
                         label = "startupSplashAlpha"
                     )
-                    val splashAlpha = if (showSplash) 1f else animatedSplashAlpha
-                    LaunchedEffect(splashAlpha, startupDestination) {
-                        if (splashAlpha == 0f && startupDestination != StartupDestination.ProfileSelection) {
+                    val splashVisible by androidx.compose.runtime.remember(animatedSplashAlpha, showSplash) {
+                        androidx.compose.runtime.derivedStateOf { showSplash || animatedSplashAlpha.value > 0f }
+                    }
+                    LaunchedEffect(splashVisible, startupDestination) {
+                        if (!splashVisible && startupDestination != StartupDestination.ProfileSelection) {
                             focusedSplashColor = null
                             focusedSplashBgUrl = null
                             focusedSplashCacheKey = null
                             focusedSplashTheme = null
                         }
                     }
-                    if (splashAlpha > 0f) {
+                    if (splashVisible) {
                         com.nuvio.tv.ui.components.StartupSplashScreen(
                             profileColorHex = splashBackground.profileColorHex,
                             profileBackgroundUrl = splashBackground.backgroundUrl,
                             backgroundCacheKey = splashBackground.backgroundCacheKey,
                             skipGradient = splashBackground.skipGradient,
                             brandWordmarkRes = splashBackground.brandWordmarkRes,
-                            modifier = Modifier.graphicsLayer { alpha = splashAlpha }
+                            modifier = Modifier.graphicsLayer { alpha = if (showSplash) 1f else animatedSplashAlpha.value }
                         )
                     }
                     }

@@ -120,9 +120,20 @@ object ThemeColors {
     }
 }
 
-// Keep surface choices from the selected theme. Derive every interaction color
+// Share the same charcoal surfaces across profiles. Derive interaction colors
 // from the active profile, including gradient lists copied by Kotlin data classes.
 internal fun ThemeColorPalette.withEclipseAccent(accent: Color): ThemeColorPalette = copy(
+    background = NuvioPrimitives.neutral950,
+    backgroundElevated = NuvioPrimitives.neutral900,
+    backgroundCard = Color(0xFF26262A),
+    surface = NuvioPrimitives.neutral875,
+    surfaceVariant = NuvioPrimitives.neutral800,
+    panel = NuvioPrimitives.neutral900,
+    overlay = Color(0xDE101012),
+    field = NuvioPrimitives.neutral850,
+    menu = NuvioPrimitives.neutral875,
+    modal = NuvioPrimitives.neutral900,
+    playerOverlay = Color(0xD6101012),
     secondary = accent,
     secondaryVariant = accent,
     onSecondary = Color.Black,

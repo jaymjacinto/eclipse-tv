@@ -7,6 +7,14 @@ import org.junit.Test
 
 class SettingsCatalogTest {
 
+    @Test fun mediaServersAreDirectlyUnderConnectionsForAllProfiles() {
+        allCombinations().forEach { categories ->
+            val owners = eclipseGroups(categories).filter { SettingsCategory.MEDIA_SERVERS in it.second }
+            assertEquals("Connections", owners.single().first)
+            assertEquals(SettingsCategory.MEDIA_SERVERS, owners.single().second.first())
+        }
+    }
+
     @Test
     fun `primary profile in advanced debug build sees every category in group order`() {
         val categories = visibleSettingsCategories(
@@ -25,6 +33,7 @@ class SettingsCatalogTest {
                 SettingsCategory.CONTENT_DISCOVERY,
                 SettingsCategory.PLAYBACK,
                 SettingsCategory.INTEGRATION,
+                SettingsCategory.MEDIA_SERVERS,
                 SettingsCategory.TRACKING,
                 SettingsCategory.LIVE_TV,
                 SettingsCategory.ADVANCED,

@@ -72,7 +72,7 @@ private fun SyncPanel(style: EclipseStyle, name: String, close: () -> Unit) {
     }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.width(788.dp).padding(vertical = 12.dp)
-            .background(Color(0xff0a1522),RoundedCornerShape(20.dp))
+            .background(Color(0xff141417),RoundedCornerShape(20.dp))
             .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp,vertical = 17.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,7 +136,7 @@ private fun SyncPanel(style: EclipseStyle, name: String, close: () -> Unit) {
                     }
                     var focused by remember { mutableStateOf(false) }
                     val ink = if (focused) Color.Black else if (included) Color.White else soft
-                    val fill = if (focused) Lagoon else if (included) Color(0xff182c40) else Color(0xff101e2c)
+                    val fill = if (focused) Lagoon else if (included) Color(0xff2A2A2D) else Color(0xff1C1C1F)
                     val select = if (action != null) Modifier else Modifier.clickable {
                         if (!style.busy) {
                             prefs.edit().putBoolean("_sync_$part",!included).apply()
@@ -207,10 +207,10 @@ private fun RowScope.SyncCell(label: String, fraction: Float, ink: Color) {
 private fun SyncButton(title: String, detail: String, modifier: Modifier, click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier.onFocusChanged { focused = it.isFocused }
-        .background(if (focused) Lagoon else Color(0xff1d354b),RoundedCornerShape(12.dp))
+        .background(if (focused) Lagoon else Color(0xff323235),RoundedCornerShape(12.dp))
         .clickable(onClick = click).padding(horizontal = 14.dp,vertical = 10.dp)) {
         Text(title,color = if (focused) Color.Black else Color.White,fontSize = 17.sp,fontWeight = FontWeight.Bold)
-        Text(detail,color = if (focused) Color(0xff122231) else Color(0xffc1d3df),fontSize = 13.sp)
+        Text(detail,color = if (focused) Color(0xff202023) else Color(0xffc1d3df),fontSize = 13.sp)
     }
 }
 

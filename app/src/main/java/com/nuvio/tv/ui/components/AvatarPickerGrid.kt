@@ -350,7 +350,7 @@ private fun AvatarGridItem(
         ) {
             var failed by remember(avatar.imageUrl) { mutableStateOf(false) }
             if (failed) {
-                Box(Modifier.fillMaxSize().background(Color(0xFF1D4146)), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF38383B)), contentAlignment = Alignment.Center) {
                     Text(avatar.displayName, modifier = Modifier.padding(8.dp),
                         color = Color.White, fontSize = 12.sp, maxLines = 2,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

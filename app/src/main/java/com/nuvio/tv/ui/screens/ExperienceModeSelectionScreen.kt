@@ -142,8 +142,8 @@ private fun ExperienceModeCard(
         onClick = onClick,
         modifier = modifier.height(210.dp),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = androidx.compose.ui.graphics.Color(0xF317263B),
-            focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF214747)
+            containerColor = androidx.compose.ui.graphics.Color(0xF3252528),
+            focusedContainerColor = androidx.compose.ui.graphics.Color(0xFF3D3D40)
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(

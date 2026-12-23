@@ -150,7 +150,7 @@ internal fun EclipseBrowseSheet(rows: List<CatalogRow>, detail: (String,String,S
                 AsyncImage(artwork,null,Modifier.fillMaxSize(),contentScale = ContentScale.Crop)
             }
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(
-                if (oled) Color.Black else Color(0xEC04090D),Color(0x85030509),Color.Transparent)))
+                if (oled) Color.Black else Color(0xEC0C0C0F),Color(0x850C0C0F),Color.Transparent)))
                 .background(Brush.verticalGradient(0f to Color(0xA0000000), .31f to Color.Transparent,
                     .54f to Color(0x42000000), .75f to Color(0xEA000000),1f to Color.Black)))
             Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = 34.dp,vertical = 20.dp),
@@ -240,7 +240,7 @@ internal fun EclipseBrowseSheet(rows: List<CatalogRow>, detail: (String,String,S
                                 val item = pick.first
                                 var focused by remember { mutableStateOf(false) }
                                 val shape = RoundedCornerShape(9.dp)
-                                Box(Modifier.width(tile).aspectRatio(16f/9).clip(shape).background(Color(0xFF111B1D))
+                                Box(Modifier.width(tile).aspectRatio(16f/9).clip(shape).background(Color(0xFF18181B))
                                     .onFocusChanged {
                                         focused = it.isFocused
                                         if (focused) selected = item

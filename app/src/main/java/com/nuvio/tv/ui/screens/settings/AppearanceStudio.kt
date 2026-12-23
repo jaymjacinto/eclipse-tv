@@ -81,7 +81,7 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
     fun rotate(k:String,default:Int,count:Int,dir:Int) {
         prefs.edit().putInt(k,(prefs.getInt(k,default)+count+dir)%count).apply()
     }
-    Column(Modifier.fillMaxSize().background(Color(0xe306101f),RoundedCornerShape(20.dp)).padding(16.dp)) {
+    Column(Modifier.fillMaxSize().background(Color(0x990F0F12),RoundedCornerShape(20.dp)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text("Appearance",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f))
@@ -102,10 +102,10 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
                             true
                         } else false
                     }
-                    .clip(shape).background(if(focus) Lagoon else if(active) Lagoon.copy(.16f) else Color(0xff152338))
+                    .clip(shape).background(if(focus) settingsFocusFillColor() else if(active) androidx.compose.ui.graphics.lerp(settingsCharcoal,Lagoon,.12f) else settingsCharcoal).border(1.5.dp,if(focus) Lagoon else Color.Transparent,shape)
                     .clickable { if(active) first.trySettingsFocus() else section=i },
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-                    val fg=if(focus) Color(0xff011724) else if(active) Lagoon else soft
+                    val fg=if(focus) Color.White else if(active) Lagoon else soft
                     Icon(listOf(Icons.Outlined.Home,Icons.Outlined.ViewCarousel,Icons.Outlined.Menu,Icons.Outlined.Palette)[i],
                         null,Modifier.size(18.dp),tint=fg)
                     Spacer(Modifier.width(8.dp))
@@ -197,7 +197,7 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
                     Box(Modifier.fillMaxWidth().aspectRatio(if(section==3) 2.25f else 16f/9).clip(frame).border(1.dp,Color.White.copy(.2f),frame)) {
                         EclipseScene(background)
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                            0f to Color(0x71030b15),.34f to Color(0x33030b15),1f to Color(0xde030a15))))
+                            0f to Color(0x710C0C0F),.34f to Color(0x330C0C0F),1f to Color(0xde141416))))
                         when(section){
                             0 -> ArtPreview(homeSizes)
                             2 -> BarPreview(bar)
@@ -255,7 +255,7 @@ private fun Hint(text:String)=Text(text,Modifier.padding(6.dp),fontSize=14.sp,li
 @Composable
 private fun Picker(name:String,value:String,modifier:Modifier=Modifier,chip:Color?=null,change:(Int)->Unit) {
     var focus by remember {mutableStateOf(false)}
-    val fg=if(focus) Color(0xff071421) else Color.White
+    val fg=Color.White
     Row(modifier.fillMaxWidth().height(51.dp).onFocusChanged{focus=it.isFocused}.onPreviewKeyEvent {
         when(it.key){
             Key.DirectionLeft,Key.DirectionRight -> {
@@ -264,7 +264,7 @@ private fun Picker(name:String,value:String,modifier:Modifier=Modifier,chip:Colo
             }
             else -> false
         }
-    }.clip(RoundedCornerShape(12.dp)).background(if(focus) Lagoon else Color(0xff152338))
+    }.clip(RoundedCornerShape(12.dp)).background(if(focus) settingsFocusFillColor() else settingsCharcoal).border(1.5.dp,if(focus) Lagoon else Color.Transparent,RoundedCornerShape(12.dp))
         .clickable { change(1) }.padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically){
         Text(name,Modifier.weight(1f),color=fg,fontWeight=FontWeight.SemiBold,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
         if(chip!=null) { Box(Modifier.size(15.dp).background(chip,CircleShape).border(1.dp,fg.copy(.5f),CircleShape))
@@ -316,9 +316,9 @@ private fun StudioButton(name: String, modifier: Modifier, click: ()->Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape=RoundedCornerShape(12.dp)
     Box(modifier.height(46.dp).onFocusChanged { focused=it.isFocused }.clip(shape)
-        .background(if(focused) Lagoon else Color(0xFF203248))
+        .background(if(focused) settingsFocusFillColor() else settingsCharcoal).border(1.5.dp,if(focused) Lagoon else Color.Transparent,shape)
         .border(1.dp,Color.White.copy(.16f),shape).clickable(onClick=click),contentAlignment=Alignment.Center) {
-        Text(name,fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=if(focused) Color.Black else Color.White,
+        Text(name,fontSize=15.sp,fontWeight=FontWeight.SemiBold,color=Color.White,
             maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
@@ -340,7 +340,7 @@ private fun StudioCover(folder:CollectionFolder?,groupArt:String?,row:RowLayout,
     val height=if(aspect>1.3f) 77.dp*bannerSize.scale*bannerSize.bannerRatio else 103.dp*row.size.scale
     val width=(height*aspect).coerceAtMost(144.dp)
     val shape=RoundedCornerShape(9.dp)
-    Box(Modifier.size(width,width/aspect).clip(shape).background(Color(0xFF101C2D))
+    Box(Modifier.size(width,width/aspect).clip(shape).background(Color(0xFF1B1B1E))
         .border(if(i==0) 2.dp else 1.dp,if(i==0) Lagoon else Color.White.copy(.65f),shape),contentAlignment=Alignment.Center){
         if(service!=null) ServicePlate(service,folder?.title.orEmpty()) else if(folder==null) {
             Wallpaper(listOf(R.drawable.b3_corona,R.drawable.b3_pines,R.drawable.b3_aurora,R.drawable.b3_orb)[i])
@@ -371,7 +371,7 @@ private fun StudioSwatch(id: Int, selected: Int, modifier: Modifier, choose: () 
         .border(if(focused) 3.dp else if(id==selected) 2.dp else 1.dp,stroke,shape)
         .clickable(onClick=choose),contentAlignment=Alignment.Center) {
         EclipseScene(id)
-        if(id>=5) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xDC00060C)))))
+        if(id>=5) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xDC0C0C0F)))))
         if(focused) Box(Modifier.fillMaxSize().background(Lagoon.copy(.22f)))
         if(id==selected && id>=5) Icon(Icons.Outlined.Check,"Selected",Modifier.align(Alignment.TopEnd)
             .padding(5.dp).size(17.dp).background(Color.Black.copy(.65f),CircleShape),tint=Color.White)

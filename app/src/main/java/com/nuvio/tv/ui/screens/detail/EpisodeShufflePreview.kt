@@ -93,7 +93,7 @@ internal fun EpisodeShufflePreview(
         }
         Column(
             modifier = Modifier.fillMaxSize()
-                .background(Brush.linearGradient(listOf(Color(0xFF040707), Color(0xFF091016), Color(0xFF101B24))))
+                .background(Brush.linearGradient(listOf(Color(0xFF040707), Color(0xFF141416), Color(0xFF19191C))))
                 .onPreviewKeyEvent { event ->
                     if (starting) return@onPreviewKeyEvent true
                     val native = event.nativeKeyEvent

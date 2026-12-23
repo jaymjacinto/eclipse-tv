@@ -27,7 +27,7 @@ internal fun HeroActions(payload:ModernPayload, primary:FocusRequester, rows:Foc
         is ModernPayload.Catalog -> "Details"
         is ModernPayload.CollectionFolder -> "Open"
     }
-    val fg=Color(0xFF061522)
+    val fg=Color(0xFF131316)
     Row(Modifier.padding(top=12.dp).onPreviewKeyEvent { e ->
         when(e.key) {
             Key.DirectionUp -> { if(e.type==KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount==0) menu?.invoke();true }

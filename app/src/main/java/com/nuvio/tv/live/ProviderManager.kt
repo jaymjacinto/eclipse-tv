@@ -52,7 +52,7 @@ internal fun ProviderManager(tv:LiveStore, start:String?, close:()->Unit) {
         Row(Modifier.fillMaxWidth().heightIn(max=374.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)){
             LazyColumn(Modifier.weight(1f).focusGroup(),state=list,verticalArrangement=Arrangement.spacedBy(4.dp)){
                 itemsIndexed(order,key={_,id->id}){i,id->
-                    val name=tv.options.groupNames[id] ?: displayLabel(id.removePrefix("list:"),true)
+                    val name=playlistPart(id).let { if(it.isEmpty()) "" else "$it · " }+tv.options.groupLabel(id)
                     LiveFocusRow(modifier=Modifier.fillMaxWidth().then(if(i==position)Modifier.focusRequester(first) else Modifier),
                         selected=id in chosen,onClick={chosen=if(id in chosen) chosen-id else chosen+id;warning=""}){f->
                         Row(Modifier.fillMaxWidth()){

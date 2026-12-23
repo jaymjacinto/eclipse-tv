@@ -108,8 +108,8 @@ fun PostPlayOverlay(
             onClick = onCardClick,
             shape = CardDefaults.shape(shape = RoundedCornerShape(11.dp)),
             colors = CardDefaults.colors(
-                containerColor = Color(0xEF091016),
-                focusedContainerColor = Color(0xEF091016),
+                containerColor = Color(0xEF141416),
+                focusedContainerColor = Color(0xEF141416),
             ),
             border = CardDefaults.border(
                 border = Border(

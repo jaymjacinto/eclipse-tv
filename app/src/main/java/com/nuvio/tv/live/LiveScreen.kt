@@ -14,8 +14,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.nuvio.tv.livetv.ui.*
 import kotlinx.coroutines.*
 
-internal val ice = Color(0xff84d3ff)
-internal val ink = Color(0xff041224)
+internal val ice get() = com.nuvio.tv.Lagoon
+internal val ink = Color(0xff151518)
 
 @Composable
 internal fun LiveScreen(settings: () -> Unit) {

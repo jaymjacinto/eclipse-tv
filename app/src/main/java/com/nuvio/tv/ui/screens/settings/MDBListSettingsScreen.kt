@@ -287,7 +287,7 @@ private fun MDBListApiKeyDialog(
             Button(
                 onClick = { if (!validating) viewModel.validateAndSaveApiKey(value, onSaved) },
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {

@@ -544,7 +544,7 @@ private fun ActionIconButtonPainter(
             }
             .focusProperties { up = FocusRequester.Cancel },
         colors = IconButtonDefaults.colors(
-            containerColor = Color(0xE51B2B38),
+            containerColor = Color(0xE528282B),
             focusedContainerColor = com.nuvio.tv.Lagoon,
             contentColor = NuvioTheme.colors.TextPrimary,
             focusedContentColor = Color.Black
@@ -643,7 +643,7 @@ private fun ActionIconButton(
                 }
             },
         colors = IconButtonDefaults.colors(
-            containerColor = if (selected) selectedContainerColor else Color(0xE51B2B38),
+            containerColor = if (selected) selectedContainerColor else Color(0xE528282B),
             focusedContainerColor = com.nuvio.tv.Lagoon,
             contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
             focusedContentColor = Color.Black

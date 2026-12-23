@@ -42,7 +42,7 @@ internal fun QuickPanel(allSettings: () -> Unit, close: () -> Unit) {
         PanelPage.SIZES -> CinemaSettings { page = PanelPage.QUICK }
         PanelPage.CUSTOMIZE -> EclipseCustomize { page = PanelPage.QUICK }
         PanelPage.QUICK -> Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-            val requesters = remember { List(5) { FocusRequester() } }
+            val requesters = remember { List(6) { FocusRequester() } }
             val model:PlaybackSettingsViewModel = hiltViewModel()
             val player by model.playerSettings.collectAsState(initial = PlayerSettings())
             val scope = rememberCoroutineScope()
@@ -66,17 +66,22 @@ internal fun QuickPanel(allSettings: () -> Unit, close: () -> Unit) {
             val shape = RoundedCornerShape(topStart=25.dp, bottomStart=25.dp)
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.CenterEnd) {
                 Column(Modifier.fillMaxHeight().fillMaxWidth(.38f)
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xF02B4056),Color(0xFC081322))),shape)
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Color(0xFF202023), Lagoon, .075f), Color(0xFF18181B))),shape)
                     .border(1.dp, Color.White.copy(.18f),shape)
-                    .padding(horizontal = 23.dp, vertical = 30.dp)) {
+                    .padding(horizontal = 23.dp, vertical = 18.dp)) {
                     Text("Quick settings", fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(14.dp))
                     QuickHeading("Display")
                     QuickLine(requesters[0],"Accent color","",0,::accent){accent(1)}
                     QuickLine(requesters[1],"Card size", size?.label ?: "Custom",1,::resize){
                         target=1;page=PanelPage.SIZES
                     }
-                    Spacer(Modifier.height(22.dp))
+                    QuickLine(requesters[5], if (com.nuvio.tv.FrameCheck.active) "Stop frame check" else "Frame check",
+                        if (com.nuvio.tv.FrameCheck.active) "" else "30 sec", 5) {
+                        com.nuvio.tv.FrameCheck.active = !com.nuvio.tv.FrameCheck.active
+                        close()
+                    }
+                    Spacer(Modifier.height(12.dp))
                     QuickHeading("Playback")
                     QuickLine(requesters[2],"Subtitles",lang,2){languages=true}
                     QuickLine(requesters[3],"Autoplay",if(player.streamAutoPlayNextEpisodeEnabled)"On" else "Off",3){
@@ -92,7 +97,7 @@ internal fun QuickPanel(allSettings: () -> Unit, close: () -> Unit) {
                     java.util.Locale.getISOLanguages().toList()).distinct() }
                 val list=androidx.compose.foundation.lazy.rememberLazyListState()
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.width(320.dp).heightIn(max=395.dp)
-                    .background(Color(0xFF101C2D), RoundedCornerShape(18.dp)).padding(16.dp),state=list,
+                    .background(Color(0xFF202023), RoundedCornerShape(18.dp)).padding(16.dp),state=list,
                     verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     items(codes.size){ idx ->
                         val item=codes[idx]
@@ -113,26 +118,30 @@ internal fun QuickPanel(allSettings: () -> Unit, close: () -> Unit) {
 private fun QuickLine(requester: FocusRequester, label: String, value: String, index:Int,
                       adjust: ((Int) -> Unit)? = null, action: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val ink = if (focused) Color(0xFF051416) else Color.White
+    val ink = Color.White
+    val shape = RoundedCornerShape(10.dp)
+    val card = Color(0xFF26262A)
     Row(Modifier.fillMaxWidth().height(if(index==4)60.dp else 55.dp).focusRequester(requester)
         .onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { e ->
             val step = when(e.key){Key.DirectionLeft -> -1; Key.DirectionRight -> 1;else -> 0}
             if(step!=0 && e.type==KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount==0) adjust?.invoke(step)
             step!=0
-        }.background(if(focused) Lagoon else if(index==4) Color.White.copy(.12f) else Color.Transparent,RoundedCornerShape(10.dp))
+        }.padding(vertical=2.dp)
+        .background(if(focused) androidx.compose.ui.graphics.lerp(card,Lagoon,.28f) else card,shape)
+        .border(1.5.dp,if(focused) Lagoon else Color.Transparent,shape)
         .clickable(onClick=action).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
         if(index==0) Box(Modifier.size(23.dp).background(Lagoon,androidx.compose.foundation.shape.CircleShape)
             .border(1.dp,ink,androidx.compose.foundation.shape.CircleShape))
-        if(index in 1..3) Icon(when(index){1->Icons.Outlined.PhotoSizeSelectLarge;2->Icons.Outlined.Subtitles;else->Icons.Outlined.SmartDisplay},
+        if(index in 1..3 || index==5) Icon(when(index){5->Icons.Outlined.Speed;1->Icons.Outlined.PhotoSizeSelectLarge;2->Icons.Outlined.Subtitles;else->Icons.Outlined.SmartDisplay},
             null,Modifier.size(24.dp),tint=ink)
-        if(index<4) Spacer(Modifier.width(13.dp))
+        if(index!=4) Spacer(Modifier.width(13.dp))
         Text(label,color=ink,fontWeight=FontWeight.SemiBold,fontSize=if(index==4)22.sp else 17.sp,modifier=Modifier.weight(1f),maxLines=1)
         if(index==3) {
             val on=value=="On"
-            Box(Modifier.size(42.dp,24.dp).background(if(on && !focused)Lagoon else ink.copy(.36f),RoundedCornerShape(50)).padding(3.dp)){
+            Box(Modifier.size(42.dp,24.dp).background(if(on)Lagoon else ink.copy(.36f),RoundedCornerShape(50)).padding(3.dp)){
                 Box(Modifier.align(if(on)Alignment.CenterEnd else Alignment.CenterStart).size(18.dp)
-                    .background(Color.White,androidx.compose.foundation.shape.CircleShape))
+                    .background(if(on)Color(0xFF18181B) else Color.White,androidx.compose.foundation.shape.CircleShape))
             }
         } else {
             Text(value,Modifier.widthIn(max=106.dp),fontSize=15.sp,color=ink,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)

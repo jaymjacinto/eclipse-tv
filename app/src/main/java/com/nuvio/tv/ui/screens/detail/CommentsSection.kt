@@ -792,8 +792,8 @@ fun CommentOverlay(
                     Brush.linearGradient(
                         colors = listOf(
                             Color(0xFF040707),
-                            Color(0xFF091016),
-                            Color(0xFF101B24)
+                            Color(0xFF141416),
+                            Color(0xFF19191C)
                         )
                     )
                 )

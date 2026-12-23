@@ -1,5 +1,12 @@
 package com.nuvio.tv.ui.screens.collection
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -35,10 +42,13 @@ import com.nuvio.tv.domain.model.CollectionFolder
 import com.nuvio.tv.ui.screens.home.Look
 import com.nuvio.tv.ui.screens.home.restoreCard
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 
 private data class Slide(val parent: String, val group: String, val folder: CollectionFolder,
                          val backdrop: String?) {
+    // Keep measured artwork shapes while changing groups. Never store a bitmap here.
+    var decodedRatio by mutableFloatStateOf(0f)
     val service = serviceMark(group,folder.title,folder.titleLogoUrl)
     val art = CollectionArt(folder.coverImageUrl, folder.heroBackdropUrl, backdrop, folder.titleLogoUrl)
 }
@@ -72,10 +82,12 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
     val folders = remember(rows) { rows.associate { row -> row.first().parent to row.map { it.folder.id } } }
     val ids = remember(rows) { rows.map { it.first().parent } }
     val pending = remember(history) { mutableMapOf<String, String>() }
-    var positions by remember(history, folders) {
-        mutableStateOf(folders.mapValues { (group, cards) ->
-            restoreCard(cards, pending["folder_$group"] ?: history.getString("folder_$group", null))
-        })
+    val positions = remember(history, folders) {
+        mutableStateMapOf<String, Int>().apply {
+            folders.forEach { (group, cards) ->
+                this[group] = restoreCard(cards, pending["folder_$group"] ?: history.getString("folder_$group", null))
+            }
+        }
     }
     val layout = collectionLayout(ids)
     val active = rowIndex(ids, activeId)
@@ -89,13 +101,20 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
         pending.clear()
     }
     DisposableEffect(pending, history) { onDispose { flush() } }
-    LaunchedEffect(history, activeId, positions, ids) {
-        delay(260)
-        flush()
+    // Observe just the current position for the debounced write.
+    val move = remember(history) { mutableIntStateOf(0) }
+    val flushCurrent by rememberUpdatedState { flush() }
+    LaunchedEffect(history) {
+        androidx.compose.runtime.snapshotFlow { move.intValue }.collectLatest {
+            delay(260)
+            flushCurrent()
+        }
     }
-    val slides = rows.getOrNull(active).orEmpty()
-    val pos = rowPosition(ids.getOrNull(active)?.let { positions[it] } ?: 0, slides.size)
-    val current = slides.getOrNull(carouselIndex(pos, slides.size))
+    fun selected(): Slide? {
+        val id = activeId?.takeIf { it in folders } ?: ids.firstOrNull() ?: return null
+        val row = rows[rowIndex(ids, id)]
+        return row[carouselIndex(rowPosition(positions[id] ?: 0, row.size), row.size)]
+    }
     LaunchedEffect(sidebar) {
         if (!sidebar) {
             // An initial layout or a closing menu may still own focus for one frame.
@@ -129,7 +148,8 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
                             val next = rowPosition(pos + delta, slides.size)
                             if (next != pos) {
                                 pending["folder_${current.parent}"] = slides[carouselIndex(next, slides.size)].folder.id
-                                positions = positions + (current.parent to next)
+                                positions[current.parent] = next
+                                move.intValue++
                             }
                         }
                         true
@@ -137,61 +157,86 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
                 }
                 Key.DirectionDown -> {
                     if (event.type == KeyEventType.KeyDown && active < rows.lastIndex)
-                        activeId = ids[active + 1].also { pending["group"] = it }
+                        activeId = ids[active + 1].also { pending["group"] = it; move.intValue++ }
                     true
                 }
                 Key.DirectionUp -> {
                     if (event.type == KeyEventType.KeyDown) {
-                        if (active > 0) activeId = ids[active - 1].also { pending["group"] = it } else menu?.invoke()
+                        if (active > 0) activeId = ids[active - 1].also { pending["group"] = it; move.intValue++ } else menu?.invoke()
                     }
                     active > 0 || menu != null
                 }
                 else -> false
             }
         }.clickable {
-            current?.let { open(it.parent, it.folder.id) } ?: menu?.invoke()
+            selected()?.let { open(it.parent, it.folder.id) } ?: menu?.invoke()
         }, contentAlignment = Alignment.Center) {
-        HaloSky(false)
-        if (current == null) {
+        Box(Modifier.fillMaxSize().graphicsLayer()) { HaloSky(false) }
+        if (rows.isEmpty()) {
             Text(if (state.isLoading) "Loading collections…" else
                 "Add folders in Xperience and sync this profile to see them here.",
                 color = Color.White, fontSize = 18.sp)
             return@BoxWithConstraints
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x63031122), .35f to Color(0x52031021), .68f to Color(0x99010A19), 1f to Color(0xE0020811))))
-        val activeRow = rows[active]
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to androidx.compose.ui.graphics.lerp(Color(0xFF141416),Lagoon,.15f).copy(alpha=.39f), .35f to Color(0x520F0F12), .68f to Color(0x990C0C0F), 1f to Color(0xE00C0C0F))))
         val prefs=LocalStyle.current.prefs
         val oldSize=prefs.getInt("collection_scale",1)
-        val actual = layout.displayRow(ids[active], oldSize)
-        val bannerSize=if(layout.mode==CardFormat.CUSTOM) actual.size else
-            CardSize.entries.getOrElse(prefs.getInt("collection_banner",oldSize)){CardSize.STANDARD}
+        val defaultBanner = CardSize.entries.getOrElse(prefs.getInt("collection_banner",oldSize)){CardSize.STANDARD}
+        val duration = Look.duration(if(low) 140 else 175)
         Row(Modifier.align(Alignment.TopStart).padding(start=39.dp,end=39.dp,top=maxHeight*.14f).fillMaxWidth(),
             verticalAlignment=Alignment.CenterVertically) {
             Text("Collections", color=Color.White,fontWeight=FontWeight.Bold,fontSize=35.sp)
             Spacer(Modifier.width(28.dp))
-            Text(current.group,Modifier.weight(1f),color=Color.White.copy(.86f),fontSize=18.sp,
+            Text(rows[active].first().group,Modifier.weight(1f),color=Color.White.copy(.86f),fontSize=18.sp,
                 maxLines=1,overflow=TextOverflow.Ellipsis)
             if(rows.size>1) Text("↑   ${active+1} / ${rows.size}   ↓",fontSize=15.sp,color=Color.White)
         }
         val height=maxHeight*.63f
-        val pos=rowPosition(positions[ids[active]] ?: 0,activeRow.size)
-        Column(Modifier.align(Alignment.Center).offset(y=maxHeight*.058f),
-            horizontalAlignment=Alignment.CenterHorizontally){
-            key(ids[active]) { CollectionRow(activeRow,pos,focused,low,actual,height,bannerSize=bannerSize) }
-            Spacer(Modifier.height(13.dp))
-            Text(current.folder.title,Modifier.fillMaxWidth(.82f),color=Color.White,fontWeight=FontWeight.SemiBold,
-                fontSize=21.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Spacer(Modifier.height(7.dp))
-            val idx=carouselIndex(pos,activeRow.size)
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
-                val start=pageStart(idx,activeRow.size)
-                repeat(minOf(5,activeRow.size)) { dot ->
-                    val activeDot=start+dot==idx
-                    Box(Modifier.size(if(activeDot) 19.dp else 6.dp,6.dp)
-                        .background(if(activeDot)Lagoon else Color.White.copy(.45f),androidx.compose.foundation.shape.CircleShape))
-                }
-                Text("${idx+1} / ${activeRow.size}",fontSize=13.sp,color=Color.White)
+        // Transition only on group changes. The stationary background, input
+        // owner and top navigation survive every change and direction reversal.
+        AnimatedContent(
+            targetState = ids[active],
+            modifier = Modifier.align(Alignment.Center).offset(y=maxHeight*.058f),
+            contentAlignment = Alignment.Center,
+            transitionSpec = {
+                val delta = groupTravel(ids.indexOf(initialState), ids.indexOf(targetState))
+                val enter = slideInVertically(tween(duration)) { delta * it / 4 } +
+                    fadeIn(tween(duration * 3 / 4))
+                val exit = slideOutVertically(tween(duration / 2)) { -delta * it / 6 } +
+                    fadeOut(tween(duration / 2))
+                (enter togetherWith exit).using(null)
+            }, label = "Collection group"
+        ) { groupId ->
+            val row = ids.indexOf(groupId)
+            if (row < 0) return@AnimatedContent
+            val group = rows[row]
+            val actual = layout.displayRow(groupId, oldSize)
+            CollectionStrip(group, rowPosition(positions[groupId] ?: 0, group.size),
+                focused && groupId == ids[active], low, actual, height,
+                if (layout.mode == CardFormat.CUSTOM) actual.size else defaultBanner)
+        }
+    }
+}
+
+@Composable
+private fun CollectionStrip(activeRow: List<Slide>, pos: Int, focused: Boolean, low: Boolean,
+                            actual: RowLayout, height: Dp, bannerSize: CardSize) {
+    val current = activeRow[carouselIndex(pos,activeRow.size)]
+    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+            CollectionRow(activeRow,pos,focused,low,actual,height,bannerSize=bannerSize)
+        Spacer(Modifier.height(13.dp))
+        Text(current.folder.title,Modifier.fillMaxWidth(.82f),color=Color.White,fontWeight=FontWeight.SemiBold,
+            fontSize=21.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Spacer(Modifier.height(7.dp))
+        val idx=carouselIndex(pos,activeRow.size)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)){
+            val start=pageStart(idx,activeRow.size)
+            repeat(minOf(5,activeRow.size)) { dot ->
+                val activeDot=start+dot==idx
+                Box(Modifier.size(if(activeDot) 19.dp else 6.dp,6.dp)
+                    .background(if(activeDot)Lagoon else Color.White.copy(.45f),androidx.compose.foundation.shape.CircleShape))
             }
+            Text("${idx+1} / ${activeRow.size}",fontSize=13.sp,color=Color.White)
         }
     }
 }
@@ -202,7 +247,7 @@ internal fun CollectionPreview(group: com.nuvio.tv.domain.model.Collection, styl
         group.folders.map { Slide(group.id, group.title, it, group.backdropImageUrl) }
     }
     val middle = if (slides.size < 5) (slides.size - 1) / 2 else 0
-    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Color(0xff03090d))
+    BoxWithConstraints(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Color(0xff0C0C0F))
         .padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
         val factor = if (style.format == CardFormat.BANNER) .60f else .82f
         CollectionRow(slides, middle, true, low, style, maxHeight * factor * style.size.scale, preview = true)
@@ -218,14 +263,13 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
     val displayDensity = androidx.compose.ui.platform.LocalDensity.current
     val automatic = style.format == CardFormat.AUTO
     val banner = style.format == CardFormat.BANNER
-    val ratios = remember(slides) { mutableStateMapOf<String, Float>() }
     val heightLimit = if(preview) rowHeight*.79f else rowHeight*(.82f*style.size.scale).coerceAtMost(.99f)
     val dimensions = remember(slides, style, heightLimit, bannerSize, rowHeight) {
         derivedStateOf {
             slides.map { slide ->
                 val ratio = when {
                     banner || (automatic && slide.service!=null) -> 16f/9
-                    automatic -> ratios[slide.folder.id] ?: slide.folder.tileShape.aspectRatio()
+                    automatic -> slide.decodedRatio.takeIf { it > 0f } ?: slide.folder.tileShape.aspectRatio()
                     else -> 2f/3
                 }
                 val wide=ratio>1.3f
@@ -275,7 +319,17 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
             if (focused) com.nuvio.tv.ui.components.EclipsePosition(index, count, Modifier.padding(end = 12.dp))
             Text("${index + 1} / $count", color = if (focused) Lagoon else Color(0xFFB9C9C6), fontSize = 13.sp)
         }
-        val position = key(count, slides) { animateFloatAsState(pos.toFloat(), tween(if (low) 0 else Look.duration(158), easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "Collection position") }
+        // A spring keeps its velocity when a held key retargets it.
+        // Preserve the explicit Off preference on every hardware tier.
+        val speed = Look.read("speed")
+        val motion = remember(speed, low) {
+            if (speed == 0) tween<Float>(0)
+            else spring(dampingRatio = 1f, stiffness = if(speed == 1) 3200f else if(low) 1800f else 1300f,
+                visibilityThreshold = .003f)
+        }
+        val position = key(count, slides) {
+            animateFloatAsState(pos.toFloat(), motion, label = "Collection position")
+        }
         for (slot in carouselSlots(pos, count)) {
             val cardIndex = carouselIndex(slot, count)
             val slide = slides[cardIndex]
@@ -316,7 +370,7 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
                         else -> Modifier
                     }
                     Box(
-                        Modifier.fillMaxSize().clip(shape).background(Color(0xff10191a)).then(border),
+                        Modifier.fillMaxSize().clip(shape).background(Color(0xff161619)).then(border),
                         contentAlignment = Alignment.Center
                     ) {
                         if (plate != null) {
@@ -333,7 +387,7 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
                                 Art(image, artWidth, artHeight, Modifier.fillMaxSize(),
                                     if(cover || mark==null) ContentScale.Fit else ContentScale.Crop,
                                     dimensions = { w, h ->
-                                        if (automatic) ratios[slide.folder.id] = artworkRatio(w, h, slide.folder.tileShape.aspectRatio())
+                                        if (automatic) slide.decodedRatio = artworkRatio(w, h, slide.folder.tileShape.aspectRatio())
                                     }, ready = { loaded = true }) {
                                     if (options.getOrNull(attempt) == image) attempt++
                                 }

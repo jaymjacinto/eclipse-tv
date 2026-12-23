@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Power
 import androidx.compose.runtime.Composable
@@ -33,54 +32,45 @@ internal fun ContentDiscoverySettingsContent(
     showPlugins: Boolean,
     initialFocusRequester: FocusRequester?
 ) {
-    var serverPage by rememberSaveable { mutableStateOf<String?>(null) }
     var focusPluginsOnReturn by rememberSaveable { mutableStateOf(false) }
-    val hubServersRequester = remember { FocusRequester() }
+    ContentDiscoveryHub(
+        onNavigateToAddons = {
+            focusPluginsOnReturn = false
+            onNavigateToAddons()
+        },
+        onNavigateToPlugins = {
+            focusPluginsOnReturn = true
+            onNavigateToPlugins()
+        },
+        showPlugins = showPlugins,
+        initialFocusRequester = initialFocusRequester,
+        focusPluginsOnReturn = focusPluginsOnReturn && showPlugins,
+    )
+}
+
+@Composable
+internal fun MediaServerDirectory() {
+    var connection by rememberSaveable { mutableStateOf<String?>(null) }
     val serversRequester = remember { FocusRequester() }
     val serverRequester = remember { FocusRequester() }
-    var returningToHub by remember { mutableStateOf(false) }
-
-    BackHandler(enabled = serverPage != null) {
-        serverPage = if (serverPage == SERVERS_PAGE) null else SERVERS_PAGE
-        if (serverPage == null) returningToHub = true
-    }
-
-    LaunchedEffect(serverPage) {
-        val requester = when (serverPage) {
-            null -> hubServersRequester.takeIf { returningToHub }
-            SERVERS_PAGE -> serversRequester
-            else -> serverRequester
-        } ?: return@LaunchedEffect
-        returningToHub = false
-        runCatching { requester.requestFocus() }
-    }
-
-    when (val page = serverPage) {
-        null -> ContentDiscoveryHub(
-            onNavigateToAddons = {
-                focusPluginsOnReturn = false
-                onNavigateToAddons()
-            },
-            onNavigateToPlugins = {
-                focusPluginsOnReturn = true
-                onNavigateToPlugins()
-            },
-            onNavigateToServers = { serverPage = SERVERS_PAGE },
-            showPlugins = showPlugins,
-            initialFocusRequester = initialFocusRequester,
-            focusPluginsOnReturn = focusPluginsOnReturn && showPlugins,
-            serversFocusRequester = hubServersRequester
-        )
-        SERVERS_PAGE -> MediaServersSettingsContent(
-            initialFocusRequester = serversRequester,
-            onOpenServer = { serverPage = it }
-        )
-        else -> MediaServerSettingsContent(
-            connectionId = page,
+    BackHandler(enabled = connection != null) { connection = null }
+    val id = connection
+    if (id == null) {
+        MediaServersSettingsContent(serversRequester, onOpenServer = { connection = it })
+    } else {
+        MediaServerSettingsContent(
+            connectionId = id,
             initialFocusRequester = serverRequester,
-            onOpenServer = { serverPage = it },
-            onBack = { serverPage = SERVERS_PAGE }
+            onOpenServer = { connection = it },
+            onBack = { connection = null }
         )
+    }
+    LaunchedEffect(id) {
+        val target = if (id == null) serversRequester else serverRequester
+        repeat(6) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (target.trySettingsFocus()) return@LaunchedEffect
+        }
     }
 }
 
@@ -88,11 +78,9 @@ internal fun ContentDiscoverySettingsContent(
 private fun ContentDiscoveryHub(
     onNavigateToAddons: () -> Unit,
     onNavigateToPlugins: () -> Unit,
-    onNavigateToServers: () -> Unit,
     showPlugins: Boolean,
     initialFocusRequester: FocusRequester?,
     focusPluginsOnReturn: Boolean,
-    serversFocusRequester: FocusRequester
 ) {
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -114,13 +102,6 @@ private fun ContentDiscoveryHub(
                     Modifier
                 }
             )
-            SettingsActionRow(
-                title = stringResource(R.string.settings_media_servers),
-                subtitle = stringResource(R.string.settings_media_servers_subtitle),
-                onClick = onNavigateToServers,
-                leadingIcon = Icons.Default.Dns,
-                modifier = Modifier.focusRequester(serversFocusRequester)
-            )
             if (showPlugins) {
                 SettingsActionRow(
                     title = stringResource(R.string.plugin_title),
@@ -137,5 +118,3 @@ private fun ContentDiscoveryHub(
         }
     }
 }
-
-private const val SERVERS_PAGE = "servers"

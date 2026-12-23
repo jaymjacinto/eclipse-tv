@@ -47,7 +47,7 @@ class PresentationTest {
     }
     @Test fun displayOnly(){
         val c=channels(listOf(stream),listOf(station()),emptyMap(),true).single()
-        assertEquals("AMC HD",c.toLive(0,Choices()).name)
+        assertEquals("AMC",c.toLive(0,Choices()).name)
         assertEquals("US: AMC HD",c.main.name)
         assertEquals("USA Network",displayLabel("USA Network"))
         assertEquals("AMC PLUS",displayLabel("US: AMC PLUS"))

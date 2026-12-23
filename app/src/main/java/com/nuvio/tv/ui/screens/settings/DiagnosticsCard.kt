@@ -252,7 +252,7 @@ private fun DiagnosticsSectionCard(
             ),
         shape = shape,
         colors = SurfaceDefaults.colors(
-            containerColor = if (isFocused) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+            containerColor = if (isFocused) NuvioTheme.colors.FocusBackground else settingsCharcoal,
             contentColor = NuvioTheme.colors.TextPrimary
         )
     ) {

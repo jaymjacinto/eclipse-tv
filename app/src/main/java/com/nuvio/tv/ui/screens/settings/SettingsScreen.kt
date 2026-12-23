@@ -7,6 +7,7 @@ import com.nuvio.tv.ui.screens.party.PartyViewModel
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Dns
 import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -35,7 +36,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.rounded.Groups
@@ -142,6 +142,7 @@ private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec
     SettingsCategory.CONTENT_DISCOVERY -> SettingsSectionSpec(category, stringResource(R.string.settings_content_discovery), Icons.Default.Explore, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PLAYBACK -> SettingsSectionSpec(category, stringResource(R.string.settings_playback), Icons.Rounded.PlayArrow, destination = SettingsSectionDestination.Inline)
     SettingsCategory.INTEGRATION -> SettingsSectionSpec(category, stringResource(R.string.settings_integration), Icons.Default.Link, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.MEDIA_SERVERS -> SettingsSectionSpec(category, stringResource(R.string.settings_media_servers), Icons.Default.Dns, destination = SettingsSectionDestination.Inline)
     SettingsCategory.TRACKING -> SettingsSectionSpec(category, stringResource(R.string.settings_tracking_title), Icons.Default.Sync, destination = SettingsSectionDestination.Inline)
     SettingsCategory.STARTUP -> SettingsSectionSpec(category, stringResource(R.string.advanced_section_startup), Icons.Default.FastForward, destination = SettingsSectionDestination.Inline)
     SettingsCategory.ADVANCED -> SettingsSectionSpec(category, stringResource(R.string.settings_advanced), Icons.Default.Build, destination = SettingsSectionDestination.Inline)
@@ -179,7 +180,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
-                androidx.compose.ui.graphics.Color(0xFF091016), androidx.compose.ui.graphics.Color(0xFF000000))))
+                androidx.compose.ui.graphics.Color(0xFF141416), androidx.compose.ui.graphics.Color(0xFF000000))))
         )
         return
     }
@@ -214,7 +215,7 @@ fun SettingsScreen(
         }
     }
     val current = visibleSections.firstOrNull { it.category.name == opened }
-    EclipseSettingsFrame(showBuiltInHeader) {
+    EclipseSettingsFrame(showBuiltInHeader, detail = current != null) {
         // Keep the Accounts grid mounted so Back returns to the same focused tile.
         if (current == null || current.category == SettingsCategory.ECLIPSE_SYNC) {
             EclipseDirectory(visibleSections, last) { category ->
@@ -398,6 +399,7 @@ private fun SettingsDetailPane(
                 null
             }
         )
+        SettingsCategory.MEDIA_SERVERS -> MediaServerDirectory()
         SettingsCategory.CONTENT_DISCOVERY -> ContentDiscoverySettingsContent(
             onNavigateToAddons = onNavigateToAddons,
             onNavigateToPlugins = onNavigateToPlugins,
@@ -553,7 +555,7 @@ private fun IntegrationSettingsContent(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    val integrationHubState = rememberLazyListState()
+                    val integrationHubState = rememberSettingsListState()
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             state = integrationHubState,

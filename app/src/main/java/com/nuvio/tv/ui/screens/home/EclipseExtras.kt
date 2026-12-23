@@ -77,7 +77,7 @@ internal fun EclipseCustomize(close:()->Unit) {
     var ambient by remember(eclipseStyle,eclipseStyle.revision) { mutableStateOf(eclipseStyle.prefs.getBoolean("ambient",false)) }
     val first = remember { FocusRequester() }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(610.dp).background(Color(0xFF091016),androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+        Column(Modifier.width(610.dp).background(Color(0xFF141416),androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
             .padding(22.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Customize Eclipse",color = Lagoon,fontSize = 23.sp)
             val id = com.nuvio.tv.LocalViewerId.current
@@ -134,7 +134,7 @@ internal fun EclipseSmartPlay(close: () -> Unit) {
     val first = remember { FocusRequester() }
     var flags by remember { mutableStateOf(EclipseSmart.flags) }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(610.dp).background(Color(0xFF091016),androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+        Column(Modifier.width(610.dp).background(Color(0xFF141416),androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
             .padding(22.dp).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Smart Play",color = Lagoon,fontSize = 18.sp)
             Text("Enable autoplay in Playback. Preferences use stream labels and apply across profiles.",color = Color.LightGray,fontSize = 14.sp)

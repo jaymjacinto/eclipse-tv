@@ -21,6 +21,7 @@ internal fun EclipseWhatsNew() {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("eclipse_release",0) }
     val code = BuildConfig.VERSION_CODE
+    if (releaseHighlight(code) == null) return
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(code) {
         visible = withContext(Dispatchers.IO) {
@@ -42,44 +43,16 @@ internal fun EclipseWhatsNew() {
 
 @Composable
 internal fun EclipseReleaseDialog(dismiss:()->Unit) {
-    var index by remember { mutableIntStateOf(0) }
-    val start = remember { FocusRequester() }
-    val page = releasePages[index]
-    val last = releasePages.lastIndex
-    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false)) {
-        val corners = RoundedCornerShape(22.dp)
-        Column(Modifier.width(590.dp)
-            .background(Brush.linearGradient(listOf(lerp(Color(0xff071018),Lagoon,.1f),Color(0xff060b10))),corners)
-            .border(1.dp,Lagoon.copy(alpha=.32f),corners)
-            .onPreviewKeyEvent { event ->
-                val step = when(event.key) {
-                    Key.DirectionLeft -> -1
-                    Key.DirectionRight -> 1
-                    else -> return@onPreviewKeyEvent false
-                }
-                if(event.type==KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount==0)
-                    index=(index+step).coerceIn(0,last)
-                true
-            }.padding(28.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-                Text("E C L I P S E    /    ${BuildConfig.VERSION_NAME}",color=Lagoon,fontSize=13.sp,fontWeight=FontWeight.Bold)
-                Text("${index+1}   /   ${releasePages.size}",color=Lagoon,fontSize=13.sp)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                releasePages.indices.forEach {
-                    Box(Modifier.weight(1f).height(3.dp).background(if(it<=index) Lagoon else Color.White.copy(.18f),corners))
-                }
-            }
-            Text(page.title,color=Color.White,fontSize=25.sp,fontWeight=FontWeight.Bold)
-            key(index) {
-                Column(Modifier.weight(1f,fill=false).heightIn(min=158.dp).verticalScroll(rememberScrollState())) {
-                    Text(page.body,color=Color(0xffe1eaf3),fontSize=16.sp,lineHeight=22.sp)
-                }
-            }
-            Text("←  →   Change page       Back   Close",color=Color(0xffbfcede),fontSize=13.sp)
-            EclipseChoice(if(index==last) "Done" else "Next",Modifier.fillMaxWidth().focusRequester(start)) {
-                if(index==last) dismiss() else index++
-            }
+    val start=remember { FocusRequester() }
+    Dialog(dismiss,DialogProperties(usePlatformDefaultWidth=false)) {
+        val shape=RoundedCornerShape(18.dp)
+        Column(Modifier.width(460.dp).background(Color(0xFF202023),shape)
+            .border(1.dp,Color.White.copy(.12f),shape).padding(24.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text("Eclipse ${BuildConfig.VERSION_NAME}",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
+            Text(releaseHighlight(BuildConfig.VERSION_CODE) ?: releasePages.first().body,
+                color=Color(0xFFE5E5E9),fontSize=16.sp,lineHeight=21.sp)
+            EclipseChoice("Got it",Modifier.fillMaxWidth().focusRequester(start)) { dismiss() }
         }
         LaunchedEffect(Unit) { withFrameNanos { }; start.requestFocus() }
     }

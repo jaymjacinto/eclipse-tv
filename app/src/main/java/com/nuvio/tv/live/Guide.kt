@@ -347,15 +347,58 @@ internal fun channels(streams: List<Stream>, guides: List<Station>, assigned: Ma
     return if(guides.isEmpty())rows else attachListings(rows,guides,assigned)
 }
 
+// Each XMLTV input is time ordered. Preserve the first source's intervals, including
+// genuinely short shows. Lower-priority sources can supply artwork and uncovered time.
+// Two monotone cursors avoid sorting or hashing a combined week of programmes.
+internal fun mergeSchedule(primary: List<Show>, fallback: List<Show>): List<Show> {
+    if (primary.isEmpty()) return fallback
+    if (fallback.isEmpty()) return primary
+    val result = ArrayList<Show>(primary.size)
+    var next = 0
+    var edge = Long.MIN_VALUE
+    fun fillGap(until: Long) {
+        while (next < fallback.size) {
+            val item = fallback[next]
+            if (item.start >= until) break
+            val start = maxOf(item.start, edge)
+            val end = minOf(item.end, until)
+            if (start < end) {
+                result.add(if (start == item.start && end == item.end) item
+                    else item.copy(start = start, end = end))
+                edge = end
+            }
+            if (item.end > until) break
+            next++
+        }
+    }
+    for (show in primary) {
+        fillGap(show.start)
+        var entry = show
+        while (next < fallback.size && fallback[next].start < show.end) {
+            val other = fallback[next]
+            if (other.start == show.start) entry = entry.enrich(other)
+            if (other.end > show.end) break
+            next++
+        }
+        result.add(entry)
+        edge = show.end
+    }
+    fillGap(Long.MAX_VALUE)
+    return result
+}
+
+private fun combineStations(copies: List<Station>): Station {
+    val first = copies.first()
+    if (copies.size == 1) return first
+    var schedule = first.shows
+    for (i in 1 until copies.size) schedule = mergeSchedule(schedule, copies[i].shows)
+    return first.copy(icon = copies.firstNotNullOfOrNull { it.icon }, shows = schedule)
+}
+
 // The channel identity, streams, group memberships and order don't change
 // on an XMLTV refresh or an EPG reassignment.
 internal fun attachListings(rows:List<Channel>, guides:List<Station>, assigned:Map<String,String>):List<Channel> {
-    val stations = guides.groupBy { it.id.lowercase() }.mapValues { (_,copies) ->
-        if (copies.size == 1) copies.first() else copies.first().copy(
-            icon = copies.firstNotNullOfOrNull { it.icon },
-            shows = copies.asSequence().flatMap { it.shows }.groupingBy { it.start }
-                .reduce { _,first,duplicate -> first.enrich(duplicate) }.values.sortedBy { it.start })
-    }
+    val stations = guides.groupBy { it.id.lowercase() }.mapValues { combineStations(it.value) }
     val byName by lazy(LazyThreadSafetyMode.NONE) { stations.values.groupBy { normalized(it.name) } }
     return rows.map { c ->
         val row=c.main

@@ -235,7 +235,7 @@ private fun DebugProgressIndicatorCard() {
         onClick = { },
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            containerColor = settingsCharcoal,
             focusedContainerColor = NuvioTheme.colors.FocusBackground
         ),
         border = CardDefaults.border(
@@ -310,7 +310,7 @@ private fun DebugToggleCard(
                 toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
             },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            containerColor = settingsCharcoal,
             focusedContainerColor = NuvioTheme.colors.FocusBackground
         ),
         border = CardDefaults.border(
@@ -352,7 +352,7 @@ private fun DebugToggleCard(
                     checkedThumbColor = NuvioTheme.colors.Secondary,
                     checkedTrackColor = NuvioTheme.colors.Secondary.copy(alpha = 0.3f),
                     uncheckedThumbColor = NuvioTheme.colors.TextSecondary,
-                    uncheckedTrackColor = NuvioTheme.colors.BackgroundCard
+                    uncheckedTrackColor = settingsCharcoal
                 )
             )
         }
@@ -373,7 +373,7 @@ private fun DebugActionCard(
             .fillMaxWidth()
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            containerColor = settingsCharcoal,
             focusedContainerColor = NuvioTheme.colors.FocusBackground
         ),
         border = CardDefaults.border(
@@ -418,7 +418,7 @@ private fun DebugDialogButton(
             .fillMaxWidth()
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            containerColor = settingsCharcoal,
             focusedContainerColor = NuvioTheme.colors.Secondary
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.sm)),

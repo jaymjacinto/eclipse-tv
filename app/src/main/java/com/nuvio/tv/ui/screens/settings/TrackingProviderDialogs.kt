@@ -838,7 +838,7 @@ private fun TrackingDialogBrand.cardBrush(): Brush = when (this) {
         colors = listOf(Color(0xFF020404), Color(0xFF292929), NuvioPrimitives.neutral925)
     )
     TrackingDialogBrand.MDBLIST -> Brush.linearGradient(
-        colors = listOf(Color(0xFF173D69), Color(0xFF225C97), Color(0xFF16385D))
+        colors = listOf(Color(0xFF3A3A3D), Color(0xFF26262A), Color(0xFF353538))
     )
 }
 

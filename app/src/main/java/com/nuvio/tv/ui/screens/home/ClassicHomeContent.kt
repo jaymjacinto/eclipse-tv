@@ -484,7 +484,7 @@ fun ClassicHomeContent(
     val immersiveBackdropVisible = remember(immersiveBackdropAlpha) {
         derivedStateOf { immersiveBackdropAlpha.value > 0f }
     }
-    val backgroundColor = NuvioTheme.colors.Background
+    val backgroundColor = com.nuvio.tv.ui.theme.homeBackground()
     CompositionLocalProvider(
         LocalBringIntoViewSpec provides verticalBringIntoViewSpec,
         LocalFastScrollActive provides isFastScrollingState,

@@ -48,6 +48,7 @@ internal data class Choices(
     val hidden: Set<String> = emptySet(),
     val custom: Map<String,List<String>> = emptyMap(),
     val matches: Map<String,String> = emptyMap(),
+    val directory:DirectoryOptions = DirectoryOptions(),
     val profileTint:Boolean = true, val hideNoListings:Boolean = false,
     val pictureMode:Int = 0, val posterSearch:Boolean = false, val automaticPosters:Boolean = false,
     // Derive defaults from each profile's Preview 9 consent. The new values
@@ -65,9 +66,9 @@ internal data class Choices(
 ) {
     fun valid(): Boolean {
         val keys = favorites + hidden + custom.values.flatten() + matches.keys
-        return pictureMode in 0..2 && channelNames.size+channelNumbers.size+groupNames.size<=1500 &&
+        return directory.valid() && pictureMode in 0..2 && channelNames.size+channelNumbers.size+groupNames.size<=1500 &&
             channelNames.values.all { it.length<=160 } && groupNames.values.all { it.length<=90 } &&
-            hiddenGroups.size<=1500 && hiddenGroups.all { it.startsWith("list:") && it.length<=520 } && order.size<=1500 && order.distinct().size==order.size && categoryOrder.size<=1500 && keys.size <= 1500 && keys.all { it.matches(Regex("[0-9a-f]{64}")) } &&
+            hiddenGroups.size<=1500 && hiddenGroups.all { it.startsWith("list:") && it.length<=520 } && order.size<=1500 && order.distinct().size==order.size && categoryOrder.size<=1500 && keys.size <= 1500 && keys.all(channelKeyPattern::matches) &&
             custom.keys.all { it.length in 1..32 } && matches.values.all { it.length < 256 } &&
             listOf(density,sort,format,refresh,groupSort,textSize,logoSize,duration,startup).all { it in 0..2 }
     }
@@ -131,6 +132,12 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private val prefs = context.getSharedPreferences("live_${owner}_${style.id}",0)
     private val vault by lazy { ProtectedProfilePreferences(context,"tv_sources_$owner","eclipse.live.$owner") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    var shortcutsCollapsed by mutableStateOf(prefs.getBoolean("shortcutsCollapsed", false))
+        private set
+    fun toggleShortcuts() {
+        shortcutsCollapsed = !shortcutsCollapsed
+        prefs.edit().putBoolean("shortcutsCollapsed", shortcutsCollapsed).apply()
+    }
     var enabled by mutableStateOf(prefs.getBoolean("enabled",false))
         private set
     var openSetup = false
@@ -173,6 +180,18 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private var indexedFeeds:Map<String,List<Station>>?=null
     var guideRevision by mutableIntStateOf(0)
         private set
+    private var stamps by mutableStateOf(emptyMap<String,Long>())
+    private var programCounts by mutableStateOf(emptyMap<String,Int>())
+    private var issues by mutableStateOf(emptyMap<String,String>())
+    private var activeGuide by mutableStateOf<String?>(null)
+    data class GuideInfo(val count:Int?,val stamp:Long?,val issue:String?,val updating:Boolean)
+    fun guideInfo(source:Source):GuideInfo? {
+        val urls=source.guides(lists[source])
+        if(urls.isEmpty())return null
+        val counts=urls.mapNotNull(programCounts::get)
+        return GuideInfo(if(counts.isEmpty())null else counts.sum(), urls.mapNotNull(stamps::get).minOrNull(),
+            urls.firstNotNullOfOrNull(issues::get),activeGuide in urls)
+    }
     private var failedFeeds by mutableStateOf(emptySet<String>())
     internal data class SourceArt(val label:String,val counts:Coverage?,val failed:Boolean)
     suspend fun artworkReport():List<SourceArt> {
@@ -262,7 +281,91 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         private set
     var watching:String?=null
     private var pageJob:Job?=null
-    private fun identity()=feedId("opening-v1",Json.encodeToString(sources),options.format.toString(),options.merge.toString(),options.hideNoListings.toString())
+    private fun identity()=feedId("opening-v2",Json.encodeToString(sources),options.format.toString(),options.merge.toString(),options.hideNoListings.toString(),options.directory.hashCode().toString())
+    private var book=SourceBook(emptyList())
+    var sourceRevision by mutableIntStateOf(0)
+        private set
+    var sourceMessage by mutableStateOf("")
+        private set
+    var linking by mutableStateOf(false)
+        private set
+    var editingSource=false
+    var sourcePollMs=45000L
+        private set
+    private var retryVaultAt=0L
+    private fun useBook(next:SourceBook) {
+        book=next
+        if(style.account!=null && !prefs.contains("enabled") && next.local.any{!it.onlyGuide}) enabled=true
+    }
+    private suspend fun saveBook(before:SourceBook,next:SourceBook) {
+        busy=true
+        try {
+            withContext(Dispatchers.IO){ AccountSources.commit(vault,before,next) }
+            useBook(next)
+        } finally { busy=false }
+    }
+
+    // Automatic for signed-in viewers. A source edit, account change or stale
+    // server timestamp invalidates the exchange instead of overwriting a newer list.
+    suspend fun syncSources(cloud:EclipseCloud) {
+        val account=style.account ?: return
+        if(linking)return
+        if(!ready || busy || editingSource) { sourcePollMs=5000L;return }
+        linking=true
+        var before=book
+        fun current()=book===before && !busy && !editingSource && scope.isActive
+        try {
+            val remote=cloud.sourceCopy(style)
+            check(current())
+            if(remote==null && before.code.isEmpty() && before.local.isNotEmpty()){
+                val saved=before.copy(code=AccountSources.generate())
+                saveBook(before,saved)
+                before=saved
+            }
+            val doc=remote?.settingsJson
+            val envelope=doc?.get("accountKey")?.jsonPrimitive?.content
+            val restored=if(envelope!=null && !before.established) {
+                requireNotNull(cloud.sourceVault(style,"unwrap",envelope))
+            } else null
+            check(current())
+            val step=withContext(Dispatchers.IO) {
+                val input=if(restored==null)before else before.copy(code=restored)
+                SourceExchange.step(account,input,doc,System.currentTimeMillis()) {
+                    SourceExchange.device(owner)
+                }
+            }
+            check(current())
+            val key=step.next?.code?.takeIf { it.isNotEmpty() }
+            val wrapped=if(key!=null && envelope==null && System.currentTimeMillis()>=retryVaultAt) {
+                cloud.sourceVault(style,"wrap",key).also { if(it==null)retryVaultAt=System.currentTimeMillis()+300000L }
+            } else envelope
+            check(current())
+            val update=SourceExchange.attachKey(step,doc,wrapped)
+            update?.let { cloud.saveSources(style,it,remote?.updatedAt) }
+            check(current())
+            val done=step.next
+            if(done==null) {
+                sourcePollMs=12000L
+                sourceMessage="Waiting for sources. Open Eclipse on a TV that already has them."
+                return
+            }
+            if(done!=before) {
+                if(done.local!=before.local){
+                    replace(done.local,done)?.join()
+                    check(book==done)
+                } else saveBook(before,done)
+            }
+            sourcePollMs=45000L
+            sourceMessage=if(done.local.isEmpty())"Connected · Add a source on any TV."
+                else if(wrapped==null) "Saved. Open Eclipse on this TV once when adding another TV."
+                else "Connected · ${done.local.size} sources shared across all profiles"
+        } catch(e:CancellationException){throw e}
+        catch(_:Exception){
+            sourcePollMs=(sourcePollMs*2).coerceIn(15000L,180000L)
+            sourceMessage="Sync pending. Local sources are safe. Eclipse will retry automatically."
+        } finally {linking=false}
+    }
+
     init { if(enabled) ensure(false) }
 
     private suspend fun restorePage(){
@@ -315,8 +418,14 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             fullscreen=false
             warming?.cancel();builtLists=null;loading?.cancel();syncing?.cancel();mapping?.cancel();indexing?.cancel()
             updated=0;guideUpdated=0;wantGuide=false
+            stamps=emptyMap();issues=emptyMap();programCounts=emptyMap()
             lists=emptyMap();epgs=emptyMap();failedFeeds=emptySet();posterHealth.clear();indexPosters();stations=emptyList();lineup=emptyList();directory=emptyList()
         } else ensure(true)
+    }
+    fun clearRecent(){
+        recent=emptyList()
+        prefs.edit().remove("recent").apply()
+        reindex()
     }
     fun tune(channel:Channel){
         watching=channel.key
@@ -344,11 +453,12 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
                 directory=emptyList()
             }
         }
+        if(next.directory.byPlaylist!=old.directory.byPlaylist)builtLists=null
         if(next.format!=old.format) refresh()
-        else if(next.matches!=old.matches || next.merge!=old.merge) rebuild()
+        else if(next.matches!=old.matches || next.merge!=old.merge || next.directory.byPlaylist!=old.directory.byPlaylist) rebuild()
         else if(next.hideNoListings!=old.hideNoListings || next.hiddenGroups!=old.hiddenGroups || next.sort!=old.sort || next.groupSort!=old.groupSort || next.favorites!=old.favorites ||
             next.custom!=old.custom || next.hidden!=old.hidden || next.order!=old.order ||
-            next.categoryOrder!=old.categoryOrder) reindex()
+            next.categoryOrder!=old.categoryOrder || next.directory.requiresIndex(old.directory) || next.channelNumbers!=old.channelNumbers || next.channelNames!=old.channelNames) reindex()
     }
     private fun reindex() {
         indexing?.cancel()
@@ -373,18 +483,25 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private fun rebuild():Job {
         mapping?.cancel()
         val requestedLists=lists
-        val data=requestedLists.values.toList()
+        val data=requestedLists.entries.toList()
+        val guideSnapshot=epgs
         val existing=lineup.takeIf { it.isNotEmpty() && requestedLists===builtLists && options.merge==builtMerge }
-        val providers=epgs.values.toList()
+        val providers=feeds().keys.mapNotNull { guideSnapshot[it] }
         val cfg=options
         return scope.launch {
             try {
-                val (guide,rows)=withContext(Dispatchers.Default) {
+                val (guide,rows,counts)=withContext(Dispatchers.Default) {
                     val all=providers.flatten()
                     val mapped=if(existing!=null) attachListings(existing,all,cfg.matches) else
-                        channels(data.singleOrNull()?.streams ?: data.flatMap { it.streams },all,cfg.matches,cfg.merge)
-                    all.distinctBy { it.id }.sortedBy { it.name } to mapped
+                        channels(data.singleOrNull()?.value?.streams ?: data.flatMap { (src,list) ->
+                            if (!cfg.directory.byPlaylist) list.streams else {
+                                val prefix=src.label.replace(PLAYLIST_BREAK," ")+PLAYLIST_BREAK
+                                list.streams.map { it.copy(group=prefix+it.group) }
+                            }
+                        },all,cfg.matches,cfg.merge)
+                    Triple(all.distinctBy { it.id }.sortedBy { it.name },mapped,matchedPrograms(mapped,guideSnapshot))
                 }
+                programCounts=counts
                 builtLists=requestedLists
                 builtMerge=cfg.merge
                 stations=guide
@@ -413,16 +530,20 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
                 }
                 if(lists.isNotEmpty()){
                     // Publish the directory independently of guide IO.
-                    val indexingJob=rebuild()
                     val requested=feeds()
+                    // A filtered opening page already contains valid listings. Publishing a
+                    // schedule-free lineup here would erase it until disk reads complete.
+                    val holdPage=opening!=null && options.hideNoListings && requested.isNotEmpty()
+                    val indexingJob=if(holdPage)null else rebuild()
                     var lastGuide=now
                     for((url,agent) in requested) {
                         val saved=cache.loadGuide(feedId("guide",url,agent)) ?: continue
                         epgs=epgs+(url to saved.second)
+                        stamps=stamps+(url to saved.first)
                         lastGuide=minOf(lastGuide,saved.first)
                     }
-                    indexingJob.join()
-                    if(epgs.isNotEmpty()) rebuild().join()
+                    indexingJob?.join()
+                    if(holdPage || epgs.isNotEmpty()) rebuild().join()
                     if(requested.keys.all{it in epgs}) guideUpdated=lastGuide
                     if(providers.all{it in lists})updated=oldest
                     status="${lineup.size} channels"
@@ -452,7 +573,13 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             busy=true
             scope.launch {
                 try {
-                    sources=withContext(Dispatchers.IO){Json.decodeFromString<List<Source>>(vault.read(style.id)?:"[]").filter { it.valid() }.take(16)}
+                    val opened=withContext(Dispatchers.IO){
+                        if(style.account!=null)AccountSources.open(vault)
+                        else SourceBook(Json.decodeFromString<List<Source>>(vault.read(style.id,true)?:"[]").filter { it.valid() })
+                    }
+                    useBook(opened)
+                    sources=opened.local
+                    sourceRevision++
                     restorePage()
                     ready=true
                 } catch(e:CancellationException){throw e}
@@ -468,24 +595,33 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         val now=System.currentTimeMillis()
         if(now/HALF!=indexSlot && lineup.isNotEmpty()) reindex()
         if(updated==0L || (options.auto && now-updated>=maxOf(interval,4*60*MINUTE))) load(false)
-        else if(guideUpdated==0L || (options.auto && now-guideUpdated>=interval)) refreshGuide()
+        else if(guideUpdated==0L || (options.auto && now-guideUpdated>=interval)) startGuide(false,false)
     }
-    fun replace(next:List<Source>){
-        if(busy || !ready)return
-        if(next.distinct().size!=next.size || next.size>16 || next.any{!it.valid()}){
-            status="Check for a duplicate or invalid source. Maximum 16 sources.";return
+    fun replace(next:List<Source>,received:SourceBook?=null):Job?{
+        if(busy || !ready)return null
+        if(next.distinct().size!=next.size || next.size>AccountSources.LIMIT || next.any{!it.valid()}){
+            status="Check for a duplicate or invalid source. Maximum 96 sources.";return null
         }
         busy=true
-        scope.launch {
+        return scope.launch {
             try {
                 warming?.cancelAndJoin();warming=null;wantGuide=false
                 syncing?.cancelAndJoin()
-                withContext(Dispatchers.IO){ vault.write(style.id,Json.encodeToString(next)) }
+                val saved=received ?: book.copy(local=next)
+                withContext(Dispatchers.IO){
+                    if(style.account!=null)AccountSources.commit(vault,book,saved)
+                    else vault.write(style.id,Json.encodeToString(next))
+                }
+                useBook(saved)
+                if(received==null)sourceRevision++
                 pageJob?.cancel();opening=null;lastSelection=null;watching=null;directory=emptyList()
                 sources=next
                 lists=lists.filterKeys { it in next }
                 val urls=feeds()
                 epgs=epgs.filterKeys { it in urls }
+                stamps=stamps.filterKeys { it in urls }
+                issues=issues.filterKeys { it in urls }
+                failedFeeds=failedFeeds.intersect(urls.keys)
                 updated=0;guideUpdated=0;listMessage="";status=""
                 rebuild().join()
                 cache.prune(next.map { it.storeId() }.toSet()+urls.map { feedId("guide",it.key,it.value) })
@@ -496,7 +632,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         }
     }
     fun refresh() {
-        if(warming?.isActive==true){warming?.cancel();warming=null;wantGuide=false}
+        if(warming?.isActive==true){scope.launch{warming?.join();load(true)};return}
         load(true)
     }
     private fun load(force:Boolean){
@@ -556,46 +692,87 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             }
         }
     }
+    fun refreshGuide(source:Source) {
+        if(!enabled || !ready || busy || guideBusy)return
+        scope.launch {
+            warming?.join()
+            val targets=source.guides(lists[source]).toSet()
+            if(targets.isNotEmpty() && source in sources)startGuide(true,false,targets)
+        }
+    }
     fun refreshGuide(){
         if(warming?.isActive==true){ scope.launch { warming?.join();startGuide(true,false) } }
         else startGuide(true,false)
     }
-    private fun startGuide(force:Boolean,restore:Boolean){
-        if(!enabled || guideBusy)return
-        val requested=feeds()
+    private fun startGuide(force:Boolean,restore:Boolean,only:Set<String>?=null){
+        if(!enabled || guideBusy || !ready)return
+        val original=feeds()
+        val requested=if(only==null)original else original.filterKeys{it in only}
         if(requested.isEmpty())return
         guideBusy=true
         syncing=scope.launch {
             try {
-                var errors=0
+                
                 val failures=mutableSetOf<String>()
                 var oldest=System.currentTimeMillis()
                 val now=System.currentTimeMillis()
+                // Restore every local feed before waiting on any provider. Publish one
+                // combined mapping rather than duplicating the lineup once per feed.
+                var dirty=false
+                if(restore) {
+                    for((url,agent) in requested) {
+                        if(url in epgs)continue
+                        val cached=cache.loadGuide(feedId("guide",url,agent)) ?: continue
+                        epgs=epgs+(url to cached.second)
+                        stamps=stamps+(url to cached.first)
+                        dirty=true
+                    }
+                    if(dirty) { rebuild().join(); dirty=false }
+                }
                 for((url,agent) in requested) {
                     val id=feedId("guide",url,agent)
-                    if(restore && url !in epgs) {
-                        val cached=cache.loadGuide(id)
-                        if(cached!=null) {
-                            epgs=epgs+(url to cached.second)
-                            rebuild().join()
-                            if(!force && (!options.auto || now-cached.first<interval)){oldest=minOf(oldest,cached.first);continue}
-                        }
+                    val stamp=stamps[url]
+                    if(!force && stamp!=null && url in epgs && url !in issues && (!options.auto || now-stamp<interval)){
+                        oldest=minOf(oldest,stamp)
+                        continue
                     }
+                    activeGuide=url
                     try {
                         val data=fetchIo {download(url,320L shl 20,agent){input,base ->
-                            guide(input,Xml.newPullParser(),now,base)
+                            guide(input,Xml.newPullParser(),System.currentTimeMillis(),base)
                         }}
-                        if(withContext(Dispatchers.Default){epgs[url]!=data}){
+                        ensureActive()
+                        val old=epgs[url]
+                        if(withContext(Dispatchers.Default){data.none { it.shows.isNotEmpty() } && old?.any { it.shows.isNotEmpty() }==true})
+                            throw SourceProblem("Guide returned no programs")
+                        if(withContext(Dispatchers.Default){old!=data}){
                             epgs=epgs+(url to data)
-                            rebuild().join()
+                            dirty=true
+                        }
+                        stamps=stamps+(url to System.currentTimeMillis())
+                        issues=issues-url
+                        if(dirty && (programCounts.isEmpty() || programCounts.values.all { it==0 })){
+                            rebuild().join();dirty=false
                         }
                         cache.saveGuide(id,data)
                     } catch(e:CancellationException){throw e}
-                    catch(_:Exception){errors++;failures.add(url)}
+                    catch(e:Exception){
+                        failures.add(url)
+                        val reason=when(e) {
+                            is HttpFailure -> "HTTP "+e.code
+                            is SourceProblem -> e.note
+                            is java.io.InterruptedIOException -> "Timed out"
+                            is java.net.UnknownHostException -> "Server not found"
+                            is IllegalArgumentException, is org.xmlpull.v1.XmlPullParserException -> "Invalid XMLTV"
+                            else -> "Refresh failed"
+                        }
+                        issues=issues+(url to reason)
+                    } finally { activeGuide=null }
                 }
-                failedFeeds=failures
+                if(dirty)rebuild().join()
+                failedFeeds=(failedFeeds-requested.keys)+failures
                 guideRevision++
-                guideUpdated=oldest
+                if(only==null)guideUpdated=oldest
                 val rows=lineup
                 val counts=withContext(Dispatchers.Default){
                     val current=System.currentTimeMillis()
@@ -604,14 +781,14 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
                     "${programs.size} on now · $art with guide art"
                 }
                 status=listMessage.ifEmpty {
-                    if(errors>0) "${rows.size} channels · Guide update failed"
+                    if(failedFeeds.isNotEmpty()) "${rows.size} channels · ${failedFeeds.size} guide(s) need attention · See Sources"
                     else "${rows.size} channels · $counts"
                 }
             } catch(e:CancellationException){throw e}
             catch(_:Exception){status="Guide unavailable. Check your XMLTV source."}
             finally {
                 guideBusy=false
-                if(isActive && enabled && feeds()!=requested) startGuide(false,true)
+                if(isActive && enabled && feeds()!=original) startGuide(false,true)
                 if(!isActive && enabled && !busy && scope.isActive) ensure(true)
             }
         }

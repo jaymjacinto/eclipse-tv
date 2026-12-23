@@ -26,7 +26,7 @@ data class LiveTvUiState(
 ) {
     /** The group to switch to so [channel] is in the list. */
     fun groupFor(channel: LiveChannel): String =
-        if (groups.any { it.id == ChannelGroup.ALL }) ChannelGroup.ALL else channel.groupId
+        if (groups.any { it.id == ChannelGroup.ALL }) ChannelGroup.ALL else groups.find{it.id==channel.groupId}?.id ?: defaultGroupId
 }
 
 internal data class LiveTvStatus(val loading:Boolean, val message:String?)
@@ -35,24 +35,32 @@ internal data class LiveTvStatus(val loading:Boolean, val message:String?)
 // rows to Nuvio + IPTV models. No extra copy of a large lineup or XMLTV guide.
 internal fun Channel.toLive(index:Int, cfg:Choices):LiveChannel {
     val id="list:"+main.group
-    return LiveChannel(key,"local","Live TV",cfg.channelNames[key] ?: displayLabel(main.name),main.id,main.alias,
-        logo,id,cfg.groupNames[id] ?: main.group,numberAt(index,cfg),
+    return LiveChannel(key,"local","Live TV",cfg.channelNames[key] ?: cfg.directory.channel(main.name),main.id,main.alias,
+        logo,id,cfg.groupLabel(id),numberAt(index,cfg),
         main.url,main.headers,sources.drop(1).map { it.url to it.headers },
         logoBackups=sources.mapNotNull { it.logo }.filter { it!=logo }.distinct().take(3),
         stationId=station?.id,guideName=station?.name)
 }
 internal fun Channel.numberAt(index:Int, cfg:Choices) =
-    cfg.channelNumbers[key] ?: main.number.toIntOrNull() ?: (index+1)
+    if(cfg.directory.sequential)index+1 else cfg.channelNumbers[key] ?: main.number.toIntOrNull() ?: (index+1)
 
 internal class ChannelRows(val group:Group, private val cfg:Choices, private val offset:Int=0):AbstractList<LiveChannel>() {
     override val size get()=group.rows.size
-    fun numbered(number:Int):LiveChannel? {
-        group.rows.forEachIndexed { i,c -> if(c.numberAt(i+offset,cfg)==number) return get(i) }
-        return null
+    fun numberIndex(number:Int):Int {
+        if(cfg.directory.sequential)return (number-offset-1).takeIf{it in 0 until size} ?: -1
+        group.rows.forEachIndexed { i,c->if(c.numberAt(i+offset,cfg)==number)return i }
+        return -1
+    }
+    fun numbered(number:Int)=getOrNull(numberIndex(number))
+    fun withoutListings():SearchRows {
+        val hits=IntArray(size)
+        var count=0
+        group.rows.forEachIndexed { i,c->if(c.shows.isEmpty())hits[count++]=i }
+        return SearchRows(this,hits,count)
     }
     // Reuse only the visible window. Never materialize the entire playlist for lazy keys.
-    private val window=arrayOfNulls<LiveChannel>(48)
-    private val indices=IntArray(48){-1}
+    private val window=arrayOfNulls<LiveChannel>(128)
+    private val indices=IntArray(window.size){-1}
     override fun get(index:Int):LiveChannel {
         val slot=index%window.size
         if(indices[slot]!=index){
@@ -70,6 +78,7 @@ internal class SearchRows(private val rows:ChannelRows, private val hits:IntArra
         if(index !in indices) throw IndexOutOfBoundsException()
         return rows[hits[index]]
     }
+    fun keyAt(index:Int)=rows.group.rows[hits[index]].key
     fun position(key:String?):Int {
         val original=rows.group.index(key)
         if(original<0) return -1
@@ -86,26 +95,76 @@ internal fun searchRows(group:Group, prefs:Choices, term:String, offset:Int, che
     group.rows.forEachIndexed { i,c ->
         if(i%64==0) checkActive()
         if((prefs.channelNames[c.key] ?: c.main.name).contains(term,true) ||
-            (prefs.channelNumbers[c.key]?.toString() ?: c.main.number)==term ||
+            c.numberAt(i+offset,prefs).toString()==term ||
             c.shows.any { it.title.contains(term,true) }) hits[count++]=i
     }
     return SearchRows(ChannelRows(group,prefs,offset),hits,count)
 }
 
+internal fun List<LiveChannel>.rowKey(i:Int):String = when(this) {
+    is ChannelRows -> group.rows[i].key
+    is SearchRows -> keyAt(i)
+    else -> get(i).key
+}
 internal fun List<LiveChannel>.position(key:String?):Int =
     if(this is ChannelRows) group.index(key) else if(this is SearchRows) position(key) else indexOfFirst { it.key==key }
 
-internal class Listings(private val all:Group?) {
-    private val recent=object:LinkedHashMap<String,List<EpgProgram>>(64,0.75f,true){
-        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,List<EpgProgram>>?)=size>64
+// Only construct presentation objects for shows the viewer actually visits.
+// Keep a small direct-mapped cache so a guide row never maps days of data on focus.
+internal class ProgramList(private val source: List<Show>) : AbstractList<EpgProgram>() {
+    override val size get() = source.size
+    private val cache = arrayOfNulls<EpgProgram>(minOf(32, size))
+    override fun get(index: Int): EpgProgram {
+        val show = source[index]
+        val slot = index % cache.size
+        val cached = cache[slot]
+        if (cached != null && cached.startMs == show.start) return cached
+        return EpgProgram(show.start, show.end, show.title, description = show.description.ifBlank { null },
+            icon = show.artwork.ifBlank { null }, alternateArt = show.alternateArt.ifBlank { null },
+            category = show.category.ifBlank { null }, episode = show.episode.ifBlank { null })
+            .also { cache[slot] = it }
     }
-    operator fun get(key:String):List<EpgProgram>? {
-        val group=all ?: return null
+    fun firstEndingAfter(at: Long): Int {
+        var lo = 0
+        var hi = size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (source[mid].end <= at) lo = mid + 1 else hi = mid
+        }
+        return lo
+    }
+}
+
+internal fun List<EpgProgram>.firstAfter(at: Long): Int {
+    if (this is ProgramList) return firstEndingAfter(at)
+    var lo = 0
+    var hi = size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (get(mid).stopMs <= at) lo = mid + 1 else hi = mid
+    }
+    return lo
+}
+
+internal fun List<EpgProgram>.inWindow(from: Long, until: Long): List<EpgProgram> {
+    val start = firstAfter(from)
+    var end = start
+    while (end < size && get(end).startMs < until) end++
+    return if (end == start) emptyList() else subList(start, end)
+}
+
+internal fun List<EpgProgram>.atTime(time: Long): EpgProgram? =
+    getOrNull(firstAfter(time))?.takeIf { it.isLive(time) }
+
+internal class Listings(private val all: Group?) {
+    private val recent = object : LinkedHashMap<String,List<EpgProgram>>(64,0.75f,true) {
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,List<EpgProgram>>?) = size > 64
+    }
+    operator fun get(key: String): List<EpgProgram>? {
+        val group = all ?: return null
         return recent.getOrPut(key) {
-            group.rows.getOrNull(group.index(key))?.shows.orEmpty().map {
-                EpgProgram(it.start,it.end,it.title,description=it.description.ifBlank{null},
-                    icon=it.artwork.ifBlank{null},alternateArt=it.alternateArt.ifBlank{null},category=it.category.ifBlank{null},episode=it.episode.ifBlank{null})
-            }
+            val shows = group.rows.getOrNull(group.index(key))?.shows.orEmpty()
+            if (shows.isEmpty()) emptyList() else ProgramList(shows)
         }
     }
 }
@@ -124,7 +183,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     private val cfg get()=store.options
     private val all get()=store.directory.firstOrNull{it.key=="all"}
     private fun <T> observe(read:()->T)=snapshotFlow(read).stateIn(scope,SharingStarted.Eagerly,read())
-    val settings=observe { LiveTvSettings(showChannelNumbers=cfg.numbers,showChannelLogos=cfg.logos,
+    val settings=observe { LiveTvSettings(showGroupCounts=cfg.directory.counts,showChannelNumbers=cfg.numbers,showChannelLogos=cfg.logos,
         showPreview=cfg.preview,showProgramDetails=cfg.details,compactRows=cfg.density==0,
         rowDensity=cfg.density,guideText=cfg.textSize,logoSize=cfg.logoSize,pinned=cfg.pinned,autoPlayLastChannel=cfg.startup==1,openFullscreenOnSelect=true,
         infoBannerSeconds=listOf(3,4,8)[cfg.duration],autoReconnect=cfg.retry,solidHighlight=false,
@@ -148,11 +207,11 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     private val menu by derivedStateOf {
         val groups=store.directory
         val builtIns=listOf("favorites" to "Favorites","recent" to "Recent","all" to "All channels","sports" to "Live & upcoming")
-        val shortcuts=builtIns.map { (id,name) ->
+        val shortcuts=builtIns.filter { cfg.directory.visible(it.first) }.map { (id,name) ->
             val count=if(store.opening?.groupKey==id)store.opening?.total else groups.firstOrNull { it.key==id }?.rows?.size
             ChannelGroup(id,name,count ?: 0,true)
         }
-        val items=shortcuts + groups.filter { it.key.startsWith("list:") || it.key.startsWith("custom:") }.map { ChannelGroup(it.key,cfg.groupNames[it.key] ?: if(it.key.startsWith("list:")) displayLabel(it.title,true) else it.title,
+        val items=shortcuts + groups.filter { it.key.startsWith("list:") || it.key.startsWith("custom:") }.map { ChannelGroup(it.key,cfg.groupNames[it.key] ?: if(it.key.startsWith("list:")) cfg.groupLabel(it.key) else it.title,
             if(it.key==store.opening?.groupKey) store.opening?.total ?: it.rows.size else it.rows.size,
             !it.key.startsWith("list:") && !it.key.startsWith("custom:")) }
         Triple(listOf(ChannelGroup(ChannelGroup.SEARCH,"Search",0,true))+items,
@@ -162,7 +221,10 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     val uiState=observe {
         val groups=store.directory
         val offset=store.opening?.offset ?: 0
-        val group=groups.firstOrNull { it.key==selected } ?: if(selected in listOf("favorites","recent","sports")) Group(selected,"",emptyList()) else all
+        val fallback=if(cfg.directory.all) "all" else groups.firstOrNull { it.key.startsWith("list:") && it.rows.isNotEmpty() }?.key
+            ?: groups.firstOrNull { cfg.directory.visible(it.key) && it.rows.isNotEmpty() }?.key ?: "sports"
+        val group=groups.firstOrNull { it.key==selected && cfg.directory.visible(it.key) }
+            ?: groups.firstOrNull { it.key==fallback } ?: all
         val isSearch=selected==ChannelGroup.SEARCH
         val (items,order,custom)=menu
         val full=allRows ?: emptyList()
@@ -170,7 +232,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
             if(isSearch) selected else group?.key ?: "all",
             if(isSearch) search else if(group===all) full else group?.let {ChannelRows(it,cfg,offset)} ?: emptyList(),
             full,!store.ready || store.sources.any{!it.onlyGuide},query,
-            order,custom)
+            order,custom,fallback)
     }
     init {
         scope.launch { while(isActive){now.value=System.currentTimeMillis();store.checkListingChanges(now.value);delay(60_000L - Math.floorMod(now.value,60_000L))} }
@@ -240,10 +302,15 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     fun moveFavorite(c:LiveChannel,d:Int)=store.change(cfg.copy(favorites=cfg.favorites.move(c.key,d)))
     fun moveChannel(c:LiveChannel,d:Int){
         if(store.opening!=null) return
-        val g=all ?: return
+        val g=store.directory.firstOrNull { it.key==uiState.value.selectedGroupId } ?: return
         val i=g.index(c.key)
         if(i<0 || i+d !in g.rows.indices || maxOf(i,i+d)>=1500) return
-        store.change(cfg.copy(order=g.rows.take(maxOf(i+1,i+d+1,cfg.order.size)).map{it.key}.move(c.key,d)))
+        if(g.key.startsWith("list:")){
+            val dir=cfg.directory
+            val current=dir.order[g.key].orEmpty()
+            val updated=g.rows.take(maxOf(i+1,i+d+1,current.size)).map{it.key}.move(c.key,d)
+            store.change(cfg.copy(directory=dir.copy(order=dir.order+(g.key to updated))))
+        } else store.change(cfg.copy(order=g.rows.take(maxOf(i+1,i+d+1,cfg.order.size)).map{it.key}.move(c.key,d)))
     }
     fun hideChannel(c:LiveChannel)=store.change(cfg.copy(hidden=cfg.hidden+c.key))
     fun hideGroup(id:String){
@@ -265,21 +332,36 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         if(name.isNotBlank())store.change(cfg.copy(custom=cfg.custom+(name to edit(cfg.custom[name].orEmpty()))))
     }
     fun createGroupWith(name:String,c:LiveChannel?)=custom(name){(it+listOfNotNull(c?.key)).distinct()}
-    fun addToGroup(id:String,c:LiveChannel)=custom(id){(it+c.key).distinct()}
-    fun removeFromGroup(id:String,c:LiveChannel)=custom(id){it-c.key}
+    fun addToGroup(id:String,c:LiveChannel){
+        if(!id.startsWith("list:"))return custom(id){(it+c.key).distinct()}
+        val dir=cfg.directory
+        val keys=(dir.copies[id].orEmpty()+c.key).distinct()
+        store.change(cfg.copy(directory=dir.copy(copies=dir.copies+(id to keys))))
+    }
+    fun removeFromGroup(id:String,c:LiveChannel){
+        if(!id.startsWith("list:"))return custom(id){it-c.key}
+        val dir=cfg.directory
+        val keys=dir.copies[id].orEmpty()-c.key
+        store.change(cfg.copy(directory=dir.copy(copies=if(keys.isEmpty())dir.copies-id else dir.copies+(id to keys))))
+    }
     fun moveInGroup(id:String,c:LiveChannel,d:Int)=custom(id){it.move(c.key,d)}
     fun deleteGroup(id:String){
         store.change(cfg.copy(custom=cfg.custom-id.removePrefix("custom:"),groupNames=cfg.groupNames-id))
         if(selected==id)selectGroup("all")
     }
     fun channelByKey(key:String?):LiveChannel? {
+        if(cfg.directory.sequential){
+            val visible=uiState.value.channels
+            val position=visible.position(key)
+            if(position>=0)return visible[position]
+        }
         val g=all ?: return null
         val i=g.index(key)
         return g.rows.getOrNull(i)?.toLive(i,cfg)
     }
-    fun currentProgram(key:String)=programs.value[key]?.firstOrNull{it.isLive(now.value)}
+    fun currentProgram(key:String)=programs.value[key]?.atTime(now.value)
     fun previousChannel()=channelByKey(store.recent.getOrNull(1))
-    fun channelByNumber(n:Int)=allRows?.numbered(n)
+    fun channelByNumber(n:Int)=if(cfg.directory.sequential) uiState.value.channels.getOrNull(n-1) else allRows?.numbered(n)
     fun zapList()=uiState.value.channels.ifEmpty{uiState.value.allVisibleChannels}
     fun zap(key:String?,direction:Int):LiveChannel? {
         val rows=zapList()

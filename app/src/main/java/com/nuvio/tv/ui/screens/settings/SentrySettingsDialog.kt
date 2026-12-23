@@ -88,7 +88,7 @@ internal fun SentrySettingsDialog(
                     .weight(1f)
                     .focusRequester(cancelFocusRequester),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {
@@ -111,7 +111,7 @@ internal fun SentrySettingsDialog(
                     .weight(1f)
                     .focusRequester(confirmFocusRequester),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {

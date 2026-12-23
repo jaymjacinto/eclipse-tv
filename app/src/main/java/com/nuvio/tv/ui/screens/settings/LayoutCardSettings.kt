@@ -777,9 +777,9 @@ private fun CardDepthPreview(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF33415C),
-                        Color(0xFF232D42),
-                        Color(0xFF141A28)
+                        Color(0xFF414144),
+                        Color(0xFF2D2D30),
+                        Color(0xFF1A1A1D)
                     )
                 )
             )

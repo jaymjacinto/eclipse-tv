@@ -33,10 +33,11 @@ internal var Lagoon by mutableStateOf(accents.first())
 internal fun EclipseChoice(label: String, modifier: Modifier = Modifier, selected: Boolean = false, action: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(modifier.onFocusChanged { focused = it.isFocused }
-        .background(if (focused) Lagoon else if (selected) androidx.compose.ui.graphics.lerp(Spotlight.panel, Lagoon, .17f) else Color(0xFF101B24), RoundedCornerShape(12.dp))
+        .background(androidx.compose.ui.graphics.lerp(Color(0xFF26262A),Lagoon,if(focused).32f else if(selected).14f else 0f),RoundedCornerShape(12.dp))
+        .border(1.5.dp,if(focused)Lagoon else Color.Transparent,RoundedCornerShape(12.dp))
         .clickable(onClick = action).padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center) {
-        Text(label, color = if (focused) Color.Black else if (selected) Lagoon else Color.White,
+        Text(label, color = if (focused) Color.White else if (selected) Lagoon else Color.White,
             fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -91,7 +92,7 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
             .background(if(brandFocus)Lagoon.copy(.15f) else Color.Transparent,RoundedCornerShape(9.dp))
             .border(2.dp,if(brandFocus)Lagoon else Color.Transparent,RoundedCornerShape(9.dp))
             .clickable(onClickLabel="About Eclipse",onClick=onAbout),contentAlignment=Alignment.Center) {
-            com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(125.dp).height(28.dp))
+            com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(125.dp).height(35.dp))
         }
         Spacer(Modifier.width(12.dp))
         Row(
@@ -169,7 +170,7 @@ private fun QuickGear(enabled: Boolean, clear:Boolean, allSettings: () -> Unit) 
     var returning by remember { mutableStateOf(false) }
     Box(Modifier.padding(start = 6.dp).size(38.dp).focusRequester(gear).focusProperties { canFocus = enabled }
         .onFocusChanged { focused = it.isFocused }
-        .background(if (focused) Lagoon else if(clear) Color.Transparent else Color(0x99101F31), androidx.compose.foundation.shape.CircleShape)
+        .background(if (focused) Lagoon else if(clear) Color.Transparent else Color(0x99202023), androidx.compose.foundation.shape.CircleShape)
         .clickable { open = true }, contentAlignment = Alignment.Center) {
         androidx.tv.material3.Icon(Icons.Outlined.Settings, contentDescription = "Quick settings",
             tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(23.dp))

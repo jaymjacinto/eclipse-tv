@@ -574,7 +574,7 @@ private fun StreamAutoPlayProviderSelectionDialog(
                         this.selected = selected.isEmpty()
                     },
                 colors = CardDefaults.colors(
-                    containerColor = if (selected.isEmpty()) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+                    containerColor = if (selected.isEmpty()) NuvioTheme.colors.FocusBackground else settingsCharcoal,
                     focusedContainerColor = NuvioTheme.colors.FocusBackground
                 ),
                 shape = CardDefaults.shape(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
@@ -636,7 +636,7 @@ private fun StreamAutoPlayProviderSelectionDialog(
                                     toggleableState = if (isSelected) ToggleableState.On else ToggleableState.Off
                                 },
                             colors = CardDefaults.colors(
-                                containerColor = if (isSelected) NuvioTheme.colors.FocusBackground else NuvioTheme.colors.BackgroundCard,
+                                containerColor = if (isSelected) NuvioTheme.colors.FocusBackground else settingsCharcoal,
                                 focusedContainerColor = NuvioTheme.colors.FocusBackground
                             ),
                             shape = CardDefaults.shape(shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
@@ -907,7 +907,7 @@ private fun StreamRegexDialog(
                             onSave(value)
                         },
                         colors = ButtonDefaults.colors(
-                            containerColor = NuvioTheme.colors.BackgroundCard,
+                            containerColor = settingsCharcoal,
                             contentColor = NuvioTheme.colors.TextPrimary,
                             focusedContainerColor = NuvioTheme.colors.FocusBackground,
                             focusedContentColor = NuvioTheme.colors.FocusContent

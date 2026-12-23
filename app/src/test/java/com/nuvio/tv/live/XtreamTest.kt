@@ -1,27 +1,27 @@
 package com.nuvio.tv.live
 
-import com.sun.net.httpserver.HttpServer
+import okhttp3.mockwebserver.*
 import org.junit.Assert.*
 import org.junit.Test
-import java.net.InetSocketAddress
+import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 
 class XtreamTest {
     private val requests=CopyOnWriteArrayList<String>()
     private fun serve(reply:(String)->Pair<Int,String>, test:(Source)->Unit) {
-        val http=HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
-        http.createContext("/") { exchange ->
-            val path=exchange.requestURI.toString()
-            requests.add(path)
-            val result=if (exchange.requestHeaders.getFirst("User-Agent")=="TVTest") reply(path) else 403 to ""
-            val bytes=result.second.toByteArray()
-            exchange.sendResponseHeaders(result.first,bytes.size.toLong())
-            exchange.responseBody.use { it.write(bytes) }
+        val http=MockWebServer()
+        http.dispatcher=object:Dispatcher(){
+            override fun dispatch(request:RecordedRequest):MockResponse {
+                val path=request.path.orEmpty()
+                requests.add(path)
+                val result=if (request.getHeader("User-Agent")=="TVTest") reply(path) else 403 to ""
+                return MockResponse().setResponseCode(result.first).setBody(result.second)
+            }
         }
-        http.start()
+        http.start(InetAddress.getByName("127.0.0.1"),0)
         try {
-            test(Source("","127.0.0.1:${http.address.port}/portal/player_api.php?discard=true","a+b","p&/ss",agent="TVTest").cleaned())
-        } finally {http.stop(0)}
+            test(Source("","127.0.0.1:${http.port}/portal/player_api.php?discard=true","a+b","p&/ss",agent="TVTest").cleaned())
+        } finally {http.shutdown()}
     }
     private val live="""[{"stream_id":"33","name":"KING","epg_channel_id":"king.us","num":5,"stream_icon":"/logo.png","category_id":4,"ignored":[1,2]}]"""
     @Test fun directApiWithoutM3u()=serve({ path -> when {

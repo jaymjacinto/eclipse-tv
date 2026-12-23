@@ -9,5 +9,6 @@ data class AppUpdate(
     val assetUrl: String,
     val assetSizeBytes: Long?,
     val sha256: String = "",
-    val versionCode: Long = 0
+    val versionCode: Long = 0,
+    val important: Boolean = false
 )

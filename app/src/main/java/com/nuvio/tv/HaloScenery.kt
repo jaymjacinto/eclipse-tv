@@ -43,7 +43,7 @@ internal fun sceneValue(profile: Boolean, tint: Boolean = false): Int {
     val style = LocalStyle.current
     return remember(style, style.revision, profile, tint) {
         val key = sceneKey(profile)
-        if (tint) style.prefs.getInt(key + "_tint",0).takeIf { it in tintNames.indices } ?: 0
+        if (tint) style.prefs.getInt(key + "_tint",1).takeIf { it in tintNames.indices } ?: 0
         else style.prefs.getInt(key,5).takeIf { it in sceneOrder } ?: 5
     }
 }
@@ -138,6 +138,6 @@ internal fun SetupBackdrop() {
     Box(Modifier.fillMaxSize()) {
         Wallpaper(R.drawable.b3_corona)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            listOf(Color(0x55050E1A), Color(0xD9050E1A)))))
+            listOf(Color(0x55141416), Color(0xD9141416)))))
     }
 }

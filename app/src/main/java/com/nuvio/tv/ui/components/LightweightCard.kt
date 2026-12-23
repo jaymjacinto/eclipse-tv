@@ -78,10 +78,7 @@ fun LightweightCard(
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val pressed by interactionSource.collectIsPressedAsState()
-    val zIndex = animateFloatAsState(
-        targetValue = if (focused) FOCUSED_Z_INDEX else NON_FOCUSED_Z_INDEX,
-        label = "zIndex"
-    )
+    val zIndex = if (focused) FOCUSED_Z_INDEX else NON_FOCUSED_Z_INDEX
     val cinemaScale = if (cinemaZoom) animateFloatAsState(
         if (focused && !pressed) 1.027f else 1f,
         animationSpec = androidx.compose.animation.core.tween(115), label = "Card zoom"
@@ -131,7 +128,7 @@ fun LightweightCard(
                     }
                     onLongClick { false }
                 }
-                .graphicsLayer { scaleX = cinemaScale?.value ?: 1f; scaleY = scaleX }
+                .then(if (cinemaScale == null) Modifier else Modifier.graphicsLayer { scaleX = cinemaScale.value; scaleY = scaleX })
                 .then(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         CardGlowElement(shape, glowBlurRadiusPx, glowColor)
@@ -142,7 +139,7 @@ fun LightweightCard(
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        placeable.place(0, 0, zIndex = zIndex.value)
+                        placeable.place(0, 0, zIndex = zIndex)
                     }
                 }
                 .then(if (border != Border.None) CardBorderElement(shape, border) else Modifier)
@@ -153,9 +150,7 @@ fun LightweightCard(
                 },
             propagateMinConstraints = true
         ) {
-            Box(modifier = Modifier.graphicsLayer { alpha = 1f }) {
-                Column(content = content)
-            }
+            Column(content = content)
         }
     }
 }

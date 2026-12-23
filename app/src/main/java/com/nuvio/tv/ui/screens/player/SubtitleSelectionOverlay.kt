@@ -1111,7 +1111,7 @@ private fun SubtitleLanguageCard(
     onMoveRight: (() -> Unit)?,
     onFocused: () -> Unit
 ) {
-    val textColor = if (isSelected) Color(0xFF07101B) else Color.White
+    val textColor = if (isSelected) Color(0xFF141416) else Color.White
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val moveToOptionsKey = if (isRtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 
@@ -1189,9 +1189,9 @@ private fun SubtitleOptionCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val titleColor = if (item.isSelected) Color(0xFF07101B) else Color.White
+    val titleColor = if (item.isSelected) Color(0xFF141416) else Color.White
     val metaColor = if (item.isSelected) {
-        Color(0xFF07101B).copy(alpha = 0.72f)
+        Color(0xFF141416).copy(alpha = 0.72f)
     } else {
         NuvioTheme.colors.TextTertiary
     }
@@ -1287,7 +1287,7 @@ private fun SubtitleOptionCard(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = Color(0xFF07101B)
+                    tint = Color(0xFF141416)
                 )
             }
         }
@@ -1314,7 +1314,7 @@ private fun CountBadge(
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) Color(0xFF07101B) else Color(0xFF07101B)
+            color = if (selected) Color(0xFF141416) else Color(0xFF141416)
         )
     }
 }
@@ -1325,7 +1325,7 @@ private fun SourceChip(label: String, selected: Boolean = false) {
         modifier = Modifier
             .background(
                 if (selected) {
-                    Color(0xFF07101B).copy(alpha = 0.14f)
+                    Color(0xFF141416).copy(alpha = 0.14f)
                 } else {
                     Color.White.copy(alpha = 0.08f)
                 },
@@ -1335,7 +1335,7 @@ private fun SourceChip(label: String, selected: Boolean = false) {
                 if (selected) {
                     Modifier.border(
                         width = NuvioTheme.spacing.hairline,
-                        color = Color(0xFF07101B).copy(alpha = 0.22f),
+                        color = Color(0xFF141416).copy(alpha = 0.22f),
                         shape = RoundedCornerShape(999.dp)
                     )
                 } else {
@@ -1348,7 +1348,7 @@ private fun SourceChip(label: String, selected: Boolean = false) {
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = if (selected) {
-                Color(0xFF07101B).copy(alpha = 0.9f)
+                Color(0xFF141416).copy(alpha = 0.9f)
             } else {
                 Color.White.copy(alpha = 0.78f)
             }
@@ -1603,7 +1603,7 @@ private fun ToggleChip(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (isEnabled) Color(0xFF07101B) else Color.White,
+            color = if (isEnabled) Color(0xFF141416) else Color.White,
             modifier = Modifier.padding(horizontal = NuvioTheme.spacing.md, vertical = NuvioTheme.spacing.sm)
         )
     }
@@ -1706,8 +1706,8 @@ private fun ColorChip(
 
 @Composable
 private fun overlayCardColors(selected: Boolean) = CardDefaults.colors(
-    containerColor = if (selected) com.nuvio.tv.Lagoon else Color(0x9C122130),
-    focusedContainerColor = if (selected) com.nuvio.tv.Lagoon else androidx.compose.ui.graphics.lerp(Color(0xFF07101B), com.nuvio.tv.Lagoon, .22f)
+    containerColor = if (selected) com.nuvio.tv.Lagoon else Color(0x9C1F1F22),
+    focusedContainerColor = if (selected) com.nuvio.tv.Lagoon else androidx.compose.ui.graphics.lerp(Color(0xFF141416), com.nuvio.tv.Lagoon, .22f)
 )
 
 @Composable

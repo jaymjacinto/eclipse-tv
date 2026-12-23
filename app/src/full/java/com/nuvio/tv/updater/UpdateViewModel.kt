@@ -115,13 +115,14 @@ class UpdateViewModel @Inject constructor(
                         force = force,
                         bannerEnabled = _uiState.value.updateBannerEnabled,
                         dismissedTag = dismissedTag,
-                        updateTag = update.tag
+                        updateTag = update.tag,
+                        important = update.important
                     )
 
                     _uiState.update { state ->
                         state.copy(
                             isChecking = false,
-                            update = update.takeIf { remoteNewer },
+                            update = update.takeIf { remoteNewer && (shouldShow || installedUpdate == null) },
                             isUpdateAvailable = remoteNewer,
                             isDownloading = false,
                             downloadProgress = null,
@@ -342,7 +343,12 @@ class UpdateViewModel @Inject constructor(
         if (VersionUtils.isRemoteNewer(tag, BuildConfig.VERSION_NAME)) return
         updatePreferences.setAutoInstalledTag(null)
         if (VersionUtils.isRemoteNewer(BuildConfig.VERSION_NAME, tag)) return
-        if (!_uiState.value.autoInstallNoticeEnabled) return
+        // The automatic-install notice is the single announcement for this build.
+        // Respect a disabled notice even if Home is opened later.
+        context.getSharedPreferences("eclipse_release", Context.MODE_PRIVATE).edit()
+            .putInt("seen", BuildConfig.VERSION_CODE).apply()
+        if (!_uiState.value.autoInstallNoticeEnabled ||
+            com.nuvio.tv.releaseHighlight(BuildConfig.VERSION_CODE) == null) return
         val installed = AppUpdate(
             tag = tag,
             title = tag,

@@ -13,6 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
@@ -33,12 +37,13 @@ internal fun FocusRequester.trySettingsFocus():Boolean = try {
 
 private val paper = Color(0xFFF4F7FC)
 private val muted = Color(0xFFADBDCB)
-private val ink = Color(0xFF07101B)
+private val ink = Color(0xFF141416)
 
 private fun SettingsCategory.hint() = when(this) {
     SettingsCategory.APPEARANCE -> "Colors, artwork & motion"
     SettingsCategory.LAYOUT -> "Home rows & navigation"
-    SettingsCategory.CONTENT_DISCOVERY -> "What appears in browse"
+    SettingsCategory.CONTENT_DISCOVERY -> "Add-ons, plugins & catalogs"
+    SettingsCategory.MEDIA_SERVERS -> "Jellyfin & Emby"
     SettingsCategory.PLAYBACK -> "Smart Play, audio & subtitles"
     SettingsCategory.TRACKING -> "History & watchlists"
     SettingsCategory.WATCH_PARTY -> "Watch with friends"
@@ -54,14 +59,24 @@ private fun SettingsCategory.hint() = when(this) {
     SettingsCategory.EXPERIENCE -> "Interface mode"
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun EclipseSettingsFrame(header: Boolean, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(ink)) {
-        // Settings follows the active accent independently of the Collections and Profiles tints.
-        Wallpaper(R.drawable.b3_corona, filter = rememberSceneFilter(Lagoon))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, ink.copy(.65f))))
-            .padding(start = 28.dp, end = 28.dp, top = if (header) 26.dp else 71.dp, bottom = 18.dp)) {
-            content()
+internal fun EclipseSettingsFrame(header: Boolean, detail: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides SettingsScroll) {
+        Box(Modifier.fillMaxSize()) {
+            // Keep the static backdrop independent of scrolling and focus paint.
+            Box(Modifier.fillMaxSize().graphicsLayer {}) {
+                com.nuvio.tv.ui.components.TotalityBackdrop()
+                val shade = remember(detail) {
+                    Brush.verticalGradient(0f to ink.copy(.73f), .22f to ink.copy(if (detail) .80f else .23f),
+                        .63f to ink.copy(.66f), 1f to ink.copy(.91f))
+                }
+                Spacer(Modifier.fillMaxSize().background(shade))
+            }
+            Box(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp,
+                top = if (header) 26.dp else 71.dp, bottom = 18.dp)) {
+                content()
+            }
         }
     }
 }
@@ -72,7 +87,7 @@ private fun graphic(name:String) = when(name) {
     "Playback" -> Icons.Outlined.PlayCircleOutline to "Video, audio & subtitles"
     "Home & Collections" -> Icons.Outlined.Layers to "Rows & artwork"
     "Accounts" -> Icons.Outlined.PeopleOutline to "Profiles & sync"
-    "Connections" -> Icons.Outlined.Hub to "Add-ons, servers & trackers"
+    "Connections" -> Icons.Outlined.Hub to "Media servers, metadata & trackers"
     else -> Icons.Outlined.Settings to "Updates & diagnostics"
 }
 
@@ -105,6 +120,7 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().height(78.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(parent?.first ?: "Settings", fontSize = 46.sp, color = paper, fontWeight = FontWeight.Bold,
+                    style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(.72f), blurRadius = 8f)),
                     modifier = Modifier.weight(1f), maxLines = 1)
                 if (parent == null) {
                     val name = LocalViewer.current
@@ -150,7 +166,8 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
             }
             }
             if (count > 6) {
-                Text(if (scroll.canScrollForward) "↓   More settings" else "↑   Previous settings",
+                val more by remember(scroll) { derivedStateOf { scroll.canScrollForward } }
+                Text(if (more) "↓   More settings" else "↑   Previous settings",
                     color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
@@ -167,13 +184,30 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
 private fun DashboardTile(name:String, subtitle:String, icon:androidx.compose.ui.graphics.vector.ImageVector,
                           modifier:Modifier, action:()->Unit) {
     var focused by remember { mutableStateOf(false) }
-    val fg = if (focused) ink else paper
+    val fg = paper
     val shape = RoundedCornerShape(14.dp)
-    val colors = if (focused) listOf(lerp(Lagoon,Color.White,.15f), Lagoon)
-        else listOf(Color(0xF21D3045), Color(0xF00F1C2C))
-    Row(modifier.onFocusChanged { focused = it.isFocused }.clip(shape)
-        .background(Brush.linearGradient(colors)).border(1.dp,fg.copy(.09f),shape)
-        .clickable(onClick = action).padding(horizontal = 16.dp),verticalAlignment=Alignment.CenterVertically) {
+    val accent = Lagoon
+    val amount = animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "Dashboard focus")
+    Row(modifier.onFocusChanged { focused = it.isFocused }
+        .graphicsLayer()
+        .drawWithCache {
+            val outline = shape.createOutline(size,layoutDirection,this)
+            val idle = Brush.linearGradient(listOf(Color(0xFF2C2C30),Color(0xFF222226)))
+            val highlight = Brush.linearGradient(listOf(lerp(settingsCharcoal,accent,.24f),lerp(settingsCharcoal,accent,.40f)))
+            val fine = Stroke(1.dp.toPx())
+            val ring = Stroke(2.dp.toPx())
+            onDrawBehind {
+                val t = amount.value
+                drawOutline(outline,idle)
+                if(t<1f) drawOutline(outline,fg.copy(.09f * (1f-t)), style=fine)
+                if(t>0f) {
+                    drawOutline(outline,highlight,alpha=t)
+                    drawOutline(outline,accent,alpha=t,style=ring)
+                }
+            }
+        }
+        .clickable(interactionSource=null,indication=null,onClick=action)
+        .padding(horizontal = 16.dp),verticalAlignment=Alignment.CenterVertically) {
         Icon(icon,null,Modifier.size(42.dp),tint = fg)
         Spacer(Modifier.width(11.dp))
         Box(Modifier.width(1.dp).height(61.dp).background(fg.copy(.64f)))

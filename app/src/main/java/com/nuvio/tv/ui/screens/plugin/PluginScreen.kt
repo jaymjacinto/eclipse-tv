@@ -193,7 +193,7 @@ fun PluginScreenContent(
                     androidx.compose.material3.Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = androidx.compose.material3.CardDefaults.cardColors(
-                            containerColor = androidx.compose.ui.graphics.Color(0xFF1A3A5C)
+                            containerColor = androidx.compose.ui.graphics.Color(0xFF26262A)
                         ),
                         shape = RoundedCornerShape(NuvioTheme.radii.md)
                     ) {

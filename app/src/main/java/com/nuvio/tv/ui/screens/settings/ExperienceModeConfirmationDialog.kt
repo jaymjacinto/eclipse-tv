@@ -57,7 +57,7 @@ internal fun ExperienceModeConfirmationDialog(
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {
@@ -72,7 +72,7 @@ internal fun ExperienceModeConfirmationDialog(
                     .weight(1f)
                     .focusRequester(confirmFocusRequester),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {

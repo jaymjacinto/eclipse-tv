@@ -326,7 +326,7 @@ fun ProfileSelectionScreen(
 
         Box(Modifier.fillMaxSize().background(Color(0xFF000000))) {
             com.nuvio.tv.HaloSky(true)
-            com.nuvio.tv.ui.components.BrandWordmark(Modifier.padding(start=38.dp,top=27.dp).width(158.dp).height(32.dp))
+            com.nuvio.tv.ui.components.BrandWordmark(Modifier.padding(start=38.dp,top=27.dp).width(158.dp).height(42.dp))
         }
 
         AnimatedContent(
@@ -958,7 +958,7 @@ private fun EclipseViewerRow(label:String,profile:UserProfile?,avatarImageUrl:St
                 size=if(isFocused)144.dp else 153.dp,avatarImageUrl=avatarImageUrl,isSelected=false,imageCrossfade=false)
             else Text("+",color=Color.White,fontSize=60.sp)
             if(locked) Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(32.dp)
-                .background(Color(0xFF081426),CircleShape).border(1.dp,Color.White,CircleShape),contentAlignment=Alignment.Center) {
+                .background(Color(0xFF131316),CircleShape).border(1.dp,Color.White,CircleShape),contentAlignment=Alignment.Center) {
                 androidx.tv.material3.Icon(Icons.Outlined.Lock,"PIN required",Modifier.size(18.dp),tint=Color.White)
             }
         }
@@ -1031,7 +1031,7 @@ private fun CreateProfileOverlay(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF091016))
+                .background(Color(0xFF141416))
                 .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(16.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(NuvioTheme.spacing.xxl),
@@ -1373,7 +1373,7 @@ private fun EditProfileOverlay(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = ProfileSelectionSpacing.EditorPanelMaxWidth)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF091016))
+                .background(Color(0xFF141416))
                 .border(NuvioTheme.spacing.hairline, NuvioTheme.colors.Border, RoundedCornerShape(16.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(NuvioTheme.spacing.xxl),

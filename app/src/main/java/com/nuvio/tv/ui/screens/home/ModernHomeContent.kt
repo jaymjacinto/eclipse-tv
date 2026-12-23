@@ -646,7 +646,7 @@ internal fun ModernHomeContent(
     val screenWidth = localConfiguration.screenWidthDp.dp
     val screenHeight = localConfiguration.screenHeightDp.dp
 
-    Box(modifier = Modifier.fillMaxSize().background(NuvioTheme.colors.Background)) {
+    Box(modifier = Modifier.fillMaxSize().background(com.nuvio.tv.ui.theme.homeBackground())) {
             val posterCardCornerRadius = when (Look.read("corners")) {
                 1 -> 0.dp
                 2 -> 8.dp
@@ -1229,7 +1229,7 @@ private fun ModernHeroSection(
     onFirstFrameRendered: () -> Unit
 ) {
     val highlighterEnabled = LocalRecompositionHighlighterEnabled.current
-    val bgColor = NuvioTheme.colors.Background
+    val bgColor = com.nuvio.tv.ui.theme.homeBackground()
     ModernHeroScene(
         state = heroSceneState,
         isFullScreen = isFullScreen,

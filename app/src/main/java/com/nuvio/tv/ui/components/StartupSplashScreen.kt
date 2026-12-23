@@ -55,65 +55,9 @@ fun StartupSplashScreen(
         }
     }
     val accent = com.nuvio.tv.Lagoon
-    val avatarColor = remember(profileColorHex, accent) {
-        profileColorHex?.let {
-            runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
-        } ?: accent
-    }
-
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
-        if (!profileBackgroundUrl.isNullOrBlank()) {
-            val imageData: Any? = if (profileBackgroundUrl.startsWith("file:")) {
-                runCatching { java.io.File(java.net.URI(profileBackgroundUrl)) }.getOrNull()
-            } else {
-                profileBackgroundUrl
-            }
-            val request = ImageRequest.Builder(LocalContext.current)
-                .data(imageData)
-                .crossfade(false)
-            if (backgroundCacheKey != null) {
-                request.memoryCacheKey(backgroundCacheKey)
-                    .diskCacheKey(backgroundCacheKey)
-                    .placeholderMemoryCacheKey(backgroundCacheKey)
-            }
-            AsyncImage(
-                model = request.build(),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-        } else if (!skipGradient) {
-            val baseBg = Color(0xFF000000)
-            val baseBgElevated = NuvioPrimitives.neutral875
-            val gradientTop = lerp(baseBgElevated, avatarColor, 0.10f)
-            val gradientMid = lerp(baseBg, avatarColor, 0.04f)
-            val halfFadeStrong = avatarColor.copy(alpha = 0.26f)
-            val halfFadeSoft = avatarColor.copy(alpha = 0.08f)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0f to gradientTop,
-                                0.42f to gradientMid,
-                                1f to baseBg
-                            )
-                        )
-                    )
-                    .background(
-                        brush = Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0f to halfFadeStrong,
-                                0.45f to halfFadeSoft,
-                                0.72f to Color.Transparent,
-                                1f to Color.Transparent
-                            )
-                        )
-                    )
-            )
-        }
-
+    Box(modifier = modifier.fillMaxSize().background(Brush.radialGradient(
+        listOf(lerp(NuvioPrimitives.neutral900,accent,.18f),NuvioPrimitives.neutral950)
+    ))) {
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,

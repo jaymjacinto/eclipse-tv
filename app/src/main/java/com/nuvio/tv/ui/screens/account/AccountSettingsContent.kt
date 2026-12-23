@@ -208,7 +208,7 @@ private fun SyncOverviewCard(overview: SyncOverview) {
                     R.string.account_stat_progress to overview.totalWatchProgress,
                     R.string.account_stat_watched to overview.totalWatchedItems
                 ).forEach { (label, count) ->
-                    Column(Modifier.weight(1f).background(Color(0xFF10232D), RoundedCornerShape(12.dp))
+                    Column(Modifier.weight(1f).background(Color(0xFF1F1F22), RoundedCornerShape(12.dp))
                         .padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(count.toString(), color = com.nuvio.tv.Lagoon, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                         Text(stringResource(label), color = Color(0xFFCEE0DE), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

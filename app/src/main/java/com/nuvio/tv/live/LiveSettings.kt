@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.*
@@ -26,19 +27,24 @@ import com.nuvio.tv.core.qr.QrCodeGenerator
 import com.nuvio.tv.core.server.DeviceIpAddress
 import kotlinx.coroutines.*
 
-internal val night = Color(0xFF07111D)
-internal val dim = Color(0xFFB5C4D5)
-internal val tile = Color(0xFF19293D)
+internal val night = Color(0xFF17171A)
+internal val dim = Color(0xFFC5C5CB)
+internal val tile = Color(0xFF26262A)
+private fun Modifier.liveSetting(focus:Boolean,active:Boolean=false):Modifier {
+    val shape=RoundedCornerShape(9.dp)
+    val base = background(if (focus || active) lerp(tile, ice, if (focus) .32f else .12f) else tile, shape)
+    return if (focus) base.border(1.5.dp, ice, shape) else base
+}
 
 @Composable
 internal fun Line(label: String, value: String = "›", modifier: Modifier = Modifier, action: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth().height(42.dp).onFocusChanged { focused = it.isFocused }
-        .background(if (focused) ice else tile.copy(.92f),RoundedCornerShape(9.dp))
+        .liveSetting(focused)
         .clickable(onClick = action).padding(horizontal=15.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label,color=if (focused) night else Color.White,fontWeight=FontWeight.SemiBold,fontSize=15.sp,
+        Text(label,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=15.sp,
             modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-        Text(value,color=if (focused) night else ice,fontSize=14.sp,maxLines=1,modifier=Modifier.widthIn(max=200.dp))
+        Text(value,color=if(focused) Color.White else ice,fontSize=14.sp,maxLines=1,modifier=Modifier.widthIn(max=200.dp))
     }
 }
 
@@ -81,7 +87,7 @@ internal fun Field(label: String, value: String, secret: Boolean = false, update
 }
 
 @Composable
-private fun Editor(original: Source, close: () -> Unit, save: (Source) -> Unit) {
+private fun Editor(original: Source, close: () -> Unit, remove: (() -> Unit)? = null, save: (Source) -> Unit) {
     var src by remember(original) { mutableStateOf(original) }
     var error by remember { mutableStateOf(false) }
     val saveFocus=remember { FocusRequester() }
@@ -102,55 +108,120 @@ private fun Editor(original: Source, close: () -> Unit, save: (Source) -> Unit) 
                 val clean = src.cleaned()
                 if (clean.valid() && (!xtream || clean.user.isNotEmpty())) save(clean) else error=true
             }
+            if (remove != null) EclipseChoice("Remove",Modifier.weight(1f),action=remove)
             EclipseChoice("Cancel",Modifier.weight(1f),action=close)
         }
     }
 }
 
 @Composable
-private fun Pair(close: () -> Unit, proposed: (Source) -> Unit) {
+private fun Pair(tv: LiveStore, close: () -> Unit) {
+    val batch = remember(tv) { PhoneBatch(tv.sources) }
+    val pending by batch.pending.collectAsState()
+    var editing by remember(batch) { mutableStateOf<Source?>(null) }
+    var saving by remember(batch) { mutableStateOf(false) }
+    var discard by remember(batch) { mutableStateOf(false) }
+    var error by remember(batch) { mutableStateOf("") }
+    DisposableEffect(batch) { onDispose { batch.stopReceiving() } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var message by remember { mutableStateOf("Preparing connection…") }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(batch) {
         var server: Pairing? = null
         try {
             bitmap = withContext(Dispatchers.IO) {
                 val ip = checkNotNull(DeviceIpAddress.get(context))
                 require(java.net.InetAddress.getByName(ip).isSiteLocalAddress)
-                val host = Pairing(ip,android.os.Build.MODEL) { scope.launch { proposed(it) } }
+                val host = Pairing(ip,android.os.Build.MODEL,batch)
                 server = host
                 host.start(8000,false)
                 QrCodeGenerator.generate(host.url).asImageBitmap()
             }
-            message = "Scan on the same trusted Wi-Fi. This local HTTP form is unencrypted. Confirm the source here on the TV."
+            message = "Scan once on trusted Wi-Fi. Send multiple sources within five minutes. Local HTTP is unencrypted."
             delay(300000)
+            batch.stopReceiving()
             bitmap = null
-            message = "Expired. Reopen to generate a new code."
+            message = "Session expired. Save pending sources or reopen for a new code."
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { message = "Couldn’t start phone setup. Use the remote or check Wi-Fi." }
         finally { withContext(NonCancellable+Dispatchers.IO) { server?.stop() } }
     }
-    Panel("Connect by phone",close) {
-        bitmap?.let { Image(it,"Scan to add a source",Modifier.size(215.dp).align(Alignment.CenterHorizontally)) }
-        Text(message,color=dim,fontSize=14.sp)
-        Line("Close","",action=close)
+    val draft = editing
+    val reviewed = pending
+    fun leave() {
+        if (saving) return
+        if (batch.pending.value.isEmpty()) close() else discard = true
+    }
+    if (discard) {
+        Panel("Discard pending sources?", { discard = false }) {
+            Line("Keep reviewing", "") { discard = false }
+            Line("Discard and close", "", action = close)
+        }
+    } else if (draft != null) {
+        Editor(draft, { editing = null }, remove = {
+            batch.revise(draft, null)
+            editing = null
+        }) { changed ->
+            error = if (batch.revise(draft, changed)) "" else "Duplicate source. The previous details were kept."
+            editing = null
+        }
+    } else if (reviewed.isEmpty()) {
+        Panel("Connect by phone",::leave) {
+            bitmap?.let { Image(it,"Scan to add sources",Modifier.size(215.dp).align(Alignment.CenterHorizontally)) }
+            Text(message,color=dim,fontSize=14.sp)
+            Line("Close","",action=::leave)
+        }
+    } else {
+        Panel("Review sources",::leave) {
+            Text(if (bitmap == null) message else "Keep sending from your phone. Select a source to edit or remove it before saving.",
+                color=dim,fontSize=14.sp)
+            if (error.isNotEmpty()) Text(error,color=ice,fontSize=14.sp)
+            reviewed.forEach { source ->
+                key(source) {
+                    Line(source.label, if (source.onlyGuide) "EPG" else if (source.xtream) "Xtream" else "M3U") {
+                        if (!saving) editing = source
+                    }
+                }
+            }
+            Line(if(saving) "Saving…" else "Save all (${reviewed.size})","✓") {
+                if (!saving) {
+                    if (!batch.beginSave(reviewed)) error = "The list changed. Review it before saving."
+                    else {
+                        saving = true
+                        val next = tv.sources + reviewed
+                        val job = tv.replace(next)
+                        scope.launch {
+                            job?.join()
+                            if (job != null && tv.sources == next) {
+                                batch.stopReceiving()
+                                close()
+                            } else {
+                                batch.retry()
+                                saving = false
+                                error = if (tv.busy) "TV is busy. Try Save all again." else "Unable to save. Review your sources and retry."
+                            }
+                        }
+                    }
+                }
+            }
+            Line("Cancel","",action=::leave)
+        }
     }
 }
 
 @Composable
-private fun Heading(name: String) {
+internal fun Heading(name: String) {
     Text(name.uppercase(),color=ice,fontWeight=FontWeight.SemiBold,fontSize=12.sp,letterSpacing=1.3.sp,
         modifier=Modifier.padding(top=8.dp))
 }
 @Composable
-private fun LiveSwitch(title:String, checked:Boolean, change:(Boolean)->Unit) {
+internal fun LiveSwitch(title:String, checked:Boolean, change:(Boolean)->Unit) {
     var focused by remember { mutableStateOf(false) }
-    val fg=if(focused)night else Color.White
-    val accent=if(focused)night else ice
+    val fg=Color.White
+    val accent=ice
     Row(Modifier.fillMaxWidth().height(40.dp).onFocusChanged{focused=it.isFocused}
-        .background(if(focused)ice else tile,RoundedCornerShape(9.dp))
+        .liveSetting(focused)
         .toggleable(value=checked,role=Role.Switch,onValueChange=change)
         .padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(title,Modifier.weight(1f),color=fg,fontSize=15.sp,fontWeight=FontWeight.SemiBold,
@@ -160,13 +231,13 @@ private fun LiveSwitch(title:String, checked:Boolean, change:(Boolean)->Unit) {
         Box(Modifier.width(33.dp).height(19.dp)
             .background(if(checked)accent else fg.copy(.28f),RoundedCornerShape(50)).padding(3.dp),
             contentAlignment=if(checked)Alignment.CenterEnd else Alignment.CenterStart){
-            Box(Modifier.size(13.dp).background(if(checked && !focused)night else Color.White,RoundedCornerShape(50)))
+            Box(Modifier.size(13.dp).background(if(checked)night else Color.White,RoundedCornerShape(50)))
         }
     }
 }
 
 @Composable
-private fun ChoiceLine(title:String,values:List<String>,selected:Int,help:String="",onChoice:(Int)->Unit) {
+internal fun ChoiceLine(title:String,values:List<String>,selected:Int,help:String="",onChoice:(Int)->Unit) {
     var open by remember { mutableStateOf(false) }
     Line(title,values[selected]+"  ›"){open=true}
     if(open) {
@@ -228,14 +299,19 @@ internal fun LiveSettings() {
     var note by remember { mutableStateOf("") }
     var syncing by remember { mutableStateOf(false) }
     LaunchedEffect(tv) { tv.ensure(false) }
+    DisposableEffect(dialog,tv) {
+        tv.editingSource=dialog in setOf("source","edit","remove","pair")
+        onDispose { tv.editingSource=false }
+    }
     fun dismiss() { dialog="" }
     fun edit(src: Source) { draft=src; dialog="edit" }
     var page by remember(tv){mutableIntStateOf(0)}
-    val sections=listOf("Sources","Guide & display","Channels & groups","Playback","Updates","Eclipse Sync")
+    val sections=listOf("Sources","Guide & display","Channels","Groups","Playback","Updates","Eclipse Sync")
+    var expanded by rememberSaveable(tv) { mutableStateOf(false) }
     val tabs=remember { List(sections.size) { FocusRequester() } }
     val details=remember { FocusRequester() }
     fun enterDetails() { runCatching { details.requestFocus() } }
-    Column(Modifier.fillMaxSize().background(night,RoundedCornerShape(14.dp)).padding(14.dp)){
+    Column(Modifier.fillMaxSize().background(night.copy(.64f),RoundedCornerShape(14.dp)).padding(14.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text("Live TV",fontWeight=FontWeight.Bold,color=Color.White,fontSize=24.sp)
             Spacer(Modifier.width(16.dp))
@@ -255,7 +331,7 @@ internal fun LiveSettings() {
                     sections.forEachIndexed { i,title ->
                         val active=page==i
                         var focused by remember { mutableStateOf(false) }
-                        Row(Modifier.fillMaxWidth().height(39.dp)
+                        Row(Modifier.fillMaxWidth().height(36.dp)
                             .focusRequester(tabs[i]).onFocusChanged {
                                 focused=it.isFocused
                                 if(it.isFocused)page=i
@@ -264,10 +340,10 @@ internal fun LiveSettings() {
                                     enterDetails()
                                     true
                                 } else false
-                            }.background(when { focused -> ice; active -> ice.copy(.17f); else -> Color.Transparent },RoundedCornerShape(9.dp))
+                            }.liveSetting(focused,active)
                             .clickable { page=i;enterDetails() }.padding(horizontal=10.dp),
                             verticalAlignment=Alignment.CenterVertically){
-                            val fg=when {focused -> night;active -> ice;else -> dim}
+                            val fg=when {focused -> Color.White;active -> ice;else -> dim}
                             Text(title,color=fg,fontSize=15.sp,fontWeight=FontWeight.SemiBold,
                                 maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
                             if(active)Text("›",color=fg,fontWeight=FontWeight.Bold,fontSize=19.sp)
@@ -285,25 +361,47 @@ internal fun LiveSettings() {
                     }.focusGroup().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     when(page){
                     0->{
-                        Heading("Playlists & guides")
-                        if(tv.sources.isNotEmpty())Line("Guide artwork coverage","View  ›"){dialog="coverage"}
+                        val guides=tv.sources.count { it.onlyGuide }
+                        val failures=tv.sources.count { it.onlyGuide && tv.guideInfo(it)?.issue!=null }
+                        Heading("Playlists")
+                        @Composable fun sourceRow(i:Int,source:Source) {
+                            SourceSummary(source,tv.guideInfo(source)){
+                                if(!tv.busy){item=i;dialog="source"}
+                            }
+                        }
+                        tv.sources.forEachIndexed { i,source -> if(!source.onlyGuide) key(i){ sourceRow(i,source) } }
                         Line("Add a source",if(tv.ready && !tv.busy)"＋" else "Loading…"){
                             if(tv.ready && !tv.busy){item=-1;dialog="add"}
                         }
-                        tv.sources.forEachIndexed { i,source ->
-                            Line(source.label,when { source.onlyGuide -> "XMLTV  ›"; source.xtream -> "Xtream  ›"; else -> "M3U  ›" }) {
-                                if (!tv.busy) { item=i; dialog="source" }
+                        Heading("Program guide")
+                        val badge=when {
+                            failures>0 -> "$guides  ·  $failures failed"
+                            tv.guideBusy -> "$guides  ·  Updating"
+                            else -> guides.toString()
+                        }
+                        Line("XMLTV guides",if(guides==0)"Add  ＋" else badge+if(expanded)"   ▴" else "   ▾") {
+                            if(guides>0)expanded=!expanded
+                            else if(tv.ready && !tv.busy){item=-1;edit(Source("","",onlyGuide=true))}
+                        }
+                        if(expanded && guides>0){
+                            tv.sources.forEachIndexed { i,source -> if(source.onlyGuide)key(i){sourceRow(i,source)} }
+                            Line("Add XMLTV guide","＋"){
+                                if(tv.ready && !tv.busy){item=-1;edit(Source("","",onlyGuide=true))}
                             }
                         }
-                        if (tv.enabled && tv.sources.isNotEmpty()) Line("Refresh channels & guide",if(tv.busy) "Updating…" else "Refresh") { tv.refresh() }
-                        Text("Add an M3U playlist, Xtream Codes account or XMLTV guide. Select a source to edit it.",color=dim,fontSize=13.sp)
+                        if(tv.enabled && tv.sources.isNotEmpty()){
+                            Line("Refresh channels & guide",if(tv.busy || tv.guideBusy)"Updating…" else "Refresh"){
+                                if(!tv.busy && !tv.guideBusy)tv.refresh()
+                            }
+                            Line("Guide artwork coverage","View  ›"){dialog="coverage"}
+                        }
                     }
                     1->{
                         Heading("Guide & display")
                         Line("Program artwork",opt.artwork.summary + "  ›"){dialog="posters"}
                         Line("Row density",listOf("Compact","Standard","Comfortable")[opt.density]+"  ›"){ dialog="density" }
                         ChoiceLine("Text size",listOf("Small","Medium","Large"),opt.textSize){tv.change(opt.copy(textSize=it))}
-                        ChoiceLine("Background",listOf("Profile accent","Charcoal"),if(opt.profileTint)0 else 1){tv.change(opt.copy(profileTint=it==0))}
+                        ChoiceLine("Background",listOf("Charcoal","Match accent"),if(opt.profileTint)1 else 0){tv.change(opt.copy(profileTint=it==1))}
                         LiveSwitch("Hide unlisted channels",opt.hideNoListings){tv.change(opt.copy(hideNoListings=it))}
                         LiveSwitch("Program information",opt.details){tv.change(opt.copy(details=it))}
                         Heading("Channel list")
@@ -313,29 +411,10 @@ internal fun LiveSettings() {
                         LiveSwitch("Channel numbers",opt.numbers){tv.change(opt.copy(numbers=it))}
                         LiveSwitch("Pin category sidebar",opt.pinned){tv.change(opt.copy(pinned=it))}
                     }
-                    2->{
-                        Heading("Organize channels")
-                        Line("Manage provider groups","Edit  ›"){tv.ensure(true);dialog="groups"}
-                        val channelSort=listOf("Playlist","Name","Number")
-                        val groupSort=listOf("Playlist","Name","Channel count")
-                        val custom=opt.order.isNotEmpty()
-                        val customGroups=opt.categoryOrder.isNotEmpty()
-                        ChoiceLine("Channel order",if(custom)channelSort+"Custom" else channelSort,if(custom)3 else opt.sort,
-                            if(custom)"Choosing another order replaces your custom order." else ""){
-                            if(it<3)tv.change(opt.copy(sort=it,order=emptyList()))
-                        }
-                        ChoiceLine("Group order",if(customGroups)groupSort+"Custom" else groupSort,if(customGroups)3 else opt.groupSort,
-                            if(customGroups)"Choosing another order replaces your custom order." else ""){
-                            if(it<3)tv.change(opt.copy(groupSort=it,categoryOrder=emptyList()))
-                        }
-                        LiveSwitch("Remember last group",opt.rememberGroup){tv.change(opt.copy(rememberGroup=it))}
-                        LiveSwitch("Merge duplicate channels",opt.merge){tv.change(opt.copy(merge=it))}
-                        if(opt.hiddenGroups.isNotEmpty() || opt.hidden.isNotEmpty())Heading("Restore hidden items")
-                        if(opt.hiddenGroups.isNotEmpty())Line("Show all hidden groups",opt.hiddenGroups.size.toString()){tv.change(opt.copy(hiddenGroups=emptySet()))}
-                        if(opt.hidden.isNotEmpty())Line("Show all hidden channels",opt.hidden.size.toString()){tv.change(opt.copy(hidden=emptySet()))}
-                    }
-                    3->PlaybackLines(tv)
-                    4->{
+                    2->ChannelSettings(tv)
+                    3->GroupSettings(tv){tv.ensure(true);dialog="groups"}
+                    4->PlaybackLines(tv)
+                    5->{
                         Heading("Guide updates")
                         LiveSwitch("Automatic updates",opt.auto){tv.change(opt.copy(auto=it))}
                         if(opt.auto)ChoiceLine("Refresh guide",listOf("Hourly","Every 4 hours","Every 12 hours"),opt.refresh){
@@ -347,9 +426,14 @@ internal fun LiveSettings() {
                         } else Text("Turn on Show Live TV to refresh your guide.",color=dim,fontSize=13.sp)
                     }
                     else->{
-                        Heading("Eclipse Sync")
-                        Text(note.ifEmpty { if(style.account==null) "Sign in under Accounts to back up Live TV settings." else
-                            "Sync favorites, groups, guide and playback settings for this profile. Add playlists separately on each TV." },color=dim,fontSize=14.sp)
+                        Heading("Live TV Sync")
+                        if(style.account!=null) {
+                            Text(tv.sourceMessage.ifEmpty { "Checking for sources…" },color=ice,fontSize=15.sp)
+                            Text("Playlists, guides and sign-ins sync automatically across TVs on this account.",color=dim,fontSize=14.sp)
+                            Heading("Personal settings")
+                        }
+                        Text(note.ifEmpty { if(style.account==null) "Sign in under Accounts to sync sources automatically." else
+                            "Back up favorites, groups, guide and playback settings for this profile." },color=dim,fontSize=14.sp)
                         if (style.account!=null) {
                             Line("Back up to cloud",if(syncing)"Working…" else "›") { if (!syncing && !tv.busy) dialog="Upload Live TV preferences" }
                             Line("Restore from cloud",if(syncing)"Working…" else "›") { if (!syncing && !tv.busy) dialog="Restore Live TV preferences" }
@@ -359,6 +443,10 @@ internal fun LiveSettings() {
                 }
             }
         }
+    }
+    if(dialog in setOf("source","remove") && item !in tv.sources.indices) {
+        LaunchedEffect(item) { dismiss() }
+        return
     }
     when (dialog) {
         "" -> Unit
@@ -424,16 +512,25 @@ internal fun LiveSettings() {
             Line("Xtream Codes") { edit(Source("",""," ")) }
             Line("XMLTV guide only") { edit(Source("","",onlyGuide=true)) }
         }
-        "pair" -> Pair(::dismiss,::edit)
+        "pair" -> key(tv) { Pair(tv, ::dismiss) }
         "edit" -> Editor(draft,::dismiss) { source ->
             tv.replace(if (item<0) tv.sources+source else tv.sources.toMutableList().apply { set(item,source) })
             dismiss()
         }
         "source" -> Panel(tv.sources[item].label,::dismiss) {
+            val source=tv.sources[item]
+            val info=tv.guideInfo(source)
+            if(info!=null){
+                Text(guideDetails(info),color=dim,fontSize=14.sp)
+                if(tv.enabled) Line("Refresh this guide",if(tv.guideBusy)"Updating…" else "Refresh"){
+                    if(!tv.guideBusy && !tv.busy){tv.refreshGuide(source);dismiss()}
+                }
+            }
             Line("Edit source") { edit(tv.sources[item]) }
-            Line("Remove from this TV") { dialog="remove" }
+            Line(if(style.account==null)"Remove from this TV" else "Remove for all profiles") { dialog="remove" }
         }
         "remove" -> Panel("Remove ${tv.sources[item].label}?",::dismiss) {
+            if(style.account!=null) Text("This removes the source for all profiles on this account and any linked TVs.",color=dim,fontSize=14.sp)
             Line("Keep source","",action=::dismiss)
             Line("Remove","") { tv.replace(tv.sources.filterIndexed { i,_ -> i!=item }); dismiss() }
         }

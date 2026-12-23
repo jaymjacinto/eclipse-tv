@@ -225,7 +225,7 @@ private fun AnimeSkipClientIdDialog(
             Button(
                 onClick = { if (!validating) viewModel.validateAndSave(value, onSaved) },
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {

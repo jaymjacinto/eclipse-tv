@@ -211,9 +211,9 @@ class NuvioColorScheme(
         imageScrim = ImageScrim,
         posterFallback = PosterFallback,
         videoControlsScrim = VideoControlsScrim,
-        glassPanelTop = Color(0xED14212B),
-        glassPanelMiddle = Color(0xF1091016),
-        glassPanelBottom = Color(0xF7020203),
+        glassPanelTop = Color(0xED1F1F22),
+        glassPanelMiddle = Color(0xF1141416),
+        glassPanelBottom = Color(0xF7141416),
         glow = FocusRing.copy(alpha = 0.21f)
     )
 

@@ -2,14 +2,48 @@ package com.nuvio.tv.live
 
 import fi.iki.elonen.NanoHTTPD
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
-// A single-use, short-lived local form. No TV credentials are returned to the browser.
-internal class Pairing(private val ip:String, device:String="Eclipse TV", private val offer:(Source)->Unit) : NanoHTTPD(ip,0) {
+// Keep submissions local and uncommitted until approved on TV. The HTTP
+// threads and the TV share one lock, including the transition into saving.
+internal class PhoneBatch(private val existing: List<Source>) {
+    private val drafts = MutableStateFlow<List<Source>>(emptyList())
+    val pending = drafts.asStateFlow()
+    private var accepting = true
+    private var saving = false
+
+    @Synchronized fun offer(source: Source): String {
+        if (!accepting || saving) return "Session closed or saving. Check the TV."
+        val list = drafts.value
+        if (source in existing || source in list) return "That source is already on the TV or waiting for review."
+        if (list.size + existing.size >= AccountSources.LIMIT) return "Source limit reached. Review sources on the TV."
+        if (!source.valid()) return "Check your source details."
+        drafts.value = list + source
+        return "Sent to TV. Add another here, then select Save all on your TV."
+    }
+    @Synchronized fun revise(original: Source, replacement: Source?): Boolean {
+        val list = drafts.value
+        if (saving || original !in list) return false
+        if (replacement != null && (!replacement.valid() || replacement in existing ||
+                    (original != replacement && replacement in list))) return false
+        drafts.value = if (replacement == null) list - original else list.map { if (it == original) replacement else it }
+        return true
+    }
+    @Synchronized fun beginSave(reviewed: List<Source>): Boolean {
+        if (saving || reviewed.isEmpty() || reviewed != drafts.value) return false
+        saving = true
+        return true
+    }
+    @Synchronized fun retry() { saving = false }
+    @Synchronized fun stopReceiving() { accepting = false }
+}
+
+internal class Pairing(private val ip:String, device:String="Eclipse TV", private val batch: PhoneBatch,
+                       private val clock: () -> Long = System::nanoTime) : NanoHTTPD(ip,0) {
     private val path="/"+UUID.randomUUID()
     private val nonce=UUID.randomUUID().toString().replace("-","")
-    private val used=AtomicBoolean(false)
-    private val expires=System.nanoTime()+300_000_000_000L
+    private val expires=clock()+300_000_000_000L
     val url get()="http://$ip:$listeningPort$path"
     private val model=device.take(54).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
     override fun serve(s:IHTTPSession):Response {
@@ -20,7 +54,7 @@ internal class Pairing(private val ip:String, device:String="Eclipse TV", privat
             addHeader("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-$nonce'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             addHeader("Referrer-Policy","no-referrer")
         }
-        if (s.uri!=path || s.headers["host"]!="$ip:$listeningPort" || used.get() || System.nanoTime()>expires)
+        if (s.uri!=path || s.headers["host"]!="$ip:$listeningPort" || clock() >= expires)
             return reply("Scan a new code on your TV.")
         if (s.method==Method.GET) return reply(page,true)
         if (s.method!=Method.POST || s.headers["content-length"]?.toIntOrNull() !in 1..48000 ||
@@ -41,8 +75,8 @@ internal class Pairing(private val ip:String, device:String="Eclipse TV", privat
                 kind=="guide",get("agent")).cleaned()
             if(kind !in setOf("xtream","guide","playlist") || !src.valid() || xtream && !src.xtream)
                 reply("Check your server address, sign-in fields and links.")
-            else if(System.nanoTime()>expires || !used.compareAndSet(false,true)) reply("Scan a new code on your TV.")
-            else { offer(src);reply("Review the source and select Save on your TV.") }
+            else if (clock() >= expires) reply("Session expired. Review any sent sources on the TV.")
+            else reply(batch.offer(src))
         } catch (_:Exception) { reply("Unable to read form.") }
     }
 
@@ -73,7 +107,7 @@ footer{text-align:center;font-size:12px;color:#999aa6;margin-top:8px}#result{col
 </style></head><body><main>
 <header><div class="brand"><span class="moon" aria-hidden="true">✦</span>ECLIPSE <b>Live TV</b></div>
 <div class="link">Connected to $model</div></header>
-<h1 id="title">Add to your TV</h1><p id="hint">Send your details, then review and save them on your TV.</p>
+<h1 id="title">Add to your TV</h1><p id="hint">Send one or more sources. When finished, select Save all on your TV.</p>
 <form autocomplete="off" method="post" id="setup">
 <div class="tabs" role="group" aria-label="Source type">
 <button type="button" data-kind="playlist" aria-pressed="true">M3U link</button>
@@ -94,6 +128,7 @@ const el=id=>document.getElementById(id),form=el('setup'),f=form.elements,addres
 const buttons=document.querySelectorAll('[data-kind]');
 function hidePassword(){f.pass.type='password';el('show').textContent='Show'}
 buttons.forEach(b=>b.onclick=()=>{
+ if(el('send').disabled)return;
  const k=b.dataset.kind,x=k==='xtream',g=k==='guide';
  addresses[f.kind.value]=f.address.value; f.kind.value=k;
  buttons.forEach(t=>t.setAttribute('aria-pressed',String(t===b)));
@@ -106,14 +141,24 @@ buttons.forEach(b=>b.onclick=()=>{
 });
 el('show').onclick=()=>{if(f.pass.type==='text') hidePassword();else{f.pass.type='text';el('show').textContent='Hide'}};
 form.onsubmit=async e=>{
- e.preventDefault();el('send').disabled=true;el('result').textContent='Sending…';
+ e.preventDefault();if(el('send').disabled)return;
+ const data=new URLSearchParams(new FormData(form));
+ el('send').disabled=true;Array.from(f).forEach(t=>{if(!t.disabled){t.disabled=true;t.dataset.sending='1'}});
+ el('result').textContent='Sending…';
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
  try {
- const response=await fetch(location.href,{method:'POST',body:new URLSearchParams(new FormData(form))});
+ const response=await fetch(location.href,{method:'POST',body:data,cache:'no-store',credentials:'omit',signal:controller.signal});
  const text=await response.text();
- if(text.startsWith('Review the source')){form.reset();form.remove();el('title').textContent='Sent to TV';el('hint').textContent=text}
- else el('result').textContent=text;
- }catch{el('result').textContent='Check your TV. If no details appeared, scan a new code.'}
- finally{if(el('send'))el('send').disabled=false}
+ if(text.startsWith('Sent to TV.')){
+   for(const key of Object.keys(addresses))delete addresses[key];
+   for(const key of ['label','address','user','pass','epg','agent'])f[key].value='';
+   hidePassword();el('send').textContent='Send another to TV';
+   el('title').textContent='Add another source';el('hint').textContent=text;
+   window.scrollTo(0,0);
+ }
+ el('result').textContent=text || 'Check the list on your TV before retrying.';
+ }catch{el('result').textContent='Check the list on your TV. Retry if missing, or reopen phone setup if expired.'}
+ finally{clearTimeout(timer);Array.from(f).forEach(t=>{if(t.dataset.sending){t.disabled=false;delete t.dataset.sending}});el('send').disabled=false}
 };
 </script></main></body></html>
     """.trimIndent()

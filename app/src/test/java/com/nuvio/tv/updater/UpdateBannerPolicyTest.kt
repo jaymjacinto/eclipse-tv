@@ -6,6 +6,19 @@ import org.junit.Test
 
 class UpdateBannerPolicyTest {
 
+    @Test fun routineReleasesStayQuietUnlessRequested() {
+        assertFalse(UpdateBannerPolicy.shouldShow(true, false, true, null, "1.3.2", important = false))
+        assertTrue(UpdateBannerPolicy.shouldShow(true, true, false, "1.3.2", "1.3.2", important = false))
+        assertFalse(UpdateBannerPolicy.shouldShow(false, true, true, null, "1.3.2", important = false))
+    }
+
+    @Test fun highlightsApplyOnlyToTheIntendedBuild() {
+        val message = requireNotNull(com.nuvio.tv.releaseHighlight(1158))
+        assertTrue(message.length <= 300 && message.startsWith("Since 1.3.0") && message.contains("share Live TV sources") && message.contains("scrolling") && message.contains("listings"))
+        assertTrue(com.nuvio.tv.releaseHighlight(1159)?.contains("Save all") == true)
+        assertTrue(com.nuvio.tv.releaseHighlight(1160) == null)
+    }
+
     @Test
     fun `automatic check shows a new update when the banner is enabled`() {
         assertTrue(
@@ -14,6 +27,7 @@ class UpdateBannerPolicyTest {
                 force = false,
                 bannerEnabled = true,
                 dismissedTag = null,
+                important = true,
                 updateTag = "v1.2.0"
             )
         )
@@ -27,6 +41,7 @@ class UpdateBannerPolicyTest {
                 force = false,
                 bannerEnabled = true,
                 dismissedTag = "v1.2.0",
+                important = true,
                 updateTag = "v1.2.0"
             )
         )
@@ -40,6 +55,7 @@ class UpdateBannerPolicyTest {
                 force = false,
                 bannerEnabled = true,
                 dismissedTag = "v1.2.0",
+                important = true,
                 updateTag = "v1.3.0"
             )
         )
@@ -53,6 +69,7 @@ class UpdateBannerPolicyTest {
                 force = true,
                 bannerEnabled = false,
                 dismissedTag = "v1.2.0",
+                important = true,
                 updateTag = "v1.2.0"
             )
         )
@@ -66,6 +83,7 @@ class UpdateBannerPolicyTest {
                 force = true,
                 bannerEnabled = true,
                 dismissedTag = null,
+                important = true,
                 updateTag = "v1.2.0"
             )
         )

@@ -12,7 +12,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -79,7 +82,17 @@ class LiveTvPlaybackController @Inject constructor(
     private var releaseJob: Job? = null
     private var reconnectJob: Job? = null
     private var stallJob:Job?=null
+    private val recovery=LiveRecovery()
+    private var steadyJob:Job?=null
+    private var played=false
+    private var activeUrl:String?=null
+    private var background=false
     var autoReconnect: Boolean = true
+    // Reuse HLS segment connections. No guide downloads or poster requests share this pool.
+    private val http by lazy {
+        OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS).readTimeout(14,TimeUnit.SECONDS)
+            .followSslRedirects(false).retryOnConnectionFailure(true).build()
+    }
 
     // A guide without a tuned channel needs no decoder or player thread.
     fun retainGuide() {
@@ -116,15 +129,23 @@ class LiveTvPlaybackController @Inject constructor(
         }
         stallJob?.cancel()
         reconnectJob?.cancel()
+        steadyJob?.cancel()
+        recovery.reset()
+        played=false
+        activeUrl=url
         currentChannel = channel
         currentUrl = url
         _state.value = LivePlaybackState(channelKey = channel.key, isBuffering = true, catchupTitle = catchupTitle)
         p.setMediaSource(buildMediaSource(url, channel.headers, isLive = catchupTitle == null))
         p.prepare()
-        p.playWhenReady = true
+        p.playWhenReady = !background
     }
 
     fun stop() {
+        steadyJob?.cancel()
+        stallJob?.cancel()
+        pausedForBackground=false
+        activeUrl=null
         reconnectJob?.cancel()
         _player?.stop()
         _player?.clearMediaItems()
@@ -144,6 +165,9 @@ class LiveTvPlaybackController @Inject constructor(
 
     /** The app left the screen (Home button, another app): stop the sound. */
     fun onAppBackground() {
+        background=true
+        stallJob?.cancel()
+        reconnectJob?.cancel()
         val p = _player ?: return
         if (p.playWhenReady) {
             pausedForBackground = true
@@ -153,16 +177,22 @@ class LiveTvPlaybackController @Inject constructor(
 
     /** Back in the app: carry on, jumping to the live edge for live channels. */
     fun onAppForeground() {
+        background=false
         if (!pausedForBackground) return
         pausedForBackground = false
         val p = _player ?: return
+        if (_state.value.error!=null && _state.value.reconnectAttempt<=MAX_RECONNECTS) {
+            if(autoReconnect)retry()
+            return
+        }
+        if(p.playbackState==Player.STATE_BUFFERING)armTimeout()
         if (_state.value.catchupTitle == null && p.isCurrentMediaItemLive) p.seekToDefaultPosition()
         p.play()
     }
 
     fun togglePause() {
         val p = _player ?: return
-        if (p.isPlaying) p.pause() else p.play()
+        if (p.playWhenReady) p.pause() else { p.play(); if(p.playbackState==Player.STATE_BUFFERING)armTimeout() }
     }
 
     fun seekBy(ms: Long) {
@@ -211,10 +241,14 @@ class LiveTvPlaybackController @Inject constructor(
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 50_000, 1_500, 3_000)
+            .setBufferDurationsMs(25_000, 48_000, 1_250, 4_500)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         return ExoPlayer.Builder(context, renderers)
             .setLoadControl(loadControl)
+            .setLivePlaybackSpeedControl(DefaultLivePlaybackSpeedControl.Builder()
+                .setTargetLiveOffsetIncrementOnRebufferMs(2000)
+                .setFallbackMaxPlaybackSpeed(1.015f).build())
             .build()
             .apply {
                 playWhenReady = true
@@ -222,6 +256,22 @@ class LiveTvPlaybackController @Inject constructor(
             }
     }
 
+    private fun armTimeout(){
+        stallJob?.cancel()
+        if(background)return
+        val url=activeUrl
+        stallJob=scope.launch {
+            val switchFeed=played && autoReconnect && _state.value.catchupTitle==null &&
+                currentChannel?.alternates?.isNotEmpty()==true &&
+                recovery.stalled(android.os.SystemClock.elapsedRealtime())
+            delay(if(switchFeed)3500L else 20_000L)
+            val player=_player ?: return@launch
+            if(!background && activeUrl==url && player.playbackState==Player.STATE_BUFFERING && player.playWhenReady){
+                player.stop()
+                scheduleReconnect("Stream stalled")
+            }
+        }
+    }
     private val listener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
             _state.value = _state.value.copy(
@@ -230,13 +280,7 @@ class LiveTvPlaybackController @Inject constructor(
                 reconnectAttempt = if (playbackState == Player.STATE_READY) 0 else _state.value.reconnectAttempt
             )
             stallJob?.cancel()
-            if(playbackState==Player.STATE_BUFFERING) stallJob=scope.launch {
-                delay(24000)
-                if(_player?.playbackState==Player.STATE_BUFFERING) {
-                    _player?.stop()
-                    scheduleReconnect("Stream timed out")
-                }
-            }
+            if(playbackState==Player.STATE_BUFFERING) armTimeout()
             if (playbackState == Player.STATE_ENDED && _state.value.catchupTitle == null) {
                 // A live stream should never end; treat it as a dropped connection.
                 scheduleReconnect("Stream ended")
@@ -245,6 +289,11 @@ class LiveTvPlaybackController @Inject constructor(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.value = _state.value.copy(isPlaying = isPlaying)
+            steadyJob?.cancel()
+            if(isPlaying){
+                played=true
+                steadyJob=scope.launch { delay(45_000); recovery.reset() }
+            }
         }
 
         override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -253,8 +302,8 @@ class LiveTvPlaybackController @Inject constructor(
 
         override fun onPlayerError(error: PlaybackException) {
             val p = _player
-            if (_state.value.reconnectAttempt==0 && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && p != null) {
-                _state.value=_state.value.copy(reconnectAttempt=1)
+            if (autoReconnect && !background && recovery.attempts==0 && error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && p != null) {
+                _state.value=_state.value.copy(reconnectAttempt=recovery.next())
                 p.seekToDefaultPosition()
                 p.prepare()
                 return
@@ -265,34 +314,76 @@ class LiveTvPlaybackController @Inject constructor(
     }
 
     private fun scheduleReconnect(reason: String) {
-        val attempt = _state.value.reconnectAttempt + 1
+        if(currentChannel==null)return
+        stallJob?.cancel()
+        reconnectJob?.cancel()
+        steadyJob?.cancel()
+        val attempt = recovery.next()
         _state.value = _state.value.copy(error = reason, isBuffering = false, reconnectAttempt = attempt)
         if(!autoReconnect || attempt>MAX_RECONNECTS){
             _state.value=_state.value.copy(reconnectAttempt=MAX_RECONNECTS+1)
             return
         }
-        reconnectJob?.cancel()
+        if(background)return
         reconnectJob = scope.launch {
-            delay((attempt * 2_000L).coerceAtMost(10_000L))
+            delay(recovery.delayMs(attempt))
+            if(background || !autoReconnect)return@launch
             val ch = currentChannel ?: return@launch
             val url = currentUrl ?: return@launch
             val p = _player ?: return@launch
             val alt=if(_state.value.catchupTitle==null) ch.alternates.getOrNull(attempt-1) else null
-            p.setMediaSource(buildMediaSource(alt?.first ?: url,alt?.second ?: ch.headers,isLive=_state.value.catchupTitle==null))
+            val destination=alt?.first ?: url
+            activeUrl=destination
+            played=false
+            p.setMediaSource(buildMediaSource(destination,alt?.second ?: ch.headers,isLive=_state.value.catchupTitle==null))
             p.prepare()
             p.playWhenReady = true
         }
     }
 
-    private fun buildMediaSource(url: String, headers: Map<String, String>, isLive: Boolean) =
+    private fun buildMediaSource(url:String,headers:Map<String,String>,isLive:Boolean) =
+        sourceFactory(headers).createMediaSource(buildMediaItem(url,isLive))
+
+    private fun sourceFactory(headers:Map<String,String>) =
         DefaultMediaSourceFactory(
-            DefaultHttpDataSource.Factory()
+            OkHttpDataSource.Factory(http)
                 .setUserAgent(headers["User-Agent"] ?: "Eclipse TV")
                 .setDefaultRequestProperties(headers.filterKeys { it != "User-Agent" })
-                .setAllowCrossProtocolRedirects(false)
-                .setConnectTimeoutMs(9000)
-                .setReadTimeoutMs(12000)
-        ).createMediaSource(buildMediaItem(url, isLive))
+
+        )
+
+    // Metadata only. A single short-lived request at a time, never a second decoder.
+    private val checked = android.util.LruCache<String,Pair<Long,String>>(96)
+    suspend fun checkFeed(url:String,headers:Map<String,String>):String {
+        if(url==activeUrl && _state.value.isPlaying){
+            val f=player?.videoFormat
+            return if(f==null)"Playing" else quality(f)
+        }
+        val now=android.os.SystemClock.elapsedRealtime()
+        checked.get(url)?.let { if(now-it.first in 0L..120_000L)return it.second }
+        val label=try {
+            kotlinx.coroutines.withTimeoutOrNull(4500) {
+                androidx.media3.exoplayer.MetadataRetriever.Builder(context,buildMediaItem(url,true))
+                    .setMediaSourceFactory(sourceFactory(headers)).build().use { retriever ->
+                        val future=retriever.retrieveTrackGroups()
+                        try {
+                            while(!future.isDone)delay(100)
+                            val tracks=future.get()
+                            val best=(0 until tracks.length).asSequence().map {tracks[it]}
+                                .flatMap { group -> (0 until group.length).asSequence().map { group.getFormat(it) } }
+                                .filter { it.height>0 }.maxByOrNull { it.height }
+                            if(best!=null)quality(best) else if(tracks.length>0)"Available" else "No tracks"
+                        } finally { future.cancel(true) }
+                    }
+            } ?: "Timed out"
+        } catch(e:kotlinx.coroutines.CancellationException){throw e}
+        catch(_:Exception){ "Check failed" }
+        checked.put(url,now to label)
+        return label
+    }
+    private fun quality(f:androidx.media3.common.Format):String =
+        (if(f.height>0)"${f.height}p" else "Available")+
+            (if(f.frameRate>0)" · ${kotlin.math.round(f.frameRate).toInt()} fps" else "")
 
     private fun buildMediaItem(url: String, isLive: Boolean): MediaItem {
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
@@ -304,7 +395,7 @@ class LiveTvPlaybackController @Inject constructor(
         }
         if (isLive) {
             builder.setLiveConfiguration(
-                MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(8_000).build()
+                MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(14_000).build()
             )
         }
         return builder.build()
@@ -313,6 +404,7 @@ class LiveTvPlaybackController @Inject constructor(
     fun close() { scope.cancel(); release() }
 
     private fun release() {
+        steadyJob?.cancel()
         stallJob?.cancel()
         reconnectJob?.cancel()
         _player?.removeListener(listener)

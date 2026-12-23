@@ -319,8 +319,8 @@ private fun AudioTrackCard(
             .focusProperties { right = rightFocusRequester }
             .onFocusChanged { if (it.isFocused) onFocused() },
         colors = CardDefaults.colors(
-            containerColor = if (isSelected) com.nuvio.tv.Lagoon else Color(0x9C122130),
-            focusedContainerColor = if (isSelected) com.nuvio.tv.Lagoon else androidx.compose.ui.graphics.lerp(Color(0xFF07101B), com.nuvio.tv.Lagoon, .22f)
+            containerColor = if (isSelected) com.nuvio.tv.Lagoon else Color(0x9C1F1F22),
+            focusedContainerColor = if (isSelected) com.nuvio.tv.Lagoon else androidx.compose.ui.graphics.lerp(Color(0xFF141416), com.nuvio.tv.Lagoon, .22f)
         ),
         shape = CardDefaults.shape(RoundedCornerShape(NuvioTheme.radii.xl)),
         border = CardDefaults.border(
@@ -335,14 +335,14 @@ private fun AudioTrackCard(
         ),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
-        val primaryTextColor = if (isSelected) Color(0xFF07101B) else Color.White
+        val primaryTextColor = if (isSelected) Color(0xFF141416) else Color.White
         val secondaryTextColor = if (isSelected) {
-            Color(0xFF07101B).copy(alpha = 0.82f)
+            Color(0xFF141416).copy(alpha = 0.82f)
         } else {
             Color.White.copy(alpha = 0.72f)
         }
         val metadataTextColor = if (isSelected) {
-            Color(0xFF07101B).copy(alpha = 0.72f)
+            Color(0xFF141416).copy(alpha = 0.72f)
         } else {
             NuvioTheme.colors.TextTertiary
         }
@@ -383,7 +383,7 @@ private fun AudioTrackCard(
                 Icon(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
-                    tint = Color(0xFF07101B)
+                    tint = Color(0xFF141416)
                 )
             }
         }

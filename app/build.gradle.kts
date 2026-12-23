@@ -164,12 +164,12 @@ android {
 
     defaultConfig {
         applicationId = if (uiPreview) "tv.eclipse.preview.art130" else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse 1.3 Art RC2" else "Eclipse TV"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse 1.3.1 RC" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = if (uiPreview) 1151 else 1152
-        versionName = if (uiPreview) "1.3.0-rc.2" else "1.3.0"
+        versionCode = 1159
+        versionName = if (uiPreview) "1.3.1-rc.1" else "1.3.1-beta.3"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")

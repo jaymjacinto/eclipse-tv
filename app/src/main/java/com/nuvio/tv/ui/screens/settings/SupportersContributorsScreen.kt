@@ -640,8 +640,8 @@ private fun SupporterCard(
             }
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.BackgroundCard
+            containerColor = settingsCharcoal,
+            focusedContainerColor = settingsCharcoal
         ),
         border = CardDefaults.border(
             border = Border(
@@ -728,8 +728,8 @@ private fun SponsorCard(
             }
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.BackgroundCard
+            containerColor = settingsCharcoal,
+            focusedContainerColor = settingsCharcoal
         ),
         border = CardDefaults.border(
             border = Border(
@@ -797,8 +797,8 @@ private fun ContributorCard(
             }
             .onFocusChanged { isFocused = it.isFocused },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
-            focusedContainerColor = NuvioTheme.colors.BackgroundCard
+            containerColor = settingsCharcoal,
+            focusedContainerColor = settingsCharcoal
         ),
         border = CardDefaults.border(
             border = Border(
@@ -967,8 +967,8 @@ private fun RowScope.SupportersTabButton(
                 if (state.isFocused) onClick()
             },
         colors = CardDefaults.colors(
-            containerColor = if (selected) NuvioTheme.colors.BackgroundCard else NuvioTheme.colors.Background,
-            focusedContainerColor = NuvioTheme.colors.BackgroundCard
+            containerColor = if (selected) settingsCharcoal else NuvioTheme.colors.Background,
+            focusedContainerColor = settingsCharcoal
         ),
         border = CardDefaults.border(
             border = if (selected) {
@@ -1080,7 +1080,7 @@ private fun SponsorDetailsDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     focusedContainerColor = NuvioTheme.colors.FocusBackground,
                     contentColor = NuvioTheme.colors.TextPrimary,
                     focusedContentColor = NuvioTheme.colors.Primary
@@ -1153,7 +1153,7 @@ private fun SupporterDetailsDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     focusedContainerColor = NuvioTheme.colors.FocusBackground,
                     contentColor = NuvioTheme.colors.TextPrimary,
                     focusedContentColor = NuvioTheme.colors.Primary
@@ -1267,7 +1267,7 @@ private fun ContributorDetailsDialog(
                 Button(
                     onClick = { showSupportQr = !showSupportQr },
                     colors = ButtonDefaults.colors(
-                        containerColor = NuvioTheme.colors.BackgroundCard,
+                        containerColor = settingsCharcoal,
                         focusedContainerColor = NuvioTheme.colors.FocusBackground,
                         contentColor = NuvioTheme.colors.TextPrimary,
                         focusedContentColor = NuvioTheme.colors.Primary
@@ -1289,7 +1289,7 @@ private fun ContributorDetailsDialog(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     focusedContainerColor = NuvioTheme.colors.FocusBackground,
                     contentColor = NuvioTheme.colors.TextPrimary,
                     focusedContentColor = NuvioTheme.colors.Primary

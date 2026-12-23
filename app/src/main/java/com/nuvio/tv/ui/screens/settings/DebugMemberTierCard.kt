@@ -68,7 +68,7 @@ internal fun DebugMemberTierCard(
                         containerColor = if (selected) {
                             NuvioTheme.colors.Secondary.copy(alpha = 0.2f)
                         } else {
-                            NuvioTheme.colors.BackgroundCard
+                            settingsCharcoal
                         },
                         focusedContainerColor = NuvioTheme.colors.FocusBackground
                     ),

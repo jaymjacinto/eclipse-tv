@@ -135,7 +135,7 @@ internal fun AppIconChangeConfirmationDialog(
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {
@@ -147,7 +147,7 @@ internal fun AppIconChangeConfirmationDialog(
                     .weight(1f)
                     .focusRequester(confirmFocusRequester),
                 colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
+                    containerColor = settingsCharcoal,
                     contentColor = NuvioTheme.colors.TextPrimary
                 )
             ) {
@@ -175,7 +175,7 @@ private fun AppIconOptionCard(
                 this.selected = selected
             },
         colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundCard,
+            containerColor = settingsCharcoal,
             focusedContainerColor = NuvioTheme.colors.FocusBackground
         ),
         border = CardDefaults.border(

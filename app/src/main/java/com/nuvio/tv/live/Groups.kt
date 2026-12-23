@@ -15,11 +15,16 @@ internal fun Channel.hasListingNow(now:Long):Boolean {
         !label.equals("No program information",true)
 }
 internal fun groups(rows: List<Channel>, prefs: Choices, recent: List<String>, now: Long): List<Group> {
-    val visible = if (prefs.hidden.isEmpty()) rows else rows.filterNot { it.key in prefs.hidden }
+    val cfg=prefs.directory
+    val source=if(cfg.hideStrays)rows.omitStrays() else rows
+    val visible = if (prefs.hidden.isEmpty()) source else source.filterNot { it.key in prefs.hidden }
     val matching = if(prefs.hideNoListings) visible.filter { it.hasListingNow(now) } else visible
     val sorted = when (prefs.sort) {
-        1 -> matching.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.main.name })
-        2 -> matching.sortedBy { it.numberValue }
+        1 -> {
+            val labels=matching.associate { it.key to (prefs.channelNames[it.key] ?: cfg.channel(it.main.name)) }
+            matching.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { labels.getValue(it.key) })
+        }
+        2 -> matching.sortedBy { prefs.channelNumbers[it.key]?.toDouble() ?: it.numberValue }
         else -> matching
     }
     val categories = linkedMapOf<String,MutableList<Channel>>()
@@ -47,16 +52,26 @@ internal fun groups(rows: List<Channel>, prefs: Choices, recent: List<String>, n
         }
         add(Group("sports","Live & upcoming",sports.sortedBy { it.second }.map { it.first }))
         prefs.custom.forEach { (name,keys) -> add(Group("custom:$name",name,keys.mapNotNull(::lookup))) }
+        for((id,keys) in cfg.copies) {
+            val target=categories[id.removePrefix("list:")] ?: continue
+            val seen=target.mapTo(hashSetOf()) { it.key }
+            for(key in keys) if(seen.add(key)) lookup(key)?.let { target.add(it) }
+        }
+        for ((id,keys) in cfg.order){
+            val target=categories[id.removePrefix("list:")] ?: continue
+            val rank=keys.withIndex().associate { it.value to it.index }
+            target.sortBy { rank[it.key] ?: Int.MAX_VALUE }
+        }
         val entries=when(prefs.groupSort) {
-            1 -> categories.entries.sortedBy { it.key.lowercase() }
+            1 -> categories.entries.sortedBy { prefs.groupLabel("list:"+it.key).lowercase() }
             2 -> categories.entries.sortedByDescending { it.value.size }
             else -> categories.entries.toList()
         }
-        entries.forEach { (name,channels) -> if("list:$name" !in prefs.hiddenGroups) add(Group("list:$name",name,channels)) }
+        entries.forEach { (name,channels) -> if("list:$name" !in prefs.hiddenGroups && "list:"+baseGroup(name) !in prefs.hiddenGroups) add(Group("list:$name",name,channels)) }
     }.let { groups ->
         val ranks=prefs.categoryOrder.withIndex().associate { it.value to it.index }
-        if (ranks.isEmpty()) groups else groups.take(4) +
-            groups.drop(4).sortedBy { ranks[it.key] ?: Int.MAX_VALUE }
+        val orderedGroups=if(ranks.isEmpty())groups.drop(4) else groups.drop(4).sortedBy { ranks[it.key] ?: Int.MAX_VALUE }
+        groups.take(4) + if(cfg.byPlaylist) orderedGroups.groupBy { playlistPart(it.key) }.values.flatten() else orderedGroups
     }
 }
 

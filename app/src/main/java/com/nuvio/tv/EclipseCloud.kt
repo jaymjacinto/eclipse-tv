@@ -16,6 +16,7 @@ import javax.inject.Inject
 
 // The stock "tv" snapshot is replaced wholesale. Never write to it or fall back to it.
 // Older clients reject newer style fields. Only read their snapshot for migration.
+private const val SOURCES = "eclipse_tv_sources_1"
 private const val PLATFORM = "eclipse_tv_2"
 private const val LEGACY_PLATFORM = "eclipse_tv"
 private const val FORMAT = "eclipse.styles.v1"
@@ -80,7 +81,7 @@ class EclipseCloud @Inject constructor(
     }
 
     private fun identity(style: EclipseStyle, platform: String) = buildJsonObject {
-        put("p_profile_id",style.id)
+        put("p_profile_id",if(platform==SOURCES) 1 else style.id)
         put("p_platform",platform)
     }
 
@@ -89,7 +90,7 @@ class EclipseCloud @Inject constructor(
             api.rpc("sync_pull_profile_settings_blob",identity(style,platform))
                 .decodeList<SupabaseProfileSettingsBlob>()
         }
-        if (rows.size > 1 || rows.any { it.profileId != style.id || it.updatedAt.isNullOrBlank() }) throw InvalidStyles()
+        if (rows.size > 1 || rows.any { it.profileId != (if(platform==SOURCES) 1 else style.id) || it.updatedAt.isNullOrBlank() }) throw InvalidStyles()
         return rows.firstOrNull()
     }
 
@@ -124,8 +125,23 @@ class EclipseCloud @Inject constructor(
           catch (_: Exception) { null }
     }
 
-    // Independent namespace keeps 1.2.x appearance snapshots readable. Never upload
-    // playlists, addresses, credentials, viewing history or the device visibility toggle.
+    // Independent namespace keeps 1.2.x appearance snapshots readable. Keep encrypted sources separate
+    // from appearance, viewing history and the device visibility toggle.
+    // One slot per authenticated account. request() still validates the active viewer.
+    internal suspend fun sourceCopy(style:EclipseStyle):SupabaseProfileSettingsBlob? {
+        request(style) { check(auth.getEffectiveUserId(false)==style.account) }
+        return pull(style,SOURCES)
+    }
+    internal suspend fun sourceVault(style:EclipseStyle,action:String,data:String):String? = request(style){
+        val id=requireNotNull(style.account)
+        val token=auth.officialSourceToken(id) ?: return@request null
+        com.nuvio.tv.live.LiveAccountVault.exchange(id,token,action,data)
+    }
+    internal suspend fun saveSources(style:EclipseStyle,doc:JsonObject,expected:String?) {
+        push(style,SOURCES,doc,expected)
+        check(pull(style,SOURCES)?.settingsJson==doc)
+    }
+
     internal suspend fun livePreferences(style: EclipseStyle, upload: com.nuvio.tv.live.Choices?): com.nuvio.tv.live.Choices {
         val platform = "eclipse_live_prefs_1"
         val before = pull(style,platform)
@@ -336,6 +352,22 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
         }
     }
     val live = remember(style) { com.nuvio.tv.live.LiveStore(context.applicationContext, style) }
+    LaunchedEffect(live,ready,lifecycle) {
+        if(ready && account!=null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            live.ensure(false)
+            // Conflate edits during a network call, then use a short delay to group
+            // rapid local changes. Resume immediately when returning to the foreground.
+            val changes=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            launch { snapshotFlow { live.sourceRevision }.collect { changes.trySend(Unit) } }
+            while(isActive) {
+                withTimeoutOrNull(live.sourcePollMs) { changes.receive() }
+                delay(750)
+                while(changes.tryReceive().isSuccess) { ensureActive() }
+                if(!live.ready) live.ensure(false)
+                live.syncSources(service)
+            }
+        }
+    }
     DisposableEffect(live) { onDispose { live.close() } }
     CompositionLocalProvider(LocalStyle provides style, LocalEclipseCloud provides service,
         com.nuvio.tv.live.LocalLive provides live, content = content)

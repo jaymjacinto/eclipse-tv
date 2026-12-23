@@ -22,9 +22,68 @@ function allow(id, max) {
 const message = (text, status = 200) => new Response(text, {status, headers: {
   'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'
 }});
+// Eclipse source-key recovery. No database, token cache, or provider addresses.
+const unhex = s => Uint8Array.from(s.match(/../g), pair=>parseInt(pair,16));
+const hex = bytes => Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+async function sourceKey(request,env,input) {
+  if(input.protocol!=='https:' || input.search) return message('Invalid request',400);
+  const secret=env.ECLIPSE_SYNC_SECRET;
+  if(typeof secret!=='string'|| !/^[0-9a-f]{64}$/i.test(secret))return message('Unavailable',503);
+  if(request.method==='GET')return message('eclipse-source-v1');
+  if(request.method!=='POST')return message('POST only',405);
+  if(!allow('source/'+(request.headers.get('CF-Connecting-IP')||'local'),45))return message('Retry later',429);
+  const authorization=request.headers.get('Authorization')||'';
+  const apikey=request.headers.get('apikey')||'';
+  if(!/^Bearer [a-zA-Z0-9._-]{10,8192}$/.test(authorization) ||
+     !/^sb_publishable_[A-Za-z0-9_-]{12,180}$/.test(apikey))return message('Sign in',401);
+  if(request.headers.get('Content-Type')?.split(';')[0]!=='application/json' ||
+     !request.body || Number(request.headers.get('Content-Length'))>512)return message('Invalid request',400);
+  let data;
+  try {
+    const reader=request.body.getReader();
+    const buf=new Uint8Array(512);
+    let n=0;
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(n+value.length>512){await reader.cancel();return message('Too large',413);}
+      buf.set(value,n);
+      n+=value.length;
+    }
+    data=JSON.parse(new TextDecoder().decode(buf.subarray(0,n)));
+  } catch {return message('Invalid request',400);}
+  if(!data || typeof data.account!=='string' || !/^[0-9a-f-]{36}$/i.test(data.account)
+    || Object.keys(data).length!==2)return message('Invalid request',400);
+  const wrap=Object.hasOwn(data,'wrap');
+  const value=wrap?data.wrap:data.unwrap;
+  if(typeof value!=='string' || !(wrap?/^[0-9a-f]{32}$/:/^[0-9a-f]{88}$/).test(value))
+    return message('Invalid request',400);
+  try {
+    const result=await fetch('https://api.nuvio.tv/auth/v1/user',{
+      headers:{authorization,apikey,'Cache-Control':'no-store'},redirect:'error',signal:AbortSignal.timeout(5000)
+    });
+    if(!result.ok)return message('Sign in',401);
+    const user=await result.json();
+    if(user.id!==data.account || user.is_anonymous || user.role!=='authenticated')
+      return message('Forbidden',403);
+    const key=await crypto.subtle.importKey('raw',unhex(secret),'AES-GCM',false,['encrypt','decrypt']);
+    const bytes=unhex(value);
+    const iv=wrap?crypto.getRandomValues(new Uint8Array(12)):bytes.slice(0,12);
+    const additionalData=new TextEncoder().encode('eclipse-live-v1/'+user.id);
+    const params={name:'AES-GCM',iv,additionalData,tagLength:128};
+    if(wrap){
+      const sealed=await crypto.subtle.encrypt(params,key,bytes);
+      return message(hex(iv)+hex(new Uint8Array(sealed)));
+    }
+    const plain=await crypto.subtle.decrypt(params,key,bytes.subarray(12));
+    return message(hex(new Uint8Array(plain)));
+  } catch { return message('Recovery unavailable',403); }
+}
+
 export default {
  async fetch(request, env, ctx) {
   const input = new URL(request.url);
+  if(input.pathname==='/eclipse/live/v1')return sourceKey(request,env,input);
   if (input.protocol !== 'https:' || request.method !== 'GET') return message('HTTPS GET only',405);
   const health = input.pathname === '/' || input.pathname === '/health';
   if (!health && !input.pathname.startsWith('/3/')) return message('Unknown route',404);

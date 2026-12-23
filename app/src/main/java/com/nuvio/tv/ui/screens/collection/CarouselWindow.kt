@@ -18,3 +18,6 @@ internal fun rowIndex(ids: List<String>, selected: String?): Int =
 
 internal fun coverWidth(displayWidth: Int): Int =
     ((displayWidth.coerceIn(1,440) + 31) / 32 * 32).coerceIn(160,440)
+
+internal fun groupTravel(from: Int, to: Int) =
+    if (from < 0 || to < 0) 0 else to.compareTo(from)

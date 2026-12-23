@@ -137,7 +137,9 @@ internal fun isFlatSettingsStyle(): Boolean = NuvioTheme.settingsUiStyle != Sett
 
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
-internal fun settingsFocusFillColor(): Color = com.nuvio.tv.Lagoon.copy(alpha = .21f)
+internal fun settingsFocusFillColor(): Color = androidx.compose.ui.graphics.lerp(settingsCharcoal,com.nuvio.tv.Lagoon,.32f)
+
+internal val settingsCharcoal = Color(0xFF26262A)
 
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
@@ -161,34 +163,20 @@ internal fun settingsTallRowShape(): RoundedCornerShape =
     if (isFlatSettingsStyle()) settingsRowShape() else RoundedCornerShape(SettingsSecondaryCardRadius)
 
 @Composable
-internal fun settingsRowColors(): CardColors = if (isFlatSettingsStyle()) {
-    CardDefaults.colors(
-        containerColor = NuvioTheme.colors.TextPrimary.copy(.046f),
-        focusedContainerColor = settingsFocusFillColor()
-    )
-} else {
-    CardDefaults.colors(
-        containerColor = NuvioTheme.colors.Background,
-        focusedContainerColor = settingsFocusFillColor()
-    )
-}
+internal fun settingsRowColors(): CardColors = CardDefaults.colors(
+    containerColor = settingsCharcoal,
+    focusedContainerColor = settingsFocusFillColor(),
+    contentColor = Color.White,
+    focusedContentColor = Color.White
+)
 
 @Composable
 internal fun settingsRowBorder(
     contentAlpha: Float = 1f,
     shape: RoundedCornerShape = settingsRowShape()
-): CardBorder = if (isFlatSettingsStyle()) {
-    CardDefaults.border(border = Border.None, focusedBorder = Border(
-        border = androidx.compose.foundation.BorderStroke(1.5.dp, com.nuvio.tv.Lagoon.copy(alpha = contentAlpha)),
-        shape = shape))
-} else {
-    CardDefaults.border(
-        focusedBorder = Border(
-            border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs, alpha = contentAlpha),
-            shape = shape
-        )
-    )
-}
+): CardBorder = CardDefaults.border(border=Border.None,focusedBorder=Border(
+    border=androidx.compose.foundation.BorderStroke(1.5.dp,com.nuvio.tv.Lagoon.copy(alpha=contentAlpha)),
+    shape=shape))
 
 internal object SettingsTestTags {
     const val ROW_ICON = "settings_row_icon"
@@ -275,7 +263,7 @@ internal fun SettingsBrandPanel(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF091016)),
+                    .background(Color(0xFF141416)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -386,10 +374,10 @@ internal fun SettingsRailButton(
                 this.selected = isSelected
             },
         colors = CardDefaults.colors(
-            containerColor = if (showSelected && !isFocused) com.nuvio.tv.Lagoon.copy(alpha = .11f) else Color.Transparent,
-            focusedContainerColor = com.nuvio.tv.Lagoon
+            containerColor = if (showSelected) androidx.compose.ui.graphics.lerp(settingsCharcoal,com.nuvio.tv.Lagoon,.12f) else settingsCharcoal,
+            focusedContainerColor = settingsFocusFillColor()
         ),
-        border = CardDefaults.border(border = Border.None, focusedBorder = Border.None),
+        border = CardDefaults.border(border=Border.None, focusedBorder=Border(border=androidx.compose.foundation.BorderStroke(1.5.dp,com.nuvio.tv.Lagoon),shape=railShape)),
         shape = CardDefaults.shape(railShape),
         scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
@@ -429,14 +417,14 @@ internal fun SettingsRailButton(
                             modifier = Modifier.size(18.dp),
                             contentScale = ContentScale.Fit,
                             colorFilter = ColorFilter.tint(
-                                if (isFocused) Color.Black else if (isSelected) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextSecondary
+                                if (isFocused) Color.White else if (isSelected) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextSecondary
                             )
                         )
                     } else if (icon != null) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = if (isFocused) Color.Black else if (isSelected) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextSecondary,
+                            tint = if (isFocused) Color.White else if (isSelected) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextSecondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -452,7 +440,7 @@ internal fun SettingsRailButton(
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = if (isSelected || isFocused) FontWeight.SemiBold else FontWeight.Medium
                         ),
-                        color = if (isFocused) Color.Black else if (isSelected) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextSecondary,
+                        color = if (isFocused) Color.White else if (isSelected) com.nuvio.tv.Lagoon else NuvioTheme.colors.TextSecondary,
                     )
                 }
 
@@ -625,7 +613,7 @@ internal fun SettingsGroupCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(settingsGroupShape())
-                    .background(Color(0xFF091016).copy(alpha = 0.55f))
+                    .background(Color(0xFF141416).copy(alpha = 0.43f))
                     .padding(NuvioTheme.spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.xxs)
             ) {
@@ -636,7 +624,7 @@ internal fun SettingsGroupCard(
             modifier = modifier
                 .fillMaxWidth()
                 .clip(settingsGroupShape())
-                .background(Color(0x99091016))
+                .background(Color(0x66141416))
                 .border(
                     width = NuvioTheme.spacing.hairline,
                     color = com.nuvio.tv.Lagoon.copy(alpha = .10f),
@@ -680,7 +668,9 @@ internal fun SettingsToggleRow(
     val contentAlpha = if (enabled) 1f else 0.4f
     var isFocused by remember { mutableStateOf(false) }
 
-    Card(
+    SettingsFocusCard(
+        focused = isFocused,
+        enabled = enabled,
         onClick = {
             if (enabled) onToggle()
         },
@@ -700,10 +690,6 @@ internal fun SettingsToggleRow(
                     if (nowFocused) onFocused()
                 }
             },
-        colors = settingsRowColors(),
-        border = settingsRowBorder(contentAlpha),
-        shape = CardDefaults.shape(settingsRowShape()),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Row(
             modifier = Modifier
@@ -772,7 +758,9 @@ internal fun SettingsActionRow(
     val contentAlpha = if (enabled) 1f else 0.4f
     var isFocused by remember { mutableStateOf(false) }
 
-    Card(
+    SettingsFocusCard(
+        focused = isFocused,
+        enabled = enabled,
         onClick = { if (enabled) onClick() },
         modifier = modifier
             .padding(top = NuvioTheme.spacing.xxs, bottom = NuvioTheme.spacing.xxs)
@@ -789,10 +777,6 @@ internal fun SettingsActionRow(
                     if (nowFocused) onFocused()
                 }
             },
-        colors = settingsRowColors(),
-        border = settingsRowBorder(contentAlpha),
-        shape = CardDefaults.shape(settingsRowShape()),
-        scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f)
     ) {
         Row(
             modifier = Modifier
@@ -922,8 +906,8 @@ internal fun <T> SettingsSingleChoiceDialog(
                                 this.selected = isSelected
                             },
                         colors = CardDefaults.colors(
-                            containerColor = if (isSelected) NuvioTheme.colors.FocusBackground else Color(0xFF091016),
-                            focusedContainerColor = NuvioTheme.colors.FocusBackground
+                            containerColor = if (isSelected) NuvioTheme.colors.FocusBackground else settingsCharcoal,
+                            focusedContainerColor = settingsFocusFillColor()
                         ),
                         shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
                         scale = CardDefaults.scale(focusedScale = 1f)
@@ -1041,8 +1025,8 @@ internal fun <T> SettingsMultiChoiceDialog(
                                     toggleableState = if (isSelected) ToggleableState.On else ToggleableState.Off
                                 },
                             colors = CardDefaults.colors(
-                                containerColor = if (isSelected) NuvioTheme.colors.FocusBackground else Color(0xFF091016),
-                                focusedContainerColor = NuvioTheme.colors.FocusBackground
+                                containerColor = if (isSelected) NuvioTheme.colors.FocusBackground else settingsCharcoal,
+                                focusedContainerColor = settingsFocusFillColor()
                             ),
                             shape = CardDefaults.shape(RoundedCornerShape(10.dp)),
                             scale = CardDefaults.scale(focusedScale = 1f)
@@ -1122,7 +1106,7 @@ internal fun SettingsDialogActionButton(
         onClick = onClick,
         enabled = enabled,
         colors = ButtonDefaults.colors(
-            containerColor = if (primary) NuvioTheme.colors.FocusBackground else Color(0xFF091016),
+            containerColor = if (primary) NuvioTheme.colors.FocusBackground else settingsCharcoal,
             contentColor = NuvioTheme.colors.TextPrimary
         )
     ) {
@@ -1221,7 +1205,7 @@ private fun SettingsTogglePill(
     val alpha = if (enabled) 1f else 0.35f
     val trackColor = if (checked) com.nuvio.tv.Lagoon.copy(alpha = alpha)
         else NuvioTheme.colors.TextSecondary.copy(alpha = .3f * alpha)
-    val knobColor = if (checked) Color(0xFF08141C).copy(alpha = alpha)
+    val knobColor = if (checked) Color(0xFF121215).copy(alpha = alpha)
         else NuvioTheme.colors.TextPrimary.copy(alpha = alpha)
     Box(
         modifier = Modifier

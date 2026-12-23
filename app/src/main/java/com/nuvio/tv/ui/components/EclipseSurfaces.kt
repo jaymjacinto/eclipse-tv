@@ -34,7 +34,7 @@ internal fun EclipseHeading(title: String, modifier: Modifier = Modifier, note: 
 
 @Composable
 internal fun EclipseBadge(label: String, modifier: Modifier = Modifier) {
-    Text(label, modifier.widthIn(max = 210.dp).background(lerp(Color(0xFF07101B), Lagoon, .14f),
+    Text(label, modifier.widthIn(max = 210.dp).background(lerp(Color(0xFF141416), Lagoon, .14f),
         RoundedCornerShape(9.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
         color = Lagoon, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -42,7 +42,7 @@ internal fun EclipseBadge(label: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun EclipseFilterFace(label: String, value: String, focused: Boolean, expanded: Boolean, hint: String) {
-    val ink = Color(0xFF061420)
+    val ink = Color(0xFF121215)
     val text = if (focused) ink else NuvioTheme.colors.TextPrimary
     Row(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
