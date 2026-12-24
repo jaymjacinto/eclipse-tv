@@ -475,7 +475,8 @@ internal fun DiscoverGrid(
     onLoadMore: () -> Unit,
     onItemClick: (Int, MetaPreview) -> Unit,
     onItemLongPress: (MetaPreview) -> Unit = {},
-    filterKey: String = ""
+    filterKey: String = "",
+    cinematic: Boolean = false
 ) {
     val restoreFocusRequester = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
@@ -507,7 +508,7 @@ internal fun DiscoverGrid(
     val hasActionCell = actionType != DiscoverGridAction.None
 
     val globalLandscape = com.nuvio.tv.ui.components.LocalLandscapePosterMode.current
-    val adaptiveStyle = remember(posterCardStyle) {
+    val adaptiveStyle = if (cinematic) posterCardStyle else remember(posterCardStyle) {
         val cardWidth = posterCardStyle.width
         posterCardStyle.copy(
             width = cardWidth,
@@ -525,6 +526,10 @@ internal fun DiscoverGrid(
                 onRestoreFocusedItemHandled()
             }
             return@LaunchedEffect
+        }
+        if (cinematic && gridState.layoutInfo.visibleItemsInfo.none { it.index == effectiveFocusedItemIndex }) {
+            gridState.scrollToItem(effectiveFocusedItemIndex)
+            withFrameNanos { }
         }
         try {
             restoreFocusRequester.requestFocus()
@@ -578,7 +583,7 @@ internal fun DiscoverGrid(
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Adaptive(
+        columns = if (cinematic) GridCells.Fixed(4) else GridCells.Adaptive(
             minSize = if (globalLandscape) posterCardStyle.height else adaptiveStyle.width
         ),
         modifier = Modifier.fillMaxSize()
@@ -629,13 +634,13 @@ internal fun DiscoverGrid(
                     }
                 }
             ),
-        contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
+        contentPadding = if (cinematic) PaddingValues(5.dp) else PaddingValues(bottom = NuvioTheme.spacing.xxl),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg)
+        verticalArrangement = Arrangement.spacedBy(if (cinematic) 10.dp else NuvioTheme.spacing.lg)
     ) {
         itemsIndexed(
             items = items,
-            key = { index, item -> item.id.ifEmpty { "discover_$index" } },
+            key = { index, item -> if (cinematic) "$index:${item.id}" else item.id.ifEmpty { "discover_$index" } },
             contentType = { _, _ -> "content_card" }
         ) { index, item ->
             val itemFocusReq = remember(index) { itemFocusRequesters.getOrPut(index) { FocusRequester() } }
@@ -645,7 +650,9 @@ internal fun DiscoverGrid(
                 else -> itemFocusReq
             }
             GridContentCard(
-                item = item,
+                item = if (cinematic) item.copy(posterShape = com.nuvio.tv.domain.model.PosterShape.POSTER) else item,
+                browseStyle = cinematic,
+                showLabel = !cinematic,
                 onClick = { onItemClick(index, item) },
                 onLongPress = { onItemLongPress(item) },
                 posterCardStyle = adaptiveStyle,
@@ -654,7 +661,7 @@ internal fun DiscoverGrid(
                     if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds
                 },
                 modifier = Modifier
-                    .padding(top = 3.dp)
+                    .padding(top = if (cinematic) 0.dp else 3.dp)
                     .width(adaptiveStyle.width),
                 focusRequester = focusReq,
                 onFocused = {
@@ -678,7 +685,7 @@ internal fun DiscoverGrid(
                     actionType = actionType,
                     posterCardStyle = adaptiveStyle,
                     modifier = Modifier
-                        .padding(top = 3.dp)
+                        .padding(top = if (cinematic) 0.dp else 3.dp)
                         .width(adaptiveStyle.width),
                     focusRequester = focusReq,
                     onFocused = { onItemFocused(actionIndex) },

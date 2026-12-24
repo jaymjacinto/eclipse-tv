@@ -168,8 +168,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1159
-        versionName = if (uiPreview) "1.3.1-rc.1" else "1.3.1-beta.3"
+        versionCode = 1161
+        versionName = if (uiPreview) "1.3.1-rc.1" else "1.3.1-beta.5"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")

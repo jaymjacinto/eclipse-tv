@@ -87,6 +87,7 @@ enum class LibrarySortOption(
 
 enum class LibraryWatchedFilter(val key: String, val labelResId: Int) {
     ALL("all", R.string.library_watched_filter_all),
+    IN_PROGRESS("progress", R.string.browse_progress),
     WATCHED("watched", R.string.library_watched_filter_watched),
     UNWATCHED("unwatched", R.string.library_watched_filter_unwatched);
 }
@@ -111,6 +112,9 @@ data class LibraryListEditorState(
 }
 
 data class LibraryUiState(
+    val showCloud: Boolean = false,
+    val resumeFractions: Map<String, Float> = emptyMap(),
+    val quickCounts: Map<LibraryWatchedFilter, Int> = emptyMap(),
     val sourceMode: LibrarySourceMode = LibrarySourceMode.LOCAL,
     val allItems: List<LibraryEntry> = emptyList(),
     val visibleItems: List<LibraryEntry> = emptyList(),
@@ -202,6 +206,17 @@ class LibraryViewModel @Inject constructor(
             }
         }
         observeCloudLibrarySettings()
+        viewModelScope.launch {
+            watchProgressRepository.continueWatching
+                .map(::libraryFractions)
+                .distinctUntilChanged()
+                .collectLatest { fractions ->
+                    _uiState.update { state ->
+                        val updated = state.copy(resumeFractions = fractions)
+                        if (state.resumeFractions.keys == fractions.keys) updated else updated.withVisibleItems()
+                    }
+                }
+        }
         viewModelScope.launch {
             watchProgressRepository.observeWatchedMovieIds()
                 .collect { ids ->
@@ -363,6 +378,7 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun refreshCloudLibrary() {
+        if (!_uiState.value.showCloud) return
         val current = _uiState.value.cloudLibrary
         if (current.isRefreshing) return
         cloudRefreshJob = viewModelScope.launch {
@@ -793,48 +809,20 @@ class LibraryViewModel @Inject constructor(
                 }
                 .distinctUntilChanged()
                 .collectLatest { snapshot ->
-                    if (!snapshot.enabled) {
-                        cloudRefreshJob?.cancel()
-                        _uiState.update { state ->
-                            state.copy(
-                                cloudLibrary = CloudLibraryUiState(isLoaded = true, isEnabled = false),
-                                visibleCloudItems = emptyList(),
-                                availableCloudProviders = emptyList(),
-                                availableCloudTypes = emptyList(),
-                                selectedCloudProviderId = null,
-                                selectedCloudType = null,
-                                resolvingCloudFileKey = null,
-                                cloudLibrarySettingsVersion = state.cloudLibrarySettingsVersion + 1L
-                            )
-                        }
-                    } else if (snapshot.connectionKeys.isEmpty()) {
-                        cloudRefreshJob?.cancel()
-                        _uiState.update { state ->
-                            state.copy(
-                                cloudLibrary = CloudLibraryUiState(isLoaded = true, isEnabled = true),
-                                visibleCloudItems = emptyList(),
-                                availableCloudProviders = emptyList(),
-                                availableCloudTypes = emptyList(),
-                                selectedCloudProviderId = null,
-                                selectedCloudType = null,
-                                resolvingCloudFileKey = null,
-                                cloudLibrarySettingsVersion = state.cloudLibrarySettingsVersion + 1L
-                            )
-                        }
-                    } else {
-                        cloudRefreshJob?.cancel()
-                        _uiState.update { state ->
-                            state.copy(
-                                cloudLibrary = CloudLibraryUiState(isLoaded = false, isEnabled = true),
-                                visibleCloudItems = emptyList(),
-                                availableCloudProviders = emptyList(),
-                                availableCloudTypes = emptyList(),
-                                selectedCloudProviderId = null,
-                                selectedCloudType = null,
-                                resolvingCloudFileKey = null,
-                                cloudLibrarySettingsVersion = state.cloudLibrarySettingsVersion + 1L
-                            )
-                        }
+                    cloudRefreshJob?.cancel()
+                    val available = cloudAvailable(snapshot.enabled, snapshot.connectionKeys.size)
+                    _uiState.update { state ->
+                        state.copy(
+                            showCloud = available,
+                            cloudLibrary = CloudLibraryUiState(isLoaded = !available, isEnabled = snapshot.enabled),
+                            visibleCloudItems = emptyList(),
+                            availableCloudProviders = emptyList(),
+                            availableCloudTypes = emptyList(),
+                            selectedCloudProviderId = null,
+                            selectedCloudType = null,
+                            resolvingCloudFileKey = null,
+                            cloudLibrarySettingsVersion = state.cloudLibrarySettingsVersion + 1L
+                        )
                     }
                 }
         }
@@ -945,19 +933,8 @@ class LibraryViewModel @Inject constructor(
         }
 
         // Step 5: Watched status filter
-        val watchedFiltered = when (selectedWatchedFilter) {
-            LibraryWatchedFilter.ALL -> yearFiltered
-            LibraryWatchedFilter.WATCHED -> yearFiltered.filter { entry ->
-                val isMovie = entry.type.equals("movie", ignoreCase = true)
-                if (isMovie) watchedMovieIds.contains(entry.id)
-                else watchedSeriesIds.contains(entry.id)
-            }
-            LibraryWatchedFilter.UNWATCHED -> yearFiltered.filter { entry ->
-                val isMovie = entry.type.equals("movie", ignoreCase = true)
-                if (isMovie) !watchedMovieIds.contains(entry.id)
-                else !watchedSeriesIds.contains(entry.id)
-            }
-        }
+        val quick = quickSelection(yearFiltered, selectedWatchedFilter, watchedMovieIds, watchedSeriesIds, resumeFractions)
+        val watchedFiltered = quick.items
 
         // Faceted counts — each filter counts items matching all OTHER active filters
 
@@ -1056,6 +1033,7 @@ class LibraryViewModel @Inject constructor(
         val validYear = selectedYear?.takeIf { y -> yearOptions.any { it.key == y } }
 
         return copy(
+            quickCounts = quick.counts,
             visibleItems = sorted.withCustomPosterUrls(
                 com.nuvio.tv.core.poster.patternForScreen(customPosterUrlPattern, com.nuvio.tv.core.poster.CustomPosterScreen.LIBRARY, customPosterEnabledScreens)
             ),

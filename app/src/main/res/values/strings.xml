@@ -3435,4 +3435,17 @@
     <string name="autosync_label_synced">Auto synced</string>
     <string name="stream_resume_from_time">Resume from %1$s</string>
     <string name="stream_resume_from_percent">Resume from %1$d%%</string>
+    <string name="browse_all">All titles</string>
+    <string name="browse_details">Details</string>
+    <string name="browse_empty">No titles match these filters</string>
+    <string name="browse_filters">Filters</string>
+    <string name="browse_hold">Hold OK</string>
+    <string name="browse_layout">Switch card layout</string>
+    <string name="browse_lists">Lists</string>
+    <string name="browse_options">Options</string>
+    <string name="browse_progress">In progress</string>
+    <string name="browse_quick">Quick filters</string>
+    <string name="browse_recent">Recently added</string>
+    <string name="browse_reset">Clear filters</string>
+    <string name="browse_sidebar">Toggle sidebar</string>
 </resources>

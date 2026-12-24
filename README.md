@@ -2,30 +2,21 @@
   <img src="assets/eclipse/banner.png" width="100%" alt="Eclipse for Android TV and Google TV">
 </p>
 
-# Eclipse TV 1.3.1 Beta 3
+# Eclipse TV 1.3.1 Beta 5
 
-**Build 1159 · December 23, 2026 · Android TV and Google TV**
+**Build 1161 · Android TV and Google TV**
 
-[Download the signed APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1159.apk) · [Download the matching source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/beta/1.3.1-1159.zip) · [Release notes and test steps](RELEASE-1.3.1.md)
+[Download this source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/beta/1.3.1-1161.zip) · [Test steps](RELEASE-1.3.1.md) · [Stable release](https://github.com/jaymjacinto/eclipse-tv/tree/main)
 
-This branch contains the modified Eclipse TV project for build 1159. For the stable release, visit [main](https://github.com/jaymjacinto/eclipse-tv/tree/main). Bring your own media sources. Eclipse does not provide channels or subscriptions.
+This is the replacement source for build 1161, based on [Beta 3](https://github.com/jaymjacinto/eclipse-tv/tree/beta/1.3.1-1159). The original build 1160 source commit is missing. This branch reconstructs the affected features and does not claim to reproduce that APK.
 
-## What changed
+## Changes
 
-- **Collections and Settings** — Move up and down between groups with a slide transition. Each group remembers its selected card. Settings prepares nearby rows as you scroll.
-- **Live TV setup** — Scan once and send several playlists or guides from your phone. Review the pending sources on your TV and choose **Save all**. The local form uses unencrypted HTTP for up to five minutes. Use trusted Wi-Fi.
-- **Account sharing** — Signed-in profiles share Live TV sources, including provider credentials. Editing or deleting a source affects everyone on the account. Favorites and viewing history stay separate. [How source recovery works](worker/Setup-Sync.md#privacy-and-data-flow)
-- **Guide and playback** — Multiple guides can fill gaps in listings and artwork. The player adds ten-second jumps and a timeline with chapter marks when available.
+- Discover shows a preview next to eight posters. Moving the selection updates the artwork and details.
+- Library adds a collapsible sidebar, watch-status filters, playback progress and a layout switch. Cloud appears when enabled and configured.
+- The Collections carousel skips extra logos over custom covers. Fallback backdrops can still show a separate logo.
 
-[Report a problem](https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml) with your TV model, Android version and steps to reproduce it. Remove account details, provider URLs and tokens from screenshots and logs.
-
-## Verify the download
-
-The official APK has package ID `com.jaymjacinto.eclipse.tv`, version `1.3.1-beta.3` and version code `1159`. Its size is 166,851,090 bytes. The SHA-256 checksum of the signed APK is
-
-```text
-5a6fea03414a8691ab3137050f0a7ce71e89dcdb1426a60badd999d12f44cd96
-```
+Eclipse does not provide channels or subscriptions. Signed-in profiles share Live TV credentials. [See how source recovery works](worker/Setup-Sync.md#privacy-and-data-flow).
 
 ## Build from source
 

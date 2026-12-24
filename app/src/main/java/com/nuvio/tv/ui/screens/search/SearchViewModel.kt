@@ -211,15 +211,24 @@ class SearchViewModel @Inject constructor(
      * Warms the MetaRepository cache so the detail screen loads instantly.
      * Debounced to avoid flooding the network during rapid scrolling.
      */
+    private val _discoverMetadata = MutableStateFlow<com.nuvio.tv.domain.model.Meta?>(null)
+    val discoverMetadata = _discoverMetadata.asStateFlow()
+
     fun prefetchMetaOnFocus(id: String, type: String) {
-        if (id.isBlank() || id in metaPrefetchedIds) return
+        if (id.isBlank()) return
         metaPrefetchJob?.cancel()
+        val key = "$type:$id"
         metaPrefetchJob = viewModelScope.launch {
             delay(150)
-            if (id in metaPrefetchedIds) return@launch
-            metaPrefetchedIds.add(id)
-            metaRepository.getMetaFromAllAddons(type = type, id = id)
+            val cached = metaRepository.getCachedMeta(type, id)
+            if (cached != null) _discoverMetadata.value = cached
+            if (cached != null && key in metaPrefetchedIds) return@launch
+            val result = metaRepository.getMetaFromAllAddons(type = type, id = id)
                 .first { it !is com.nuvio.tv.core.network.NetworkResult.Loading }
+            if (result is com.nuvio.tv.core.network.NetworkResult.Success) {
+                _discoverMetadata.value = result.data
+                metaPrefetchedIds.add(key)
+            }
             watchProgressRepository.getAllEpisodeProgress(id.substringBefore(":")).first()
         }
     }

@@ -16,7 +16,7 @@ class UpdateBannerPolicyTest {
         val message = requireNotNull(com.nuvio.tv.releaseHighlight(1158))
         assertTrue(message.length <= 300 && message.startsWith("Since 1.3.0") && message.contains("share Live TV sources") && message.contains("scrolling") && message.contains("listings"))
         assertTrue(com.nuvio.tv.releaseHighlight(1159)?.contains("Save all") == true)
-        assertTrue(com.nuvio.tv.releaseHighlight(1160) == null)
+        assertTrue(com.nuvio.tv.releaseHighlight(1161) == null)
     }
 
     @Test

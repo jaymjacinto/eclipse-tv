@@ -380,7 +380,7 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
                             var attempt by com.nuvio.tv.ui.rememberArtworkAttempt(options, slide.folder.id)
                             val image = options.getOrNull(attempt)
                             val cover = image != null && image == slide.art.cover
-                            val mark = slide.art.logo?.takeUnless { it==image }
+                            val mark = slide.art.overlay(image)
                             var loaded by remember(options, image) { mutableStateOf(false) }
                             var logoLoaded by remember(mark) { mutableStateOf(false) }
                             if (image != null) key(image) {

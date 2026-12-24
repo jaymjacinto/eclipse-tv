@@ -91,17 +91,16 @@ fun DiscoverScreen(
                 icon = Icons.Default.Search
             )
         } else {
-            DiscoverSection(
+            val metadata by viewModel.discoverMetadata.collectAsState()
+            CinematicDiscover(
                 uiState = uiState,
                 posterCardStyle = posterCardStyle,
                 watchedMovieIds = watchedMovieIds,
                 watchedSeriesIds = watchedSeriesIds,
-                focusResults = false,
-                showBuiltInHeader = showBuiltInHeader,
+                metadata = metadata,
                 firstItemFocusRequester = discoverFirstItemFocusRequester,
                 focusedItemIndex = discoverFocusedItemIndex,
                 shouldRestoreFocusedItem = restoreDiscoverFocus,
-                blockFilterFocus = restoreDiscoverFocus || pendingDiscoverRestoreOnResume,
                 onRestoreFocusedItemHandled = { restoreDiscoverFocus = false },
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     pendingDiscoverRestoreOnResume = true
@@ -129,7 +128,6 @@ fun DiscoverScreen(
                 onItemLongPress = { item, addonBaseUrl ->
                     viewModel.posterOptions.show(item, addonBaseUrl)
                 },
-                modifier = Modifier.padding(top = NuvioTheme.spacing.lg)
             )
         }
 

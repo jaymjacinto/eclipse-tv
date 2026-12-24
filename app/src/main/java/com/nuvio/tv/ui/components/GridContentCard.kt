@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.nuvio.tv.R
 import androidx.tv.material3.Border
@@ -77,6 +78,9 @@ fun GridContentCard(
     downFocusRequester: FocusRequester? = null,
     depthSurface: CardDepthSurface = CardDepthSurface.POSTERS,
     showReleaseInfo: Boolean = false,
+    browseStyle: Boolean = false,
+    insetTitle: Boolean = false,
+    progress: Float? = null,
     onLongPress: (() -> Unit)? = null,
     onFocused: () -> Unit = {}
 ) {
@@ -88,7 +92,7 @@ fun GridContentCard(
 
     // Derive card height from item's posterShape aspect ratio while keeping width from posterCardStyle.
     // This ensures grids and rows display landscape/square shapes correctly.
-    val cardHeight = when (effectivePosterShape) {
+    val cardHeight = if (browseStyle) posterCardStyle.height else when (effectivePosterShape) {
         PosterShape.POSTER -> posterCardStyle.height
         PosterShape.LANDSCAPE -> {
             val landscapeWidth = if (globalLandscape) posterCardStyle.height else posterCardStyle.width
@@ -187,7 +191,9 @@ fun GridContentCard(
             ),
             border = CardDefaults.border(
                 focusedBorder = Border(
-                    border = NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
+                    border = if (browseStyle) androidx.compose.foundation.BorderStroke(
+                        posterCardStyle.focusedBorderWidth, com.nuvio.tv.Lagoon
+                    ) else NuvioTheme.focusRing.border(posterCardStyle.focusedBorderWidth),
                     shape = cardShape
                 )
             ),
@@ -346,6 +352,25 @@ fun GridContentCard(
                     )
                 }
 
+                if (insetTitle) {
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.56f)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(.88f)))))
+                    FocusMarqueeText(
+                        text = item.name, focused = isFocused,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 14.sp
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            .padding(start = 9.dp, end = 8.dp, bottom = if (progress != null) 12.dp else 7.dp)
+                    )
+                }
+                if (!isWatched && progress != null && progress > 0f) {
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp)
+                        .height(3.dp).background(Color.White.copy(.28f))) {
+                        Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(com.nuvio.tv.Lagoon))
+                    }
+                }
                 if (isWatched) {
                     WatchedMarker(
                         modifier = Modifier

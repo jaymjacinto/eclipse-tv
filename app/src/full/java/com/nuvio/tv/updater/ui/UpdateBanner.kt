@@ -95,7 +95,7 @@ internal fun UpdateBanner(
     val dividerColor = NuvioTheme.colors.Border
     var bannerHasFocus by remember { mutableStateOf(false) }
     val subtitle = when {
-        isInstalledUpdate -> com.nuvio.tv.releaseHighlight(com.nuvio.tv.BuildConfig.VERSION_CODE)?.let { "Smoother browsing and multiple Live TV sources per QR scan" }
+        isInstalledUpdate -> com.nuvio.tv.releaseHighlight(com.nuvio.tv.BuildConfig.VERSION_CODE)?.let { "Discover, Library and custom collection covers" }
             ?: stringResource(R.string.update_installed_automatically)
         state.errorMessage != null -> state.errorMessage
         state.isDownloading && state.downloadProgress != null -> stringResource(

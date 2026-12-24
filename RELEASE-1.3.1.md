@@ -1,3 +1,14 @@
+# Eclipse TV 1.3.1 Beta 5 (1161)
+
+This replacement starts from build 1159. It recreates the Discover and Library changes and the collection artwork fix using the published Beta 3 project, available implementation excerpts and the behavior of build 1160. The original build 1160 commit could not be recovered. This branch is for 1161 only.
+
+## Verification
+
+- In Discover, change catalogs, move quickly through posters, and open a title. Go back and check the selected poster. Check a catalog without artwork.
+- In Library, expand and collapse the sidebar, switch between poster and wide cards, try each watch status, change filters and switch profiles. Check that Cloud disappears when the provider is disabled or disconnected.
+- In Collections, check a custom cover with a logo and a fallback backdrop.
+- Update an existing installation with the same signing certificate. Confirm profiles, saved lists, playlists and history remain available.
+
 # Eclipse TV 1.3.1 Beta 3 (1159)
 
 This candidate is for the beta channel. Use the existing production signing certificate and preserve the stable feed. The signing tool creates Ready-1159 with Eclipse-1159.apk and eclipse-beta.json. No automatic upload occurs.

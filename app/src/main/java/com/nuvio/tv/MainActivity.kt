@@ -2194,7 +2194,8 @@ private fun ModernSidebarScaffold(
         }
 
         val liveRoute = currentRoute == Screen.LiveTV.route
-        val eclipseHome = liveRoute || (currentRoute == Screen.Settings.route && hideBuiltInHeaders) || currentRoute == Screen.CollectionHub.route || (currentRoute == Screen.Home.route && !sidebarCollapsed)
+        val eclipseHome = liveRoute || currentRoute == Screen.Discover.route ||
+            currentRoute == Screen.Library.route || (currentRoute == Screen.Settings.route && hideBuiltInHeaders) || currentRoute == Screen.CollectionHub.route || (currentRoute == Screen.Home.route && !sidebarCollapsed)
         if (showSidebar && (!liveRoute || !com.nuvio.tv.live.LocalLive.current.fullscreen || isSidebarExpanded) && (sidebarVisible || sidebarShowExpandedPanel || eclipseHome)) {
             val panelShape = RoundedCornerShape(sidebarTokens.panelRadius)
             val showExpandedPanel = isSidebarExpanded || sidebarShowExpandedPanel
