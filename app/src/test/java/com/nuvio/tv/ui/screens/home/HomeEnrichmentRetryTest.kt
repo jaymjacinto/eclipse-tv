@@ -146,6 +146,11 @@ class HomeEnrichmentRetryTest {
         viewModel.onItemFocusPipeline(item(itemId))
         awaitCalls(calls, 1, "TMDB succeeding should not stop the external fetch being attempted")
 
+        // The two fetches can complete in either order on Dispatchers.IO.
+        // Wait for both before inspecting cache state or changing focus.
+        withTimeout(5_000) {
+            while (itemId !in viewModel.prefetchedTmdbIds) delay(25)
+        }
         // The state the second gate reads: TMDB resolved and is cached, external failed and is not.
         assertTrue("TMDB should be cached after it resolved", itemId in viewModel.prefetchedTmdbIds)
         assertTrue(

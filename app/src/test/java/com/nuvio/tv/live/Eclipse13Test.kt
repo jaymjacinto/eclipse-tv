@@ -66,7 +66,11 @@ class Eclipse13Test {
         assertTrue(w.tryStart("b",105))
     }
     @Test fun releaseFitsLegacyFeed(){
-        assertTrue(eclipseReleaseNotes.length in 2600..4000)
+        // The feed limits length, while the announcement policy allows short updates.
+        assertTrue(eclipseReleaseNotes.isNotBlank() && eclipseReleaseNotes.length <= 4000)
+        assertTrue(eclipseReleaseNotes.startsWith("Eclipse TV 1.3.1 Beta 5"))
+        assertTrue(eclipseReleaseNotes.contains("https://github.com/jaymjacinto/eclipse-tv/tree/beta/1.3.1-1161"))
+        assertTrue(releasePages.all { it.title.isNotBlank() && it.body.isNotBlank() })
         assertTrue(shouldShowRelease(10,11,1133,1150))
         assertTrue(shouldShowRelease(10,11,1143,1149))
         assertFalse(shouldShowRelease(10,11,1150,1150))
