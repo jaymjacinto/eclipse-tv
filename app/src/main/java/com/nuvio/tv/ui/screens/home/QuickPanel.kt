@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -66,8 +67,7 @@ internal fun QuickPanel(allSettings: () -> Unit, close: () -> Unit) {
             val shape = RoundedCornerShape(topStart=25.dp, bottomStart=25.dp)
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.CenterEnd) {
                 Column(Modifier.fillMaxHeight().fillMaxWidth(.38f)
-                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Color(0xFF202023), Lagoon, .075f), Color(0xFF18181B))),shape)
-                    .border(1.dp, Color.White.copy(.18f),shape)
+                    .eclipseGlass(shape, opacity=.95f)
                     .padding(horizontal = 23.dp, vertical = 18.dp)) {
                     Text("Quick settings", fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(14.dp))
@@ -120,7 +120,6 @@ private fun QuickLine(requester: FocusRequester, label: String, value: String, i
     var focused by remember { mutableStateOf(false) }
     val ink = Color.White
     val shape = RoundedCornerShape(10.dp)
-    val card = Color(0xFF26262A)
     Row(Modifier.fillMaxWidth().height(if(index==4)60.dp else 55.dp).focusRequester(requester)
         .onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { e ->
@@ -128,8 +127,7 @@ private fun QuickLine(requester: FocusRequester, label: String, value: String, i
             if(step!=0 && e.type==KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount==0) adjust?.invoke(step)
             step!=0
         }.padding(vertical=2.dp)
-        .background(if(focused) androidx.compose.ui.graphics.lerp(card,Lagoon,.28f) else card,shape)
-        .border(1.5.dp,if(focused) Lagoon else Color.Transparent,shape)
+        .eclipseGlass(shape, focused=focused, selected=index==4, opacity=.70f)
         .clickable(onClick=action).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
         if(index==0) Box(Modifier.size(23.dp).background(Lagoon,androidx.compose.foundation.shape.CircleShape)
             .border(1.dp,ink,androidx.compose.foundation.shape.CircleShape))

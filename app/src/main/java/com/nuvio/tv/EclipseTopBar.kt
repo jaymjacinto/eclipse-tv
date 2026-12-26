@@ -33,8 +33,7 @@ internal var Lagoon by mutableStateOf(accents.first())
 internal fun EclipseChoice(label: String, modifier: Modifier = Modifier, selected: Boolean = false, action: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Box(modifier.onFocusChanged { focused = it.isFocused }
-        .background(androidx.compose.ui.graphics.lerp(Color(0xFF26262A),Lagoon,if(focused).32f else if(selected).14f else 0f),RoundedCornerShape(12.dp))
-        .border(1.5.dp,if(focused)Lagoon else Color.Transparent,RoundedCornerShape(12.dp))
+        .eclipseGlass(RoundedCornerShape(12.dp), focused=focused, selected=selected)
         .clickable(onClick = action).padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center) {
         Text(label, color = if (focused) Color.White else if (selected) Lagoon else Color.White,
@@ -141,17 +140,15 @@ private fun EclipseTab(clear:Boolean,label: String, modifier: Modifier, selected
                 val h=2.dp.toPx()
                 drawRoundRect(tint, androidx.compose.ui.geometry.Offset((size.width-w)/2,size.height-h),
                     androidx.compose.ui.geometry.Size(w,h), androidx.compose.ui.geometry.CornerRadius(h))
-            } else if (a > 0f && !clear) {
-                for (layer in 1..4) {
-                    val outset = layer * 1.5.dp.toPx()
-                    drawRoundRect(tint.copy(alpha = a * .065f),
-                        androidx.compose.ui.geometry.Offset(-outset, -outset),
-                        androidx.compose.ui.geometry.Size(size.width + outset * 2, size.height + outset * 2),
-                        androidx.compose.ui.geometry.CornerRadius(size.height / 2 + outset))
-                }
+            } else if (!clear && a > 0f) {
+                val w = size.width * .40f * a
+                drawRoundRect(tint.copy(a), androidx.compose.ui.geometry.Offset((size.width-w)/2,size.height),
+                    androidx.compose.ui.geometry.Size(w,2.dp.toPx()),androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
             }
         }
-        .background(if (focus) tint else if (selected && !clear) tint.copy(.19f) else Color.Transparent, RoundedCornerShape(50))
+        .then(if (focus || (selected && !clear))
+            Modifier.eclipseGlass(RoundedCornerShape(50), tint, focus, selected, solidFocus=true)
+            else Modifier)
         .clickable(onClick = action).padding(horizontal = 1.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center) {
         Text(label, color = if (focus) Color.Black else if (selected) tint else Spotlight.white,

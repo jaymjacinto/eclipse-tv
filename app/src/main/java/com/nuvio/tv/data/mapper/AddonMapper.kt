@@ -126,6 +126,7 @@ private fun parseCatalogExtras(rawExtras: List<Any>?): List<CatalogExtra> {
 
 private fun AddonBehaviorHintsDto.toDomain(): AddonBehaviorHints {
     return AddonBehaviorHints(
+        epgProvider = epgProvider,
         configurable = configurable,
         configurationRequired = configurationRequired,
         newEpisodeNotifications = newEpisodeNotifications

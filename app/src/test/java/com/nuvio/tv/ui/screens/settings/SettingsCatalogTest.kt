@@ -7,6 +7,19 @@ import org.junit.Test
 
 class SettingsCatalogTest {
 
+    @Test
+    fun dashboardIncludesEveryVisibleDestinationOnce() {
+        allCombinations().forEach { categories ->
+            val pages = eclipseGroups(categories)
+            val rows = settingsRows(pages.size)
+            assertEquals(pages.indices.toList(), rows.flatMap { it.toList() })
+            assertTrue(rows.size <= 3)
+            pages.forEach { (_, items) ->
+                assertEquals(items.indices.toList(), settingsRows(items.size).flatMap { it.toList() })
+            }
+        }
+    }
+
     @Test fun mediaServersAreDirectlyUnderConnectionsForAllProfiles() {
         allCombinations().forEach { categories ->
             val owners = eclipseGroups(categories).filter { SettingsCategory.MEDIA_SERVERS in it.second }

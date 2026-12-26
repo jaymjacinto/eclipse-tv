@@ -176,12 +176,7 @@ fun SettingsScreen(
     val experienceModeLoaded = experienceModeState is ExperienceModeLoadState.Loaded
 
     if (!experienceModeLoaded) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
-                androidx.compose.ui.graphics.Color(0xFF141416), androidx.compose.ui.graphics.Color(0xFF000000))))
-        )
+        SettingsGradient()
         return
     }
 

@@ -12,7 +12,7 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
     val prefs: SharedPreferences = context.getSharedPreferences("eclipse12_${owner}_$id",0)
     var revision by mutableIntStateOf(0)
     var applyingCloud = false
-    var reviewing = false
+    var reviewing by mutableStateOf(false)
     var verified = false
     var cloudCopy by mutableStateOf<StyleCopy?>(null)
     val tvCode: String by lazy {
@@ -25,11 +25,13 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
         EclipseBrowse.revision++
         revision++
     }
+    var syncRequest by mutableIntStateOf(0)
     var syncRevision by mutableIntStateOf(0)
     var busy by mutableStateOf(false)
     var message by mutableStateOf("")
     var changed by mutableIntStateOf(0)
-    fun enabled() = prefs.getBoolean("_auto",false)
+    // The switch belongs to this account, profile and installation. Keep explicit opt-outs.
+    fun enabled() = account != null && prefs.getBoolean("_auto",true)
     fun parts() = SyncPart.entries.filter { prefs.getBoolean("_sync_$it",true) }
     fun snapshot() = prefs.all.mapNotNull { (k,v) ->
         if (StyleRules.valid(k,v.toString())) k to v.toString() else null
@@ -48,10 +50,9 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
             syncRevision++
         } else if (key != null) {
             revision++
-            if (!applyingCloud) {
+            if (!applyingCloud && StyleRules.part(key) != null) {
                 changed++
                 message = ""
-                if (!prefs.contains("_checkedImport")) prefs.edit().putBoolean("_checkedImport",true).apply()
             }
             if (key.startsWith("shape_")) EclipseBrowse.revision++
             if (key == "accent") Lagoon = accents.getOrElse(prefs.getInt("accent",0)) { accents.first() }

@@ -1,0 +1,145 @@
+package com.nuvio.tv.livetv.sports
+
+import com.nuvio.tv.eclipseGlass
+import android.content.SharedPreferences
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nuvio.tv.LocalStyle
+import com.nuvio.tv.live.*
+import com.nuvio.tv.livetv.ui.LiveText
+import com.nuvio.tv.ui.theme.NuvioTheme
+
+@Composable
+internal fun Modifier.sportsPulse(focused:Boolean):Modifier {
+    val amount=androidx.compose.animation.core.animateFloatAsState(
+        if(focused)1f else 0f, androidx.compose.animation.core.tween(com.nuvio.tv.ui.screens.home.Look.duration(110)),label="Sports focus")
+    return graphicsLayer {
+        scaleX=1f+.012f*amount.value
+        scaleY=scaleX
+    }
+}
+
+@Composable
+internal fun SportsTab(title:String, active:Boolean=false, modifier:Modifier=Modifier, action:()->Unit) {
+    var focus by remember { mutableStateOf(false) }
+    val tint=NuvioTheme.colors.Secondary
+    val shape=RoundedCornerShape(50)
+    val dark=if(tint.luminance()>.35f) Color(0xff101015) else Color.White
+    Row(modifier.sportsPulse(focus).height(35.dp).eclipseGlass(shape,tint,focus,active,solidFocus=true,opacity=.64f).clip(shape)
+        .onFocusChanged {focus=it.isFocused}.clickable(onClick=action).padding(horizontal=11.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        LiveText(title,color=if(focus) dark else if(active)tint else Color(0xffededf2),
+            weight=if(focus||active)FontWeight.Bold else FontWeight.Medium,size=14.sp)
+    }
+}
+
+@Composable
+internal fun rememberSportsValue(key:String, default:String=""):String {
+    val disk=LocalStyle.current.prefs
+    var value by remember(disk,key) { mutableStateOf(disk.getString(key,default) ?: default) }
+    DisposableEffect(disk,key) {
+        val observer=SharedPreferences.OnSharedPreferenceChangeListener { p,k ->
+            if(k==key)value=p.getString(key,default) ?: default
+        }
+        disk.registerOnSharedPreferenceChangeListener(observer)
+        onDispose { disk.unregisterOnSharedPreferenceChangeListener(observer) }
+    }
+    return value
+}
+
+@Composable
+internal fun EclipseSportsOptions() {
+    val style=LocalStyle.current
+    val disk=style.prefs
+    val tv=LocalLive.current
+    val raw=rememberSportsValue("hub_config")
+    val settings=remember(raw){ SportsSettings.fromJson(raw) }
+    fun save(change:(SportsSettings)->SportsSettings) {
+        synchronized(disk) {
+            val updated=change(SportsSettings.fromJson(disk.getString("hub_config",null)))
+            disk.edit().putString("hub_config",updated.toJson()).apply()
+        }
+    }
+    var section by remember {mutableIntStateOf(0)}
+    val groups=listOf("Layout","Channels","Playback","Scores & alerts","Profile")
+    ChoiceLine("Sports",groups,section){section=it}
+    LiveSwitch("Auto select source",settings.autoSelectSource) { enabled ->
+        save { it.copy(gameAutoplayChoice=if(enabled) SportsAutoplayMode.IMMEDIATE else SportsAutoplayMode.OFF) }
+    }
+    LiveText(if(settings.autoSelectSource) "Press OK to watch. Hold OK to choose a channel."
+        else "Press OK on a game to choose your channel.",color=Color.LightGray,size=13.sp,maxLines=2)
+    fun updateLocal(key:String,value:String) { disk.edit().putString(key,value).apply() }
+    when(section) {
+        0 -> {
+            val home=rememberSportsValue("hub_start","auto")
+            val choices=listOf("auto","all","mine")
+            ChoiceLine("Open Sports on",listOf("Automatic","Schedule","Following"),choices.indexOf(home).coerceAtLeast(0),
+                "Automatic opens Following when you have favorites and Schedule otherwise.") {updateLocal("hub_start",choices[it])}
+            val regions=listOf("" to "Use TV region")+SportsCatalog.regions
+            ChoiceLine("Featured leagues",regions.map{it.second},regions.indexOfFirst{it.first==settings.region}.coerceAtLeast(0)) { n->save{it.copy(region=regions[n].first)} }
+            val order=rememberSportsValue("hub_order","all,mine,tables,networks")
+            val keys=listOf("all","mine","tables","networks")
+            val names=listOf("Schedule","Following","Standings","Networks")
+            Heading("Move a tab to the front")
+            order.split(',').filter{it in keys}.forEach { tab ->
+                key(tab) {
+                    Line(names[keys.indexOf(tab)],if(order.startsWith(tab))"First" else "Move first") {
+                        updateLocal("hub_order",(listOf(tab)+(order.split(',')-tab)).joinToString(","))
+                    }
+                }
+            }
+            LiveSwitch("Sport shortcuts in Following",rememberSportsValue("hub_shortcuts","on")=="on"){updateLocal("hub_shortcuts",if(it)"on" else "off")}
+        }
+        1 -> {
+            val choices=ChannelRegions.all
+            ChoiceLine("Prefer channels from",choices.map {it.second},choices.indexOfFirst{it.first==settings.channelRegion}.coerceAtLeast(0)){ n->save{it.copy(channelRegion=choices[n].first)} }
+            LiveSwitch("Only games on my channels",settings.onlyOnMyChannels){b->save{it.copy(onlyOnMyChannels=b)}}
+            LiveSwitch("Use hidden groups",settings.includeHiddenGroups){b->save{it.copy(includeHiddenGroups=b)}}
+            LiveSwitch("Best channel first",settings.bestChannelFirst){b->save{it.copy(bestChannelFirst=b)}}
+            LiveSwitch("Check channels automatically",settings.autoCheckChannels){b->save{it.copy(autoCheckChannels=b)}}
+            Heading("Sports-only playlists")
+            LiveText("Turn on to remove a playlist from the guide and keep it in Sports.",color=Color.LightGray,size=13.sp,maxLines=2)
+            val sources=tv.sources.filterNot{it.onlyGuide}
+            if(sources.isEmpty())LiveText("Add a playlist in Live TV settings.",size=14.sp)
+            sources.forEach { source -> LiveSwitch(source.label,tv.isSportsOnly(source)){tv.setSportsOnly(source,it)} }
+        }
+        2 -> {
+            LiveSwitch("Video window",settings.videoWindow){b->save{it.copy(videoWindow=b)}}
+            if(settings.autoSelectSource) LiveSwitch("Check streams before playing",settings.gameAutoplay==SportsAutoplayMode.CHECK) { check ->
+                save { it.copy(gameAutoplayChoice=if(check) SportsAutoplayMode.CHECK else SportsAutoplayMode.IMMEDIATE) }
+            }
+            if(settings.gameAutoplay==SportsAutoplayMode.CHECK)
+                ChoiceLine("Channels to check",(1..5).map{it.toString()},(settings.gameAutoplayChecks-1).coerceIn(0,4)){n->save{it.copy(gameAutoplayChecks=n+1)}}
+            LiveSwitch("Reconnect and switch feeds",tv.options.retry){tv.change(tv.options.copy(retry=it))}
+            LiveSwitch("Show highlights",settings.showHighlights){b->save{it.copy(showHighlights=b)}}
+            LiveSwitch("Show condensed games",settings.showCondensed){b->save{it.copy(showCondensed=b)}}
+        }
+        3 -> {
+            LiveSwitch("Show scores",!settings.hideScores){b->save{it.copy(hideScores=!b)}}
+            val delays=listOf(0,10,15,30,45,60,90,120)
+            ChoiceLine("Score delay",delays.map{if(it==0)"Off" else "$it seconds"},delays.indexOf(settings.scoreDelaySeconds).coerceAtLeast(0)){n->save{it.copy(scoreDelaySeconds=delays[n])}}
+            LiveSwitch("Pinned scores",settings.pinnedScores){b->save{it.copy(pinnedScores=b)}}
+            LiveSwitch("Scoring alerts",settings.scoringAlerts){b->save{it.copy(scoringAlerts=b)}}
+            LiveSwitch("Alerts during games",settings.goalPopups){b->save{it.copy(goalPopups=b)}}
+            LiveSwitch("Remind me about my teams",settings.remindMyTeams){b->save{it.copy(remindMyTeams=b)}}
+            val times=listOf(0,5,10,15,30,60)
+            ChoiceLine("Remind me",times.map{if(it==0)"At kickoff" else "$it min before"},times.indexOf(settings.remindMinutes).coerceAtLeast(0)){n->save{it.copy(remindMinutes=times[n])}}
+            LiveSwitch("Switch to a game when it starts",settings.autoSwitch){b->save{it.copy(autoSwitch=b)}}
+        }
+        else -> {
+            var open by remember { mutableStateOf(false) }
+            Line("Eclipse Sync","›"){open=true}
+            LiveText("Manage your followed teams, Sports preferences and TV sources.",color=Color.LightGray,size=14.sp,maxLines=3)
+            if(open) com.nuvio.tv.EclipseSyncDialog {open=false}
+        }
+    }
+}

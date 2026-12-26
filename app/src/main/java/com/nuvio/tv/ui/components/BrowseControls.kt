@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -26,8 +27,8 @@ import com.nuvio.tv.Lagoon
 internal fun browseCanvas(): Brush {
     val accent = Lagoon
     return remember(accent) {
-        val base = Color(0xff141416)
-        Brush.linearGradient(listOf(lerp(base, accent, .105f), lerp(base, accent, .035f), base))
+        val base = Color(0xff090b13)
+        Brush.linearGradient(listOf(lerp(base, accent, .16f), lerp(base, accent, .035f), base))
     }
 }
 
@@ -39,14 +40,8 @@ internal fun BrowseButton(
 ) {
     var focused by remember { mutableStateOf(false) }
     val accent = Lagoon
-    val shape = RoundedCornerShape(7.dp)
-    val fill = when {
-        focused -> lerp(Color(0xff161618), accent, .37f)
-        active -> accent.copy(.18f)
-        else -> Color.Transparent
-    }
-    Box(modifier.height(34.dp).clip(shape).background(fill)
-        .then(if (focused) Modifier.border(2.dp, accent, shape) else Modifier)
+    val shape = RoundedCornerShape(11.dp)
+    Box(modifier.height(36.dp).eclipseGlass(shape, accent, focused, active, opacity=.68f).clip(shape)
         .onFocusChanged { focused = it.isFocused }.clickable(onClick = onClick)) {
         if (active) Box(Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight().background(accent))
         Row(Modifier.fillMaxHeight().padding(horizontal = 8.dp),
@@ -78,7 +73,7 @@ internal fun BrowsePicker(
     val close = { open = false; runCatching { anchor.requestFocus() }; Unit }
     Dialog(onDismissRequest = close) {
         Column(Modifier.width(370.dp).heightIn(max = 380.dp)
-            .background(Color(0xff212125), RoundedCornerShape(15.dp)).padding(16.dp)) {
+            .eclipseGlass(RoundedCornerShape(18.dp), opacity=.98f).padding(16.dp)) {
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             val state = rememberLazyListState(current)

@@ -29,7 +29,7 @@ internal val accentNames = listOf("Mint","Ice blue","Purple","Red","Gold")
 internal val tintNames = listOf("Original","Match accent") + accentNames
 internal val sceneOrder = listOf(5,6,7,8,0,1,2,3,4)
 internal fun sceneName(id: Int, profile: Boolean = false) = when(id) {
-    5 -> if(profile) "Eclipse" else "Forest"
+    5 -> if(profile) "Dusk" else "Forest"
     6 -> "Aurora"
     7 -> if(profile) "Forest" else "Eclipse"
     8 -> "Corona"
@@ -112,6 +112,18 @@ internal fun EclipseScene(index:Int, profile:Boolean=false) {
         0 -> null
         1 -> Lagoon
         else -> accents[tint-2]
+    }
+    // Existing profiles may restore scene 5 from sync before the chooser opens.
+    if (profile && index == 5) {
+        val shade = color ?: Color(0xFF455379)
+        val wash = remember(shade) {
+            Brush.verticalGradient(listOf(
+                androidx.compose.ui.graphics.lerp(Color(0xFF10121B), shade, .12f),
+                Color(0xFF06070C)
+            ))
+        }
+        Box(Modifier.fillMaxSize().background(wash))
+        return
     }
     if (index >= 5) {
         val id=when(index) {

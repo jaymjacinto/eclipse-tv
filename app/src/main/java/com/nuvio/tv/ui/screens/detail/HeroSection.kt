@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.eclipseGlass
 import com.nuvio.tv.ui.theme.NuvioMotion
 
 import android.view.KeyEvent as AndroidKeyEvent
@@ -600,6 +601,7 @@ private fun ActionIconButton(
         modifier = Modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .width(if (caption == null) 44.dp else 124.dp).height(44.dp)
+            .eclipseGlass(RoundedCornerShape(10.dp), selected=selected)
             .onFocusChanged { state ->
                 if (state.isFocused) onFocused()
             }
@@ -643,7 +645,7 @@ private fun ActionIconButton(
                 }
             },
         colors = IconButtonDefaults.colors(
-            containerColor = if (selected) selectedContainerColor else Color(0xE528282B),
+            containerColor = if (selected) selectedContainerColor else Color.Transparent,
             focusedContainerColor = com.nuvio.tv.Lagoon,
             contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
             focusedContentColor = Color.Black

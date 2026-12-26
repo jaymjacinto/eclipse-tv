@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -54,16 +55,15 @@ internal fun SettingsFocusCard(
     val shape = settingsRowShape()
     val accent = Lagoon
     val fill = settingsFocusFillColor()
-    val amount = animateFloatAsState(if (focused) 1f else 0f, tween(105), label = "settingsFocus")
+    val amount = animateFloatAsState(if (focused) 1f else 0f, tween(com.nuvio.tv.ui.screens.home.Look.duration(105)), label = "settingsFocus")
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(modifier.drawWithCache {
+        Column(modifier.eclipseGlass(shape, accent, opacity = .64f).drawWithCache {
             val outline = shape.createOutline(size, layoutDirection, this)
-            val stroke = Stroke(1.5.dp.toPx())
+            val stroke = Stroke(1.8.dp.toPx())
             onDrawBehind {
                 val t = amount.value
-                drawOutline(outline, settingsCharcoal)
                 if (t > 0f) {
-                    drawOutline(outline, fill, alpha = t)
+                    drawOutline(outline, fill, alpha = .78f*t)
                     drawOutline(outline, accent, alpha = t, style = stroke)
                 }
             }

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.profile
 
+import com.nuvio.tv.eclipseGlass
 import androidx.tv.material3.MaterialTheme
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -87,12 +88,9 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -124,10 +122,8 @@ import com.nuvio.tv.data.remote.supabase.AvatarCatalogItem
 import com.nuvio.tv.data.remote.supabase.ProfileBackgroundCatalogItem
 import com.nuvio.tv.domain.model.UserProfile
 import com.nuvio.tv.ui.components.AvatarPickerGrid
-import com.nuvio.tv.ui.components.CustomProfileBackgroundImage
 import com.nuvio.tv.ui.components.MemberBrandWordmark
 import com.nuvio.tv.ui.components.NuvioDialog
-import com.nuvio.tv.ui.components.ProfileBackgroundImage
 import com.nuvio.tv.ui.components.ProfileBackgroundPicker
 import com.nuvio.tv.ui.components.ProfileAvatarCircle
 import com.nuvio.tv.ui.components.ProfileEditorTab
@@ -135,7 +131,6 @@ import com.nuvio.tv.ui.components.ProfileEditorTabs
 import com.nuvio.tv.ui.membership.Membership
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
 import com.nuvio.tv.domain.model.ProfileBackgroundSelection
-import com.nuvio.tv.domain.model.resolveProfileBackgroundSelection
 import kotlinx.coroutines.delay
 
 private object ProfileSelectionSpacing {
@@ -174,11 +169,6 @@ private object ProfileSelectionSpacing {
     val PinBoxSize = 118.dp
     val PinBoxGap = 14.dp
     val PinSupportMaxWidth = 720.dp
-}
-
-private sealed interface ProfileBackgroundArtwork {
-    data class Catalog(val background: ProfileBackgroundCatalogItem) : ProfileBackgroundArtwork
-    data class Custom(val url: String) : ProfileBackgroundArtwork
 }
 
 private val ProfileCardFocusEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -775,81 +765,6 @@ fun ProfileSelectionScreen(
 }
 
 @Composable
-private fun ProfileSelectionBackground(
-    focusedAvatarColor: Color,
-    profileBackground: ProfileBackgroundArtwork?
-) {
-    val animatedAvatarColor by animateColorAsState(
-        targetValue = focusedAvatarColor,
-        animationSpec = tween(durationMillis = 520),
-        label = "focusedAvatarColor"
-    )
-    // Use fixed dark colors so the gradient is consistent.
-    // Otherwise, profile selector and splash screen needs to know about user template
-    val baseBg = Color(0xFF121212)
-    val baseBgElevated = NuvioPrimitives.neutral875
-    val gradientTop = lerp(baseBgElevated, animatedAvatarColor, 0.3f)
-    val gradientMid = lerp(baseBg, animatedAvatarColor, 0.14f)
-    val halfFadeStrong = animatedAvatarColor.copy(alpha = 0.26f)
-    val halfFadeSoft = animatedAvatarColor.copy(alpha = 0.08f)
-
-    AnimatedContent(
-        targetState = profileBackground,
-        transitionSpec = {
-            fadeIn(tween(320)) togetherWith fadeOut(tween(240))
-        },
-        contentKey = { background ->
-            when (background) {
-                is ProfileBackgroundArtwork.Catalog -> "catalog:${background.background.id}"
-                is ProfileBackgroundArtwork.Custom -> "custom:${background.url}"
-                null -> null
-            }
-        },
-        modifier = Modifier.fillMaxSize(),
-        label = "profileBackground"
-    ) { background ->
-        when (background) {
-            is ProfileBackgroundArtwork.Catalog -> ProfileBackgroundImage(
-                background = background.background,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize()
-            )
-            is ProfileBackgroundArtwork.Custom -> CustomProfileBackgroundImage(
-                imageUrl = background.url,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize()
-            )
-            null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .background(
-                            brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0f to gradientTop,
-                                    0.42f to gradientMid,
-                                    1f to baseBg
-                                )
-                            )
-                        )
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                colorStops = arrayOf(
-                                    0f to halfFadeStrong,
-                                    0.45f to halfFadeSoft,
-                                    0.72f to Color.Transparent,
-                                    1f to Color.Transparent
-                                )
-                            )
-                        )
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun ProfileSelectionMainContent(
     screenTitle: String,
     screenSubtitle: String,
@@ -900,7 +815,7 @@ private fun ProfileSelectionMainContent(
             var editFocused by remember { mutableStateOf(false) }
             val fg=if(editFocused) Color.Black else Color.White
             Row(Modifier.onFocusChanged{editFocused=it.isFocused}.clip(RoundedCornerShape(12.dp))
-                .background(if(editFocused) com.nuvio.tv.Lagoon else Color.Black.copy(.23f))
+                .eclipseGlass(RoundedCornerShape(12.dp),focused=editFocused,solidFocus=true)
                 .clickable{editMode=!editMode}.padding(horizontal=20.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
                 androidx.tv.material3.Icon(Icons.Outlined.Edit,null,Modifier.size(20.dp),tint=fg)
                 Spacer(Modifier.width(9.dp))

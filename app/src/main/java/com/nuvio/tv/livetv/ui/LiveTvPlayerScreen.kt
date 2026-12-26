@@ -1,6 +1,7 @@
 // Nuvio + IPTV by homelessbrian and contributors, GPL-3.0. Eclipse integration 2026-12-21. See LIVE-TV-PORT.md.
 package com.nuvio.tv.livetv.ui
 
+import com.nuvio.tv.eclipseGlass
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.border
@@ -82,7 +83,9 @@ private enum class PlayerDialog { NONE, OPTIONS, AUDIO, SUBTITLES, PICTURE, RECE
 @Composable
 internal fun LiveTvPlayerScreen(
     onBack: () -> Unit,
-    viewModel: LiveTvViewModel
+    viewModel: LiveTvViewModel,
+    onMulti: ((LiveChannel) -> Unit)? = null,
+    onGame: (() -> Unit)? = null
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val playback by viewModel.playbackState.collectAsStateWithLifecycle()
@@ -157,6 +160,7 @@ internal fun LiveTvPlayerScreen(
     val player=controls.player
     val actions=buildList<Transport> {
         if(current!=null && bannerVisible) {
+            if(onGame!=null) add(Transport("game","Game",Icons.Rounded.Sensors){ dismiss();onGame() })
             if(player!=null && player.isCommandAvailable(androidx.media3.common.Player.COMMAND_PLAY_PAUSE)){
                 val pause=player.playWhenReady
                 add(Transport("toggle",if(pause)"Pause" else "Play",if(pause)Icons.Rounded.Pause else Icons.Rounded.PlayArrow){
@@ -174,6 +178,10 @@ internal fun LiveTvPlayerScreen(
                 add(Transport("rewind","−10s",Icons.Rounded.Replay10){controls.seekBy(-10000)})
                 add(Transport("forward","+10s",Icons.Rounded.Forward10){controls.seekBy(10000)})
             }
+            if(!archive && onMulti!=null) add(Transport("multiview","Multiview",Icons.Rounded.GridView) {
+                dismiss()
+                onMulti(current)
+            })
             val favorite=current.key in user.favorites
             add(Transport("favorite",if(favorite)"Saved" else "Favorite",
                 if(favorite)Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder){viewModel.toggleFavorite(current)})
@@ -264,7 +272,7 @@ internal fun LiveTvPlayerScreen(
         // Status in the middle of the screen
         val centerMessage = when {
             current == null -> "Nothing playing"
-            playback.error != null && playback.reconnectAttempt > 3 -> "Stream unavailable · press OK to retry"
+            playback.error != null && playback.reconnectAttempt > 3 -> "${playback.error} · press OK to retry"
             playback.error != null -> "Reconnecting… (${playback.reconnectAttempt})"
             playback.isBuffering -> "Buffering…"
             else -> null
@@ -505,11 +513,11 @@ private fun InfoBanner(
                 actions.forEachIndexed { index,item ->
                     val active=index==cursor
                     val color=if(active)Color(0xff101013) else paper
-                    Row(Modifier.weight(1f).height(40.dp)
-                        .background(if(active)mint else Color.White.copy(.12f),RoundedCornerShape(10.dp)),
+                    Row(Modifier.weight(if (item.key=="multiview") 1.44f else 1f).height(42.dp)
+                        .eclipseGlass(RoundedCornerShape(14.dp),mint,active,solidFocus=true),
                         verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)) {
-                        item.image?.let { Icon(it,null,tint=color,modifier=Modifier.size(18.dp)) }
+                        if(actions.size <= 7 || item.key=="multiview") item.image?.let { Icon(it,null,tint=color,modifier=Modifier.size(18.dp)) }
                         LiveText(item.label,size=14.sp,color=color,weight=FontWeight.SemiBold)
                     }
                 }

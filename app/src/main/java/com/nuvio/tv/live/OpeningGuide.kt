@@ -67,12 +67,15 @@ internal data class OpeningGuide(
 internal fun DataOutputStream.writeStream(s: Stream) {
     writeUTF(s.name);writeUTF(s.group);writeUTF(s.number);writeUTF(s.id)
     writeUTF(s.logo.orEmpty());writeUTF(s.url);writeUTF(s.alias)
+    writeBoolean(s.archive != null)
+    s.archive?.let { writeUTF(it.type); writeUTF(it.source.orEmpty()); writeInt(it.days) }
     writeInt(s.headers.size);s.headers.forEach { (k,v)-> writeUTF(k);writeUTF(v) }
 }
 internal fun DataInputStream.readStream():Stream {
     val name=readUTF();val group=readUTF();val number=readUTF();val id=readUTF()
     val logo=readUTF().ifEmpty { null };val url=readUTF();val alias=readUTF()
+    val archive = if(readBoolean()) com.nuvio.tv.livetv.model.CatchupInfo(readUTF(), readUTF().ifBlank { null }, readInt()) else null
     val n=readInt().also { require(it in 0..8) }
     val headers=if(n==0) emptyMap() else buildMap { repeat(n){put(readUTF(),readUTF())} }
-    return Stream(name,group,number,id,logo,url,alias,headers)
+    return Stream(name,group,number,id,logo,url,alias,headers,archive)
 }

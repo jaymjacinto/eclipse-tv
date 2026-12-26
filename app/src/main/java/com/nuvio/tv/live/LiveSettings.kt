@@ -1,5 +1,6 @@
 package com.nuvio.tv.live
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -32,8 +33,7 @@ internal val dim = Color(0xFFC5C5CB)
 internal val tile = Color(0xFF26262A)
 private fun Modifier.liveSetting(focus:Boolean,active:Boolean=false):Modifier {
     val shape=RoundedCornerShape(9.dp)
-    val base = background(if (focus || active) lerp(tile, ice, if (focus) .32f else .12f) else tile, shape)
-    return if (focus) base.border(1.5.dp, ice, shape) else base
+    return eclipseGlass(shape, ice, focus, active, opacity=.68f)
 }
 
 @Composable
@@ -56,7 +56,7 @@ internal fun Panel(title: String, close: () -> Unit, initial: FocusRequester? = 
         Box(Modifier.fillMaxWidth().padding(horizontal=22.dp),contentAlignment=if(initial==null)Alignment.CenterEnd else Alignment.Center){
         Column(Modifier.width(if(initial==null)368.dp else 488.dp).heightIn(max=480.dp)
             .onPreviewKeyEvent{it.nativeKeyEvent.downTime<opened && it.key in listOf(Key.DirectionCenter,Key.Enter,Key.ButtonA,Key.NumPadEnter)}
-            .background(night,RoundedCornerShape(20.dp)).border(1.dp,tile,RoundedCornerShape(20.dp))
+            .eclipseGlass(RoundedCornerShape(20.dp),opacity=.97f)
             .padding(20.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Text(title,fontSize=23.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
             key(title) {
@@ -287,42 +287,40 @@ private fun DensityPanel(opt:Choices, save:(Int)->Unit, close:()->Unit){
 }
 
 @Composable
-internal fun LiveSettings() {
+internal fun LiveSettings(adding: (() -> Unit)? = null) {
+    val scope = rememberCoroutineScope()
     val tv = LocalLive.current
     val opt = tv.options
     val style = LocalStyle.current
-    val cloud = LocalEclipseCloud.current
-    val scope = rememberCoroutineScope()
-    var dialog by remember { mutableStateOf("") }
+    var dialog by remember { mutableStateOf(if (adding == null) "" else "add") }
     var item by remember { mutableIntStateOf(-1) }
     var draft by remember { mutableStateOf(Source("","")) }
-    var note by remember { mutableStateOf("") }
-    var syncing by remember { mutableStateOf(false) }
     LaunchedEffect(tv) { tv.ensure(false) }
     DisposableEffect(dialog,tv) {
         tv.editingSource=dialog in setOf("source","edit","remove","pair")
         onDispose { tv.editingSource=false }
     }
-    fun dismiss() { dialog="" }
+    fun dismiss() { dialog=""; adding?.invoke() }
     fun edit(src: Source) { draft=src; dialog="edit" }
     var page by remember(tv){mutableIntStateOf(0)}
-    val sections=listOf("Sources","Guide & display","Channels","Groups","Playback","Updates","Eclipse Sync")
+    val sections=listOf("Sources","Guide & display","Sports","Channels","Groups","Playback","Updates","Eclipse Sync")
     var expanded by rememberSaveable(tv) { mutableStateOf(false) }
     val tabs=remember { List(sections.size) { FocusRequester() } }
     val details=remember { FocusRequester() }
     fun enterDetails() { runCatching { details.requestFocus() } }
-    Column(Modifier.fillMaxSize().background(night.copy(.64f),RoundedCornerShape(14.dp)).padding(14.dp)){
+    if (adding == null) Column(Modifier.fillMaxSize().eclipseGlass(RoundedCornerShape(18.dp),opacity=.62f).padding(14.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             Text("Live TV",fontWeight=FontWeight.Bold,color=Color.White,fontSize=24.sp)
             Spacer(Modifier.width(16.dp))
             Text(if (!tv.enabled) "Hidden for this profile. Your playlists are saved."
-                else tv.status.ifBlank { "Add a playlist to start watching." },color=dim,fontSize=13.sp,
+                else tv.status.ifBlank { if(tv.hasChannels)"Channel sources connected" else "Add a playlist or a TV add-on." },color=dim,fontSize=13.sp,
                 maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(14.dp)){
-            Column(Modifier.width(194.dp).fillMaxHeight().focusGroup()){
+            Column(Modifier.width(194.dp).fillMaxHeight().focusGroup(),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 LiveSwitch("Show Live TV",tv.enabled){tv.toggle()}
+                LiveSwitch("Show Sports",tv.sportsVisible,tv::showSports)
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(dim.copy(.22f)))
                 Spacer(Modifier.height(7.dp))
@@ -373,6 +371,35 @@ internal fun LiveSettings() {
                         Line("Add a source",if(tv.ready && !tv.busy)"＋" else "Loading…"){
                             if(tv.ready && !tv.busy){item=-1;dialog="add"}
                         }
+                        Heading("Live TV add-ons")
+                        LiveSwitch("Use installed TV add-ons",opt.addonChannels) { tv.change(opt.copy(addonChannels=it)) }
+                        if(opt.addonChannels) {
+                            Text(when {
+                                !tv.enabled -> "Turn on Live TV to load channels."
+                                tv.addonLoading -> "Loading TV catalogs…"
+                                else -> tv.addonSummary.ifBlank { "Checking installed add-ons…" }
+                            },color=dim,fontSize=13.sp,maxLines=3)
+                            if(tv.enabled && tv.nativeCoverage.isNotEmpty()) {
+                                Text(tv.nativeCoverage,color=dim,fontSize=13.sp,maxLines=2)
+                                if(tv.nativeCheck.isNotEmpty()) Text(tv.nativeCheck,color=dim,fontSize=13.sp,maxLines=3)
+                            }
+                            if(tv.enabled && tv.addonCount>0 && tv.addonGuideCoverage.isNotEmpty())
+                                Text("All guides · "+tv.addonGuideCoverage+if(tv.addonGuideLoading)" · Updating…" else "",
+                                    color=dim,fontSize=13.sp,maxLines=4)
+                            if(tv.enabled && tv.addonGuideSummary.isNotEmpty())
+                                Text(tv.addonGuideSummary,color=dim,fontSize=13.sp,maxLines=2)
+                            ChoiceLine("Public guide",publicModes,tv.publicGuideMode,
+                                "EPGShare01 fills gaps in add-on listings. Automatic uses up to two regions based on channel labels and your TV region. Choose one region or turn downloads off on this TV.") {
+                                tv.choosePublicGuide(it)
+                            }
+                            if(tv.enabled && tv.publicGuideMode!=publicModes.lastIndex && tv.addonCount>0)
+                                Text("EPGShare01 · "+tv.publicGuideCount+" extra channels on now"+
+                                    tv.publicGuideStatus.takeIf { it.isNotBlank() }?.let { "\n"+it }.orEmpty(),
+                                    color=dim,fontSize=13.sp,maxLines=4)
+                            if(tv.enabled) Line("Refresh add-ons",if(tv.addonLoading)"Loading…" else "›") {
+                                if(!tv.addonLoading)tv.addonRefresh++
+                            }
+                        }
                         Heading("Program guide")
                         val badge=when {
                             failures>0 -> "$guides  ·  $failures failed"
@@ -411,10 +438,11 @@ internal fun LiveSettings() {
                         LiveSwitch("Channel numbers",opt.numbers){tv.change(opt.copy(numbers=it))}
                         LiveSwitch("Pin category sidebar",opt.pinned){tv.change(opt.copy(pinned=it))}
                     }
-                    2->ChannelSettings(tv)
-                    3->GroupSettings(tv){tv.ensure(true);dialog="groups"}
-                    4->PlaybackLines(tv)
-                    5->{
+                    2->com.nuvio.tv.livetv.sports.EclipseSportsOptions()
+                    3->ChannelSettings(tv)
+                    4->GroupSettings(tv){tv.ensure(true);dialog="groups"}
+                    5->PlaybackLines(tv)
+                    6->{
                         Heading("Guide updates")
                         LiveSwitch("Automatic updates",opt.auto){tv.change(opt.copy(auto=it))}
                         if(opt.auto)ChoiceLine("Refresh guide",listOf("Hourly","Every 4 hours","Every 12 hours"),opt.refresh){
@@ -426,18 +454,11 @@ internal fun LiveSettings() {
                         } else Text("Turn on Show Live TV to refresh your guide.",color=dim,fontSize=13.sp)
                     }
                     else->{
-                        Heading("Live TV Sync")
-                        if(style.account!=null) {
-                            Text(tv.sourceMessage.ifEmpty { "Checking for sources…" },color=ice,fontSize=15.sp)
-                            Text("Playlists, guides and sign-ins sync automatically across TVs on this account.",color=dim,fontSize=14.sp)
-                            Heading("Personal settings")
-                        }
-                        Text(note.ifEmpty { if(style.account==null) "Sign in under Accounts to sync sources automatically." else
-                            "Back up favorites, groups, guide and playback settings for this profile." },color=dim,fontSize=14.sp)
-                        if (style.account!=null) {
-                            Line("Back up to cloud",if(syncing)"Working…" else "›") { if (!syncing && !tv.busy) dialog="Upload Live TV preferences" }
-                            Line("Restore from cloud",if(syncing)"Working…" else "›") { if (!syncing && !tv.busy) dialog="Restore Live TV preferences" }
-                        }
+                        Heading("Eclipse Sync")
+                        Line("Open Eclipse Sync","›"){dialog="sync"}
+                        Text(if(style.account==null)"Sign in to sync your sources." else
+                            tv.sourceMessage.ifBlank { "Checking sources…" },color=ice,fontSize=15.sp)
+                        Text("Manage playlists, guide settings, Sports and appearance in one place.",color=dim,fontSize=14.sp)
                     }
                     }
                 }
@@ -534,29 +555,7 @@ internal fun LiveSettings() {
             Line("Keep source","",action=::dismiss)
             Line("Remove","") { tv.replace(tv.sources.filterIndexed { i,_ -> i!=item }); dismiss() }
         }
-        else -> {
-            val upload = dialog.startsWith("Upload")
-            Panel(dialog,::dismiss) {
-                Text(if(upload) "Replace the cloud copy for this profile?" else "Replace this profile’s Live TV choices on this TV?",
-                    fontSize=15.sp,color=dim)
-                Line("Cancel","",action=::dismiss)
-                Line("Confirm","") {
-                    dismiss()
-                    scope.launch {
-                        syncing=true
-                        note="Checking cloud copy…"
-                        try {
-                            val result=cloud.livePreferences(style,opt.takeIf { upload })
-                            if (!upload) { check(tv.options==opt); tv.change(result) }
-                            note=if (upload) "Cloud copy verified." else "Preferences restored."
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: NoSuchElementException) { note="No Live TV backup yet." }
-                        catch (_: Exception) { note="Couldn’t verify sync. Check your account and try again." }
-                        finally { syncing=false }
-                    }
-                }
-            }
-        }
+        "sync" -> EclipseSyncDialog { dialog="" }
     }
 }
 

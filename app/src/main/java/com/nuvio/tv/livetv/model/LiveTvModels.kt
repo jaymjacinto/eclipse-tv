@@ -103,7 +103,8 @@ data class LiveChannel(
     val catchup: CatchupInfo? = null,
     val logoBackups: List<String> = emptyList(),
     val stationId: String? = null,
-    val guideName: String? = null
+    val guideName: String? = null,
+    val addonHlsUrls: Set<String> = emptySet()
 )
 
 data class EpgProgram(
@@ -138,6 +139,8 @@ data class CustomGroup(
 )
 
 data class LiveTvSettings(
+    val backupGroupBy:String="SOURCE", val backupSourceOrder:String="", val backupQualityOrder:String="", val backupGroupOrder:String="",
+    val lockLogins:Boolean=false, val lockAdultContent:Boolean=false, val parentalPin:String="", val autoBackupChannel:Boolean=true, val guideBackdrop:String="auto",
     val showInSidebar: Boolean = true,
     val showChannelNames: Boolean = true,
     val showChannelNumbers: Boolean = true,
@@ -179,6 +182,7 @@ data class LiveTvSettings(
 )
 
 data class LiveUserState(
+    val hiddenPlaylists:Set<String> = emptySet(), val lockedGroups:Set<String> = emptySet(), val channelQuality:Map<String,String> = emptyMap(),
     val hiddenChannels: Set<String> = emptySet(),
     val hiddenGroups: Set<String> = emptySet(),
     val favorites: List<String> = emptyList(),
@@ -193,7 +197,7 @@ data class LiveUserState(
     val customGroups: List<CustomGroup> = emptyList(),
     /** Channel key -> EPG assigned by hand from the long-press menu. */
     val epgOverrides: Map<String, EpgAssignment> = emptyMap()
-)
+){ fun hidesPlaylistOf(channel:LiveChannel) = channel.sourceId in hiddenPlaylists }
 
 /** A channel's guide, picked by hand: which EPG source, and which channel inside it. */
 data class EpgAssignment(val sourceId: String, val xmltvId: String)

@@ -70,6 +70,7 @@ data class AddonResource(
 
 @Immutable
 data class AddonBehaviorHints(
+    val epgProvider: Boolean? = null,
     val configurable: Boolean? = null,
     val configurationRequired: Boolean? = null,
     val newEpisodeNotifications: Boolean? = null

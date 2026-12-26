@@ -95,6 +95,7 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideMoshi(): Moshi = Moshi.Builder()
+        .add(com.nuvio.tv.data.remote.dto.TvGuideResponseDto::class.java, com.nuvio.tv.data.remote.dto.TvGuideJson)
         .add(KotlinJsonAdapterFactory())
         .build()
 

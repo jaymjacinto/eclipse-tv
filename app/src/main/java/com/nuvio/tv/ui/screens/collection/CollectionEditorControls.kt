@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -130,11 +131,13 @@ fun NuvioTextField(
     ) {
         Box(modifier = Modifier.padding(NuvioTheme.spacing.md)) {
             BasicTextField(
+                readOnly = !isEditing,
                 value = value,
                 onValueChange = onValueChange,
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(textFieldFocusRequester)
+                    .focusProperties { canFocus = isEditing }
                     .onFocusChanged {
                         if (!it.isFocused && isEditing) {
                             isEditing = false

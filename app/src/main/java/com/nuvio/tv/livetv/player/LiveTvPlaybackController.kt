@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl
 import okhttp3.OkHttpClient
+import com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactory
 import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -75,6 +76,15 @@ class LiveTvPlaybackController @Inject constructor(
     private val _state = MutableStateFlow(LivePlaybackState())
     val state: StateFlow<LivePlaybackState> = _state.asStateFlow()
 
+    internal var gameBackup: ((LiveChannel, Set<String>) -> LiveChannel?)? = null
+    private val tried = linkedSetOf<String>()
+    internal var tileMode = false
+    internal var resolveAddon:(suspend (LiveChannel)->LiveChannel?)?=null
+    private var resolving:Job?=null
+    private val switchedFormat = mutableSetOf<String>()
+    private var refreshedAddon = false
+    private var activeHeaders = emptyMap<String,String>()
+    private var addonRequest:LiveChannel?=null
     private var currentChannel: LiveChannel? = null
     val tuned:LiveChannel? get()=currentChannel
     private var currentUrl: String? = null
@@ -93,6 +103,8 @@ class LiveTvPlaybackController @Inject constructor(
         OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS).readTimeout(14,TimeUnit.SECONDS)
             .followSslRedirects(false).retryOnConnectionFailure(true).build()
     }
+
+    private val addonHttp by lazy { addonTransport(http) }
 
     // A guide without a tuned channel needs no decoder or player thread.
     fun retainGuide() {
@@ -119,6 +131,29 @@ class LiveTvPlaybackController @Inject constructor(
     }
 
     fun play(channel: LiveChannel, overrideUrl: String? = null, catchupTitle: String? = null) {
+        if(overrideUrl==null && channel.url.startsWith(com.nuvio.tv.live.ADDON_REF)) {
+            if(addonRequest?.key==channel.key && _state.value.error==null &&
+                (resolving?.isActive==true || _state.value.isPlaying))return
+            stop()
+            addonRequest=channel
+            currentChannel=channel
+            _state.value=LivePlaybackState(channelKey=channel.key,isBuffering=true)
+            resolving=scope.launch {
+                val found=try { kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveAddon?.invoke(channel) } }
+                    catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(_:Exception){null}
+                if(addonRequest!==channel)return@launch
+                resolving=null
+                if(found==null) {
+                    _state.value=LivePlaybackState(channelKey=channel.key,error="No playable link from add-on",reconnectAttempt=MAX_RECONNECTS+1)
+                } else {
+                    play(found)
+                    tried.add(channel.url)
+                    addonRequest=channel
+                }
+            }
+            return
+        }
         val url = overrideUrl ?: channel.url
         val p = _player ?: attach().also { attachCount-- }
         if (currentChannel?.key == channel.key && currentUrl == url && _state.value.error == null &&
@@ -127,11 +162,14 @@ class LiveTvPlaybackController @Inject constructor(
             if (!p.isPlaying) p.play()
             return
         }
+        clearAddon()
         stallJob?.cancel()
         reconnectJob?.cancel()
         steadyJob?.cancel()
         recovery.reset()
         played=false
+        tried.clear()
+        tried.add(url)
         activeUrl=url
         currentChannel = channel
         currentUrl = url
@@ -141,7 +179,17 @@ class LiveTvPlaybackController @Inject constructor(
         p.playWhenReady = !background
     }
 
+    private fun clearAddon() {
+        resolving?.cancel()
+        resolving=null
+        addonRequest=null
+        refreshedAddon=false
+        switchedFormat.clear()
+        activeHeaders=emptyMap()
+    }
+
     fun stop() {
+        clearAddon()
         steadyJob?.cancel()
         stallJob?.cancel()
         pausedForBackground=false
@@ -155,6 +203,7 @@ class LiveTvPlaybackController @Inject constructor(
     }
 
     fun retry() {
+        addonRequest?.let { stop();play(it);return }
         val ch = currentChannel ?: return
         val url = currentUrl
         currentUrl = null
@@ -241,7 +290,10 @@ class LiveTvPlaybackController @Inject constructor(
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(25_000, 48_000, 1_250, 4_500)
+            .apply {
+                if(tileMode) setBufferDurationsMs(8000, 16000, 1000, 2500).setTargetBufferBytes(12 * 1024 * 1024)
+                else setBufferDurationsMs(25_000, 48_000, 1_250, 4_500)
+            }
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
         return ExoPlayer.Builder(context, renderers)
@@ -251,6 +303,11 @@ class LiveTvPlaybackController @Inject constructor(
                 .setFallbackMaxPlaybackSpeed(1.015f).build())
             .build()
             .apply {
+                if(tileMode) {
+                    volume=0f
+                    trackSelectionParameters=trackSelectionParameters.buildUpon()
+                        .setMaxVideoSize(1280,720).setMaxVideoBitrate(3500000).build()
+                }
                 playWhenReady = true
                 addListener(listener)
             }
@@ -292,7 +349,7 @@ class LiveTvPlaybackController @Inject constructor(
             steadyJob?.cancel()
             if(isPlaying){
                 played=true
-                steadyJob=scope.launch { delay(45_000); recovery.reset() }
+                steadyJob=scope.launch { delay(45_000); recovery.reset(); tried.clear();activeUrl?.let {tried.add(it)} }
             }
         }
 
@@ -308,8 +365,36 @@ class LiveTvPlaybackController @Inject constructor(
                 p.prepare()
                 return
             }
-            scheduleReconnect(error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()
-                .replaceFirstChar { it.uppercase() })
+            val url=activeUrl
+            val formatError=error.errorCode in setOf(
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
+                PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED)
+            if(formatError && addonRequest!=null && url!=null && !played && !background &&
+                !url.substringBefore('?').endsWith(".mpd",true) && p!=null && switchedFormat.add(url)) {
+                _state.value=_state.value.copy(isBuffering=true,error=null)
+                p.setMediaSource(buildMediaSource(url,activeHeaders,true))
+                p.prepare()
+                p.playWhenReady=true
+                return
+            }
+            val httpError=generateSequence<Throwable>(error) { it.cause }.take(8)
+                .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+            val reason=when {
+                httpError!=null && httpError.responseCode in listOf(301,302,303,307,308) ->
+                    if (httpError.headerFields.keys.none { it.equals("Location",true) })
+                        "Redirect HTTP ${httpError.responseCode} missing destination"
+                    else "Unable to follow redirect HTTP ${httpError.responseCode}"
+                generateSequence<Throwable>(error){it.cause}.take(8).any {
+                    it is java.net.ProtocolException && it.message.orEmpty().contains("Too many follow-up",true)
+                } -> "Too many stream redirects"
+                httpError!=null -> "Stream HTTP ${httpError.responseCode}"
+                formatError -> "Unsupported stream format"
+                else -> error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()
+                    .replaceFirstChar { it.uppercase() }
+            }
+            scheduleReconnect(reason)
         }
     }
 
@@ -331,30 +416,95 @@ class LiveTvPlaybackController @Inject constructor(
             val ch = currentChannel ?: return@launch
             val url = currentUrl ?: return@launch
             val p = _player ?: return@launch
-            val alt=if(_state.value.catchupTitle==null) ch.alternates.getOrNull(attempt-1) else null
-            val destination=alt?.first ?: url
+            val live=_state.value.catchupTitle==null
+            val request=addonRequest
+            if (live && request!=null && !refreshedAddon && ch.alternates.none { it.first !in tried }) {
+                refreshedAddon=true
+                val fresh=try {
+                    kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveAddon?.invoke(request) }
+                } catch(e:kotlinx.coroutines.CancellationException){ throw e }
+                  catch(_:Exception){ null }
+                if(background || !autoReconnect || currentChannel!==ch || _player!==p)return@launch
+                if(fresh!=null && (fresh.url !in tried || (fresh.url==url && fresh.headers!=activeHeaders))) {
+                    currentChannel=fresh
+                    currentUrl=fresh.url
+                    activeUrl=fresh.url
+                    tried.add(fresh.url)
+                    played=false
+                    _state.value=LivePlaybackState(channelKey=fresh.key,isBuffering=true,reconnectAttempt=attempt)
+                    p.setMediaSource(buildMediaSource(fresh.url,fresh.headers,true))
+                    p.prepare()
+                    p.playWhenReady=true
+                    return@launch
+                }
+            }
+            val alt=if(live) ch.alternates.firstOrNull { it.first !in tried } else null
+            // Keep one bounded retry budget across all broadcasters. Never change a replay.
+            val candidate=if(live && alt==null) gameBackup?.invoke(ch,tried) else null
+            // Resolve an add-on backup inside this same retry job. Starting a
+            // fresh play() here would clear the attempt limit and visited URLs.
+            val other=if(candidate!=null && candidate.url.startsWith(com.nuvio.tv.live.ADDON_REF)) {
+                tried.add(candidate.url)
+                val resolved=try {
+                    kotlinx.coroutines.withTimeoutOrNull(12_000L) { resolveAddon?.invoke(candidate) }
+                } catch(e:kotlinx.coroutines.CancellationException){ throw e }
+                  catch(_:Exception){ null }
+                if(background || !autoReconnect || currentChannel!==ch || _player!==p)return@launch
+                resolved?.takeIf { it.url !in tried }
+            } else candidate
+            if(other!=null) {
+                clearAddon()
+                if(candidate!==other)addonRequest=candidate
+                currentChannel=other
+                currentUrl=other.url
+                activeUrl=other.url
+                tried.add(other.url)
+                played=false
+                _state.value=LivePlaybackState(channelKey=other.key,isBuffering=true,reconnectAttempt=attempt)
+                p.setMediaSource(buildMediaSource(other.url,other.headers,isLive=true))
+                p.prepare()
+                p.playWhenReady=true
+                return@launch
+            }
+            val destination=alt?.first ?: activeUrl ?: url
+            tried.add(destination)
             activeUrl=destination
             played=false
-            p.setMediaSource(buildMediaSource(destination,alt?.second ?: ch.headers,isLive=_state.value.catchupTitle==null))
+            p.setMediaSource(buildMediaSource(destination,alt?.second ?: activeHeaders,isLive=_state.value.catchupTitle==null))
             p.prepare()
             p.playWhenReady = true
         }
     }
 
-    private fun buildMediaSource(url:String,headers:Map<String,String>,isLive:Boolean) =
-        sourceFactory(headers).createMediaSource(buildMediaItem(url,isLive))
+    private fun buildMediaSource(url:String,headers:Map<String,String>,isLive:Boolean):androidx.media3.exoplayer.source.MediaSource {
+        activeHeaders=headers
+        val channel=currentChannel
+        val addon=isLive && (addonRequest!=null || channel?.tvgId?.startsWith("addon-")==true)
+        val forceHls=if(addon && !url.substringBefore('?').endsWith(".mpd",true))
+            com.nuvio.tv.live.addonHls(url,url in channel?.addonHlsUrls.orEmpty()) xor (url in switchedFormat)
+            else null
+        return sourceFactory(headers,if(addon) url else null).createMediaSource(buildMediaItem(url,isLive,forceHls))
+    }
 
-    private fun sourceFactory(headers:Map<String,String>) =
-        DefaultMediaSourceFactory(
-            OkHttpDataSource.Factory(http)
-                .setUserAgent(headers["User-Agent"] ?: "Eclipse TV")
-                .setDefaultRequestProperties(headers.filterKeys { it != "User-Agent" })
-
+    private fun sourceFactory(headers:Map<String,String>, addonUrl:String?=null):DefaultMediaSourceFactory {
+        val addon = addonUrl != null
+        val transport = when {
+            !addon -> http
+            headers.keys.all { it.equals("User-Agent",true) } -> addonHttp
+            else -> addonTransport(http,addonUrl)
+        }
+        val agent=headers.entries.firstOrNull { it.key.equals("User-Agent",true) }?.value
+            ?: if (addon) PlayerMediaSourceFactory.DEFAULT_USER_AGENT else "Eclipse TV"
+        return DefaultMediaSourceFactory(
+            OkHttpDataSource.Factory(transport)
+                .setUserAgent(agent)
+                .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent",true) })
         )
+    }
 
     // Metadata only. A single short-lived request at a time, never a second decoder.
     private val checked = android.util.LruCache<String,Pair<Long,String>>(96)
-    suspend fun checkFeed(url:String,headers:Map<String,String>):String {
+    suspend fun checkFeed(url:String,headers:Map<String,String>,addon:Boolean=false):String {
         if(url==activeUrl && _state.value.isPlaying){
             val f=player?.videoFormat
             return if(f==null)"Playing" else quality(f)
@@ -364,7 +514,7 @@ class LiveTvPlaybackController @Inject constructor(
         val label=try {
             kotlinx.coroutines.withTimeoutOrNull(4500) {
                 androidx.media3.exoplayer.MetadataRetriever.Builder(context,buildMediaItem(url,true))
-                    .setMediaSourceFactory(sourceFactory(headers)).build().use { retriever ->
+                    .setMediaSourceFactory(sourceFactory(headers,if(addon) url else null)).build().use { retriever ->
                         val future=retriever.retrieveTrackGroups()
                         try {
                             while(!future.isDone)delay(100)
@@ -385,10 +535,12 @@ class LiveTvPlaybackController @Inject constructor(
         (if(f.height>0)"${f.height}p" else "Available")+
             (if(f.frameRate>0)" · ${kotlin.math.round(f.frameRate).toInt()} fps" else "")
 
-    private fun buildMediaItem(url: String, isLive: Boolean): MediaItem {
+    private fun buildMediaItem(url: String, isLive: Boolean, forceHls:Boolean?=null): MediaItem {
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
         val lower = url.lowercase().substringBefore('?')
         when {
+            forceHls==true -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            forceHls==false -> builder.setMimeType(MimeTypes.VIDEO_MP2T)
             lower.endsWith(".m3u8") || lower.contains("/hls/") || lower.contains("m3u8") -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             lower.endsWith(".mpd") -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
             lower.endsWith(".ts") -> builder.setMimeType(MimeTypes.VIDEO_MP2T)
@@ -404,6 +556,7 @@ class LiveTvPlaybackController @Inject constructor(
     fun close() { scope.cancel(); release() }
 
     private fun release() {
+        clearAddon()
         steadyJob?.cancel()
         stallJob?.cancel()
         reconnectJob?.cancel()

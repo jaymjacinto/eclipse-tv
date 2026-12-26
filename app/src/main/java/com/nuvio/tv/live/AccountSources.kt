@@ -16,7 +16,8 @@ import okio.ByteString.Companion.toByteString
 // nor the baseline belongs to a style snapshot, diagnostic report or saved UI state.
 @Serializable
 internal data class SourceBook(val local:List<Source>, val baseline:List<Source> = emptyList(),
-                               val code:String="",val established:Boolean=false) {
+                               val code:String="",val established:Boolean=false,
+                               val confirmedClear:Boolean=false) {
     override fun toString()="Protected TV sources"
 }
 

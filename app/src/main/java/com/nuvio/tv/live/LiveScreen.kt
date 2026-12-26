@@ -37,9 +37,18 @@ internal fun LiveScreen(settings: () -> Unit) {
         DisposableEffect(vm) {
             onDispose { tv.fullscreen=false; vm.playback.close() }
         }
-        if (tv.fullscreen) {
+        var multi by remember { mutableStateOf<com.nuvio.tv.livetv.model.LiveChannel?>(null) }
+        val original=multi
+        if (tv.fullscreen && original!=null) {
+            com.nuvio.tv.livetv.sports.LiveMulti(vm,original) { chosen ->
+                multi=null
+                val resumed=vm.channelByKey(chosen?.key ?: original.key)
+                if(resumed!=null) vm.preview(resumed) else tv.fullscreen=false
+            }
+        } else if (tv.fullscreen) {
             BackHandler { tv.fullscreen=false }
-            LiveTvPlayerScreen(onBack={ tv.fullscreen=false },viewModel=vm)
+            LiveTvPlayerScreen(onBack={ tv.fullscreen=false },viewModel=vm,
+                onMulti={ channel -> multi=channel;vm.playback.stop() })
         } else {
             Box(Modifier.fillMaxSize().background(ocean).padding(top=55.dp)) {
                 LiveTvGuideScreen(onOpenFullscreen={tv.fullscreen=true},

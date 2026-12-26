@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.eclipseGlass
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -86,11 +87,11 @@ internal fun CinematicDiscover(
                 settled = preview
             }
             Crossfade(settled, Modifier.fillMaxHeight().fillMaxWidth(.46f),
-                animationSpec = tween(155), label = "Discover artwork") { DiscoverFeature(it, metadata) }
+                animationSpec = tween(com.nuvio.tv.ui.screens.home.Look.duration(155)), label = "Discover artwork") { DiscoverFeature(it, metadata) }
         }
         Column(Modifier.fillMaxWidth(.58f).fillMaxHeight().align(Alignment.CenterEnd)
             .padding(top = 59.dp, end = 18.dp, bottom = 9.dp)) {
-            Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().height(48.dp).eclipseGlass(RoundedCornerShape(16.dp),opacity=.58f).padding(horizontal=6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 BrowsePicker(stringResource(R.string.discover_filter_catalog),
                     catalog?.catalogName ?: stringResource(R.string.discover_select_catalog),
@@ -106,7 +107,7 @@ internal fun CinematicDiscover(
                     BrowsePicker(stringResource(R.string.discover_filter_genre),
                         genre?.let { localizedGenreLabel(it) } ?: stringResource(R.string.browse_filters),
                         listOf("" to default) + genres.map { it to localizedGenreLabel(it) },
-                        genre.orEmpty(), Modifier.widthIn(max = 145.dp).background(Color.White.copy(.07f), RoundedCornerShape(8.dp)),
+                        genre.orEmpty(), Modifier.widthIn(max = 145.dp),
                         Icons.Default.Tune) { onSelectGenre(it.ifBlank { null }) }
                 }
             }

@@ -12,6 +12,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import androidx.tv.material3.Text
+import com.nuvio.tv.live.LocalLive
+import com.nuvio.tv.live.Line
+import com.nuvio.tv.live.LiveSwitch
+import com.nuvio.tv.live.Panel
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
@@ -23,7 +27,7 @@ internal fun EclipseSyncDialog(close: () -> Unit) {
     val profiles by LocalEclipseCloud.current.profiles.collectAsState()
     val name = profiles.firstOrNull { it.id == style.id }?.name?.takeIf { it.isNotBlank() }
         ?: "Profile ${style.id}"
-    key(style) { SyncPanel(style, name, close) }
+    key(style) { SyncHome(style,name,close) }
 }
 
 @Composable
@@ -72,34 +76,22 @@ private fun SyncPanel(style: EclipseStyle, name: String, close: () -> Unit) {
     }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.width(788.dp).padding(vertical = 12.dp)
-            .background(Color(0xff141417),RoundedCornerShape(20.dp))
+            .eclipseGlass(RoundedCornerShape(20.dp),opacity=.98f)
             .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp,vertical = 17.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Eclipse Sync",fontWeight = FontWeight.Bold,fontSize = 24.sp,color = Color.White)
+                Text("Appearance & layout",fontWeight = FontWeight.Bold,fontSize = 24.sp,color = Color.White)
                 Text(if (signedIn) "$name  ·  Profile ${style.id}" else "Guest",Modifier.weight(1f),
                     color = Lagoon,fontSize = 15.sp,maxLines = 1,overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 if (signedIn && action == null) {
                     EclipseChoice("Refresh") { if (!style.busy) scope.launch { service.inspect(style) } }
                 }
-                EclipseChoice(if (action == null) "Close" else "Back",if (signedIn) Modifier else Modifier.focusRequester(start)) { back() }
+                EclipseChoice(if (action == null) "Back" else "Back",if (signedIn) Modifier else Modifier.focusRequester(start)) { back() }
             }
             if (!signedIn) {
                 Text("Open Accounts → Account on the main profile to sign in. Use the same Nuvio account and profile on both TVs.",color = soft,fontSize = 16.sp)
             } else {
-                val source = when {
-                    copy?.code == null -> if (copy == null) "Checking backup" else "No backup"
-                    copy.current.isEmpty() -> "Older backup"
-                    copy.sender == style.tvCode || (copy.stamp != null && copy.stamp == prefs.getString("_sent",null)) -> "From this TV"
-                    copy.sender != null -> "From TV ${copy.sender}"
-                    else -> "Source unavailable"
-                }
-                val date = copy?.let { it.time ?: it.legacyTime }?.let {
-                    runCatching { DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT)
-                        .format(Date.from(java.time.OffsetDateTime.parse(it).toInstant())) }.getOrNull()
-                }
-                Text(listOfNotNull("This TV  ${style.tvCode}",source,date,copy?.code?.let { "Copy $it" }).joinToString("   ·   "),
-                    color = soft,fontSize = 13.sp,maxLines = 1)
+                Text("Select the appearance categories to sync with this profile.",color=soft,fontSize=14.sp)
                 if (action == null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SyncButton("Save to cloud","Use this TV’s settings on other TVs",
@@ -136,7 +128,6 @@ private fun SyncPanel(style: EclipseStyle, name: String, close: () -> Unit) {
                     }
                     var focused by remember { mutableStateOf(false) }
                     val ink = if (focused) Color.Black else if (included) Color.White else soft
-                    val fill = if (focused) Lagoon else if (included) Color(0xff2A2A2D) else Color(0xff1C1C1F)
                     val select = if (action != null) Modifier else Modifier.clickable {
                         if (!style.busy) {
                             prefs.edit().putBoolean("_sync_$part",!included).apply()
@@ -145,7 +136,7 @@ private fun SyncPanel(style: EclipseStyle, name: String, close: () -> Unit) {
                         }
                     }
                     Row(Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
-                        .background(fill,RoundedCornerShape(9.dp)).then(select)
+                        .eclipseGlass(RoundedCornerShape(9.dp),focused=focused,selected=included,solidFocus=true).then(select)
                         .padding(horizontal = 12.dp,vertical = 9.dp),verticalAlignment = Alignment.CenterVertically) {
                         SyncCell((if (included) "✓   " else "○   ") + part.title,.30f,ink)
                         SyncCell(part.preview(left),.26f,ink)
@@ -207,7 +198,7 @@ private fun RowScope.SyncCell(label: String, fraction: Float, ink: Color) {
 private fun SyncButton(title: String, detail: String, modifier: Modifier, click: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier.onFocusChanged { focused = it.isFocused }
-        .background(if (focused) Lagoon else Color(0xff323235),RoundedCornerShape(12.dp))
+        .eclipseGlass(RoundedCornerShape(12.dp),focused=focused,solidFocus=true)
         .clickable(onClick = click).padding(horizontal = 14.dp,vertical = 10.dp)) {
         Text(title,color = if (focused) Color.Black else Color.White,fontSize = 17.sp,fontWeight = FontWeight.Bold)
         Text(detail,color = if (focused) Color(0xff202023) else Color(0xffc1d3df),fontSize = 13.sp)
@@ -226,5 +217,103 @@ private fun SyncPart.preview(data: StyleValues): String {
         SyncPart.COLLECTIONS -> (data["layout"] ?: "AUTO").lowercase().replaceFirstChar { it.uppercase() } +
             " · " + listOf("Small","Medium","Large")[read("collection_banner",read("collection_scale",1))]
         SyncPart.MOTION -> NavStyle.entries[read("nav_style",1)].label + " · " + read("nav_opacity",86) + "%"
+    }
+}
+
+@Composable
+private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
+    val live=LocalLive.current
+    val service=LocalEclipseCloud.current
+    val prefs=style.prefs
+    val scope=rememberCoroutineScope()
+    val first=remember { FocusRequester() }
+    var detail by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    if(detail=="appearance") {
+        SyncPanel(style,name) { detail="" }
+        return
+    }
+    val sports=remember(style.revision) { prefs.getBoolean("hub_sync",true) }
+    val last=remember(style.syncRevision) { prefs.getLong("_last",0L) }
+    val soft=Color(0xffc5c5cb)
+    fun checkTime(time:Long)=if(time<=0L) "Awaiting first check" else
+        "Last verified "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(time))
+    fun state(on:Boolean,retry:Boolean,time:Long)=when {
+        !on -> "Off on this device"
+        retry -> "Retrying automatically · "+checkTime(time)
+        else -> checkTime(time)
+    }
+    Dialog(onDismissRequest=close, properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Column(Modifier.width(704.dp).padding(vertical=14.dp)
+            .eclipseGlass(RoundedCornerShape(20.dp),opacity=.98f)
+            .verticalScroll(rememberScrollState()).padding(21.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Text("Eclipse Sync",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
+                Text(if(style.account==null)"Guest" else name,Modifier.weight(1f),color=Lagoon,fontSize=16.sp,maxLines=1)
+                if(style.account!=null) EclipseChoice("Check now",Modifier.focusRequester(first)) {
+                    if(!live.linking) { live.requestSources();style.syncRequest++ }
+                }
+                EclipseChoice("Close",if(style.account==null)Modifier.focusRequester(first) else Modifier,action=close)
+            }
+            if(style.account==null) {
+                Text("Sign in under Accounts to restore your playlists and profile.",color=soft,fontSize=15.sp)
+            } else {
+                Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.lerp(Color(0xff242428),Lagoon,.09f),
+                    RoundedCornerShape(12.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    Text("Playlists, guides & sign-ins  ·  All profiles",color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold)
+                    Text(when {
+                        live.linking -> "Checking your account…"
+                        !live.ready && live.status.isNotBlank() -> live.status
+                        else -> live.sourceMessage.ifBlank { "Checking your sources…" }
+                    },color=Lagoon,fontSize=15.sp)
+                    Text(checkTime(live.lastSourceSync),color=soft,fontSize=12.sp)
+                }
+                Text("This profile",color=Lagoon,fontSize=15.sp,fontWeight=FontWeight.Bold)
+                LiveSwitch("Live TV · Favorites, guide & playback",live.autoSettingsSync,live::enableSettingsSync)
+                Text(state(live.autoSettingsSync,live.settingsPending,live.liveVerified),color=soft,fontSize=12.sp)
+                LiveSwitch("Sports · Follows, scores & layout",sports) { prefs.edit().putBoolean("hub_sync",it).apply() }
+                Text(state(sports,live.sportsPending,live.sportsVerified),color=soft,fontSize=12.sp)
+                Line("Appearance, Home, Collections & navigation",if(style.enabled())"On   ›" else "Off   ›"){detail="appearance"}
+                Text(if(style.busy)"Checking appearance…" else if(style.enabled() && !style.verified && style.message.isNotBlank())
+                    style.message else state(style.enabled(),false,last),color=soft,fontSize=12.sp)
+                Text("Live TV and Sports tab visibility stays on this device.",color=soft,fontSize=13.sp)
+                Line("Manage Live TV preferences","Advanced   ›") { if(!saving) detail="preferences" }
+                if(note.isNotEmpty()) Text(note,color=Lagoon,fontSize=14.sp)
+            }
+        }
+        LaunchedEffect(Unit){ first.requestFocus() }
+    }
+    if(detail=="preferences") {
+        Panel("Live TV preferences",{detail=""}) {
+            Text("Only favorites, guide and playback settings change. Playlists and sign-ins sync automatically.",color=soft,fontSize=14.sp)
+            Line("Cancel","") { detail="" }
+            Line("Save preferences") { detail="save" }
+            Line("Restore preferences") { detail="restore" }
+        }
+    } else if(detail=="save" || detail=="restore") {
+        val upload=detail=="save"
+        Panel(if(upload)"Replace cloud preferences?" else "Replace local preferences?",{detail=""}) {
+            Line("Cancel","") { detail="" }
+            Line("Confirm","") {
+                val original=live.options
+                detail=""
+                saving=true
+                note="Checking preferences…"
+                scope.launch {
+                    try {
+                        val result=service.livePreferences(style,original.takeIf { upload })
+                        check(live.options==original)
+                        if(!upload) live.change(result)
+                        live.liveVerified=System.currentTimeMillis()
+                        prefs.edit().putLong("_liveVerified",live.liveVerified).apply()
+                        note=if(upload)"Live TV preferences saved." else "Live TV preferences restored."
+                    } catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(_:NoSuchElementException){note="No saved Live TV preferences yet."}
+                    catch(_:Exception){note="Could not verify preferences. Check your account and try again."}
+                    finally {saving=false}
+                }
+            }
+        }
     }
 }

@@ -1,0 +1,178 @@
+# Eclipse Sports Hub preview 17 · source snapshot
+
+This private Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Public guide for Live TV add-ons
+
+This CI test build is version 1.3.1-sportshub.17 (1180) and uses a separate application ID, `tv.eclipse.preview.sportshub.test17`. Keep Preview 16 installed. CI signs this build with a disposable debug key. Rebuilds with another key require a separate install or removal of just the test app. The workflow uses the project's test configuration without private service settings or release signing keys. Integrations requiring the custom metadata relay and optional tracker client IDs may be unavailable.
+
+Open **Settings → Live TV → Sources → Public guide**. Automatic uses up to two supported regions with the most add-on channels. Eclipse checks channel and catalog labels first and uses the TV country for unmarked channels. A specific region restricts the lookup and supplies the default for unmarked channels. Off stops these downloads and removes the automatic layer. The choice is local to this profile on this TV.
+
+Eclipse uses the [EPGShare01 directory](https://epgshare01.online/epgshare01/) for the United States (US2), United Kingdom (UK1), Canada (CA2) and Australia (AU1). The project does not bundle or redistribute any schedules. Use the service for lawful viewing and review availability and service terms before a public rollout. The US2 file has national networks and limited local coverage. No listing is guaranteed.
+
+Manual assignments take precedence. Otherwise the order is native add-on schedules, configured guides, then public listings for uncovered time. The public layer applies only to add-on channels. The app downloads regional files in sequence with a 192 MiB decompressed limit each. It checks encrypted local pages first and normally reuses them for 12 hours. A failed download leaves valid saved listings available. Checking or changing this option never adds a playlist to account sync.
+
+### Check on a TV after building
+
+1. Use a test profile with Live TV enabled, installed TV add-ons enabled and no configured IPTV or XMLTV source. Do not delete a synced playlist to run this check.
+2. Open Sources. Confirm the native and public counts are separate. If the native count is zero, the **All guides** count can still increase. Wait for **US updated** or **US saved guide**. Compare A&E, ACC Network and ESPN with actual programs. Verify ESPN2 and West feeds separately.
+3. Choose **Off**. Check that the extra listings clear and tuning still works. Restore **Automatic** and check that the saved guide returns. Repeat with a manual assignment and a configured guide. Confirm those programs remain in place.
+4. With the add-on catalog still accessible, test a failed guide download against a populated cache. Check for a saved-guide status. Verify no program stays on past its end time.
+
+On Preview 16 the same US guide can be tried manually under **Settings → Live TV → Sources → XMLTV guides → Add**. Save `https://epgshare01.online/epgshare01/epg_ripper_US2.xml.gz` as a guide. This older version may require assigning channels individually. A manually added guide can sync to other installations. Preview 17 skips downloading the same URL twice.
+
+### Verification status
+
+The standalone matcher passed the fixture checks and the same checks with the 793 published US2 station IDs on December 26, 2026. The repeated 1,140 lookups exercise ESPN and ESPN2 and do not measure real coverage. To reproduce the fixture check with a JDK from this directory, run
+
+```sh
+mkdir -p build/region-check
+javac -d build/region-check app/src/main/java/com/nuvio/tv/live/RegionalGuide.java qa/RegionalGuideCheck.java
+java -cp build/region-check com.nuvio.tv.live.RegionalGuideCheck
+```
+
+The Gradle wrapper could not download Gradle 8.13 in the preparation workspace. Android compilation, the new PublicGuideTest integration tests, device performance and live schedule retrieval remain unverified. Run the build and tests below using the existing preview environment before installation.
+
+## Checking the PenguPlay guide in Preview 16
+
+Under **Settings → Live TV → Sources**, turn on **Use installed TV add-ons**. Select **Refresh add-ons** and wait for the update to finish. Leave other IPTV sources disconnected for an isolated test. There is no need to remove existing playlists to use the feature.
+
+- **PenguPlay native guide** counts current programs from the installed add-on, including its saved schedules and channel metadata. **All guides** can also include matching XMLTV schedules.
+- The page report counts successful catalog requests, including empty pages. It compares distinct channel IDs with usable program times to imported rows. A match can be for a later program. It excludes the separate channel detail requests and cached results.
+- If the report says **No program times returned**, open a channel in the guide and pause there. Check the individual channel message in Sources. If both are empty, the responses Eclipse read contained no times it could display. An HTTP error or unmatched IDs calls for a different investigation. Share the status lines only, keeping installation URLs and credentials private.
+
+Eclipse checks the configured PenguPlay manifest, tries daily TV catalogs even when saved guide hints are missing, and looks for inline schedules if a daily request finds nothing. It can sample channel metadata even when unlisted rows are hidden. The [Stremio EPG protocol](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/epg.md) requires real program times. Eclipse never fills blank slots with invented times. The included PenguNativeTest uses simulated HTTP responses for eight catalogs and 1,140 channels. It does not certify current coverage on any account.
+
+## Checking a Live TV add-on in Preview 15
+
+Preview 15 keeps completed channel lookups when focus moves or the side panel opens. Only completed requests start the two-minute cooldown. Unfinished channels remain eligible for lookup on the next visit. The player and source selection are unchanged.
+
+Under Live TV add-ons, **Later only** means a schedule starts in the future with no program at the current time. **No current or upcoming listing** includes channels with no usable schedule, expired listings, failed requests and channels whose individual schedules have yet to load. These counts cover all installed TV add-ons. The channel-specific message reports the most recent focused lookup. It distinguishes future or expired schedules, missing or unusable times and network errors.
+
+Under Settings → Live TV → Sources → Live TV add-ons, **On now** counts installed add-on channels with a current program. It includes matching XMLTV listings. Refresh add-ons once and wait for Updating to disappear. Check a channel near the end of a large group. If it is still blank, pause on it and check the last lookup message in Sources.
+
+Preview 14 reads the native EPG flag and still supports catalogs that advertise only the date parameter. A short page no longer ends a download. The reader stops at an empty or repeated page, with bounds of 2,000 distinct channels per catalog and 10,000 imported add-on channels overall. Catalog and schedule requests have separate time limits. A transient schedule failure gets one retry. Successful pages remain available even if a later page fails.
+
+Current schedules arrive before next-day schedules. Eclipse reuses valid program times and titles from an encrypted, profile-specific snapshot after the installed channel list loads. The snapshot excludes stream links and program artwork. Changing the configured add-on URL invalidates its cached listings.
+
+1. Sign in to the same account and profile. Go to Settings → Live TV, enable Show Live TV and open Sources. Turn on Use installed TV add-ons. Refresh add-ons reloads the channel catalog and schedule.
+2. In Live TV, press Left to open groups, choose the provider group, then choose a channel. A missing listing does not prevent playback. Check playback separately from the schedule.
+3. For comparison, go to Discover → Type → TV and choose the provider's catalog. Check the name of the add-on beneath the catalog or on its detail page. Try the same channel. Share only the error text or HTTP status, without private URLs or account information.
+
+Preview 13 follows temporary redirects between HTTP and HTTPS for resolved TV add-on streams and Sports stream checks. The destination controls the transport. HTTP traffic is unencrypted. TLS verification remains enabled for HTTPS. Requests to a different origin omit cookies, authorization and custom credentials. This change leaves regular IPTV network settings unchanged.
+
+If catalog listings are missing, pause on a channel in the guide. Eclipse checks the channel and up to eleven other visible channels, two requests at a time. The last lookup status appears in Settings → Live TV → Sources → Live TV add-ons. Refresh add-ons clears the lookup cooldown. If the provider supplies no times, a matching XMLTV source can still supply the schedule.
+
+A TV catalog declaring the date parameter can supply [native program listings](https://github.com/Stremio/stremio-addon-sdk/blob/master/docs/epg.md). The app requests today and tomorrow in UTC, merges midnight overlaps and refreshes schedules hourly while active. A manual XMLTV match takes priority. The add-on may only provide schedules for some channels. Dated catalogs are loaded separately from tuning.
+
+Add-on playback uses the same default user agent, IPv4 preference and HTTP/1.1 transport as Discover. It keeps supported request headers, uses playlist format hints and can switch between HLS and progressive playback after a parsing error. With reconnect enabled the player can request a replacement link after exhausting alternatives. HTTP and format errors are displayed without the stream URL.
+
+## Sports navigation
+
+Preview 11 puts the four pages and four actions on one row. The underline marks the active page while focus moves. Choose More for Recent channels, Spoiler-free and Sports settings. Edit the league list beside the sport filters, even on days without games.
+
+Schedule groups the league, status and game clock on the left of each matchup. Following pairs a stacked scoreboard with broadcast information. Use Left and Right to cycle featured events. Preview 10's matching, player and sync logic are unchanged.
+
+## Glass and navigation
+
+Preview 10 uses accent-tinted gradients and fine highlights on controls. The guide cells and posters stay clear. The dashboard pairs Appearance with Home & Collections, then Playback with Live TV. Accounts, Connections and System share the bottom row for unrestricted profiles. Quick settings still provides Frame check. In the live player, seek and live controls precede Multiview and channel tools. Use Settings → Live TV to enable Live TV and Sports on a fresh install.
+
+## Faster startup and navigation
+
+Home now reveals a usable layout as soon as a catalog, collection, hero or Continue Watching section is available. Other sources can finish in the background. An empty account still has an initialization grace period. Home no longer plays an extra slide and fade after startup. Modern Home requests visible catalog rows before prefetching up to two more rows.
+
+Browsing motion controls the main navigation fade and Settings tile focus. Normal uses a 150 ms page fade and Fast uses 75 ms. Off skips the page fade. Automatic stream-to-player handoff stays immediate. The outgoing Live TV screen skips its exit fade to avoid retaining the preview during the next screen.
+
+The guide assignment picker filters and sorts XMLTV channels in the background. Sports reuses region and playing-game results until their inputs change. Collections reuses measured row height during horizontal navigation.
+
+### Checking performance on a TV
+
+Use Quick settings → Frame check. For the next 30 seconds, switch between tabs, hold the remote through a long catalog, move between collection groups and scroll the guide. Repeat the same route on both builds using the same TV, profile, motion setting and sources. Compare the share within 16.7 ms and the 95th percentile frame time. Measure a fresh sign-in separately from revisiting cached content. Remote services, device decoding and the stream provider can still affect load times.
+
+## Profile picker and Live TV guide
+
+After QR sign-in, the default profile picker uses a dark gradient called Dusk. It replaces the old planet scene even when that choice comes back from sync. The corner wordmark remains. Other background choices and Collections are unchanged.
+
+In the guide, press Left on the current program, an empty current slot or a past program to open Categories. Right returns to the guide. From future listings, Left steps back one listing at a time until live. On catch-up channels, use the remote’s Rewind key to browse history.
+
+Settings now uses a dark gradient derived from each profile’s accent. Changing that accent updates the background throughout Settings.
+
+## Choosing a sports broadcast
+
+Open Sports → More → Sports settings or Settings → Live TV → Sports. Auto select source appears just below the section selector. Profiles with no saved playback choice start in manual mode. Existing Play immediately and Check streams first preferences keep automatic selection enabled.
+
+- **Off** opens the game page. Choose a channel under Your channels, then press OK.
+- **On** lets OK select the best eligible channel. Hold OK to choose a feed yourself. The Playback section also offers Check streams before playing, which can add a delay. Track checks can detect some unavailable feeds but cannot identify what is on screen.
+- The guide for the current minute takes priority over resolution and past viewing. A specific game assignment is respected when eligible. A next-event listing, a placeholder or a replay can remain visible for manual use without winning the automatic pick. If the guide has no reliable live choice, Eclipse can rescan the game and return to the channel list.
+- To check the behavior, try a game with an inactive PPV listing and a current listing naming both teams. Check the Best label, toggle automatic selection, try OK and hold OK, and verify the selection after reopening Sports. Actual availability depends on your provider, guide accuracy and stream access.
+
+## Check automatic recovery
+
+Leave the old installation closed for a clean test of an upgraded backup. Sign in on this preview and select the same profile. Visit Settings → Accounts → Eclipse Sync to see the last checks for account sources and profile preferences. Look for **Ready for sign-in** with the expected playlist and guide counts. No manual restore is required for an upgraded backup. The same dashboard is accessible from Live TV settings. Check now requests a fresh sync.
+
+Show Live TV and Show Sports are initially off and remain local. Turn them on under Settings → Live TV to see the tabs. Test one channel, a favorite, followed teams and the profile layout before changing anything in the old app. Source edits are shared with other signed-in profiles on this account. Removing the final source explicitly can clear it across devices.
+
+Changes to saved playlists and guides trigger a sync even during a phone session. Remote changes wait for an active source editor or download to finish. Empty local data by itself cannot confirm a last-source deletion. The app retries transient failures while active. Cloud checks require a working network and account session.
+
+## Live TV add-ons
+
+1. Under Settings → Home & Collections → Content & Discovery → Addons, install or enable a trusted add-on that offers a browsable TV channel catalog and direct HTTP(S) streams.
+2. Turn on Show Live TV. Under Live TV → Sources, leave **Use installed TV add-ons** on. Check the channel count or choose **Refresh add-ons**.
+3. Open the guide and choose a channel from the add-on’s group. A separate playlist is optional. For catalogs without native schedules, an XMLTV source can provide listings. If the guide hides unmatched channels, disable Hide unlisted channels to see them.
+
+The app reads catalogs for the active profile and resolves stream links at tune time. Add-on installation is separate from playlist backup. Search-only catalogs, torrent-only or external-player-only streams and on-demand catalogs are excluded. No channels or subscriptions are bundled. Catalog loading is capped at 32 catalogs, 10 pages and 2,000 channels per catalog, with a combined limit of 10,000 channels.
+
+## Eclipse Sync
+
+Sign in with the same Nuvio account and choose the same profile. Open Settings → Accounts → Eclipse Sync to review Colors & backgrounds, Home cards, Collections and Navigation & motion. Automatic sync starts on for signed-in profiles without a stored choice. Explicit opt-outs and skipped categories in that installation remain in effect. Guests do not sync. Manual Save and Restore remain available when auto sync is off.
+
+On the first merge, each existing cloud category takes priority. Missing categories are filled from this installation. If your preferred layout only exists in an older installation, check that installation’s cloud backup before starting the preview. Appearance sync pauses during the detailed comparison. Sports updates do not count as appearance changes.
+
+Live TV and Sports have independent controls. On the official account service, an encrypted source backup with a recovery key restores automatically after sign-in for all profiles. The app checks that it can retrieve the key before publishing the first backup. If account recovery is unavailable, existing sources stay on the device and the app retries when active. Allow the first sync to finish before removing an installation. Account recovery relies on the trusted Eclipse service.
+
+Older encrypted backups can lack an account recovery key. An installation with the original key must run online once to upgrade them. If the original key is lost and no account key was ever stored, the encrypted backup cannot be restored from sign-in alone. A new playlist needs to be entered if no backup exists.
+
+## Sports
+
+1. In Settings → Live TV, turn on Show Sports. Turn on Show Live TV to watch channels. Both tabs start off on a fresh install and their visibility stays local to each profile on each device. The Sports settings section follows Guide & display. Go to Sports → Schedule. Press Up from the first row to return to navigation. Select a live game to choose a channel. Turn on Auto select source to start watching with OK and hold OK for details. Live now lists live games with followed teams first. More → Spoiler-free hides scores. More → Recent channels keeps up to 12 channel identifiers hashed on the active profile and only offers channels currently available to it.
+2. Choose Follow to search for a team or league, or use Follow a name for guide keywords. Following collects your choices. Automatic startup switches to Following once you have favorites. In Settings you can choose a fixed start page and change tab order.
+3. To watch, enable Live TV and connect a compatible TV add-on or a playlist with guide data. The same channel can have several streams. If playback fails with reconnect enabled, Eclipse tries unused alternatives and then other eligible matches for the live game within a limited retry budget. An archive from the provider can enable From start. There is no recording or DVR.
+4. Look for Game in the full-screen player for a matched live event. Stats and other panels depend on coverage. Press OK to show controls and choose Multiview in either live player. The current channel is selected when available. Pick another channel and select Watch. Or open Sports → Multiview to start with an empty selection. Use Channels even if the guide has no matched games. Press OK on a tile for sound. Full screen opens the tile with audio. Back edits the selection. When two games share a stream, Eclipse looks for a different eligible broadcast. Close returns to the original live channel when available, or to Sports if you started there. Opening the selector stops the original stream. Catch-up does not offer Multiview. The limit is two on low-memory devices and four otherwise. Each tile needs a separate stream and decoder. Provider and hardware limits can be lower.
+5. Use Sports → More → Sports settings or Settings → Live TV → Sports for layout, channel selection, playback, scores, alerts and profile sync. Show Sports controls the tab. A sports-only playlist is excluded from the regular guide.
+6. Highlighting a search field leaves the keyboard closed. Press OK to type.
+
+## Integration changes
+
+The Eclipse schedule, accent colors, scoreboard cards, follow actions, settings and Multiview use the existing profile and Live TV session. The implementation adapts upstream sports models, score sources, matching, team selection and event details. See app/src/main/java/com/nuvio/tv/livetv/sports, values/sports_port.xml and the matching tests.
+
+- The guide adapter shares duplicate listings and refreshes the channel index off the main thread. Player retries stay within one budget. Multiview stops the preview, uses smaller buffers and releases its players on exit.
+- Signed-in profiles automatically sync portable Live TV preferences (eclipse_live_prefs_1) and Sports preferences (eclipse_sports_2 with migration from eclipse_sports_1). Use the same profile on each TV. Source sync is separate. Sports sync includes follows, display options, tab order, shortcuts and hashed sports-only source IDs. It excludes provider credentials, API keys, team logo URLs, stream checks and individual reminders. The Live TV and Sports visibility switches remain local. Use a test account to avoid syncing changes to your usual one.
+- Open Settings → Live TV → Eclipse Sync to manage Live TV preference sync. Sports has its own sync control. Changes are reconciled while the app is active. Local preferences remain available offline. Check both devices with a real account before distributing a release.
+- Sports alerts and reminders run during the Sports session, including its player. Do not rely on background notifications. Live scores, logos, highlights, archives and streams depend on region, feeds and provider access. No playlist, sports subscription or screenshot fixtures are bundled.
+- This preview has no production signing material. Do not publish it as a regular Eclipse update.
+
+## Building
+
+Use the Android toolchain specified by the project and the checked-in Gradle wrapper. Set up local.properties using local.example.properties and your own service configuration. The local build configuration, signing keys and build outputs are excluded from the source archive.
+
+```sh
+CI_USE_DEBUG_SIGNING=true ./gradlew -PeclipseUiPreview=true -PeclipseUniversalOnly=true :app:assembleFullRelease -x :app:lintVitalFullRelease
+CI_USE_DEBUG_SIGNING=true ./gradlew -PeclipseUiPreview=true -PeclipseUniversalOnly=true :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.EclipseSyncDefaultsTest' --tests 'com.nuvio.tv.live.*' --tests 'com.nuvio.tv.livetv.*' --tests 'com.nuvio.tv.ui.screens.home.*' --tests 'com.nuvio.tv.ui.screens.collection.*' --tests 'com.nuvio.tv.ui.screens.settings.*' --tests 'com.nuvio.tv.ui.navigation.*' --tests 'com.nuvio.tv.ui.components.StartupLoadingPolicyTest'
+```
+
+The unit tests exercise guide integration, channel selection, scoring feeds with fixtures, follows, and the existing Live TV code. Use a physical TV and your own playlist to check remote control behavior, smoothness and actual playback.
+
+The separate EclipseSignInChecks.kt fixture runs under Robolectric with JUnit 4 and MockK. It uses simulated authentication, account recovery, device key storage and cloud storage. It checks a signed-out session, a temporary recovery outage, a guide with only an add-on, first restore with both tabs hidden, automatic uploads during an open source editor, preference edits, appearance opt-out, a second profile and a fresh install. Use worker/check-sync.mjs for the separate Worker checks with a simulated identity.
+
+The separate EclipseSourceSwitchChecks.kt fixture runs with JUnit 4, Robolectric 4.16.1, SDK 34, native graphics and the preview Android resources. It opens the Sports panel, presses Down and OK, checks the saved playback choice and verifies that a second OK restores manual selection. SportsTuneTest exercises the game matcher with an in-memory Spurs–Knicks guide and placeholder feeds.
+
+PerfCheck.kt is a standalone JUnit 4 fixture for Robolectric 4.16.1 with native graphics, SDK 34 and the preview's merged Android resources. Compile it with the Compose plugin as a friend of the release Kotlin classes. It exercises D-pad selection across the eight tabs and counts accesses to the input channel list on the UI thread while the real assignment panel opens and changes its selection. It uses 10,000 synthetic entries sorted in reverse order. These counts measure list reads, not wall-clock time or frame rate.
+
+## Checking the Sports toolbar
+
+Compile the Kotlin files in preview-checks together as friends of the app classes, with the same Compose plugin and Robolectric setup as PerfCheck.kt. Run com.nuvio.tv.Capture with JUnit 4. The fixture uses sample games and the app's real controls. It captures a TV layout at 1920 × 1080, sends remote Left, Right and OK events and checks each action in order. It does not connect to a provider. Set JVM properties capture.dir and mode to choose the output folder and image basename.
+
+
+## Checking the Live TV player
+
+Run com.nuvio.tv.AddonCheck in its own JUnit process with the preview-checks configuration. It uses the real Media3 source factory and a test player to simulate a container error, an HTTP failure and a missing link. It never contacts a provider. Run AddonGuidePlaybackTest for native schedule parsing, XMLTV assignment priority, channel identity, stream hints and header handling.

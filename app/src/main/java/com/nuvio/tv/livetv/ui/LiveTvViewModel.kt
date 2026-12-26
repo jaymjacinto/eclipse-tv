@@ -38,7 +38,7 @@ internal fun Channel.toLive(index:Int, cfg:Choices):LiveChannel {
     return LiveChannel(key,"local","Live TV",cfg.channelNames[key] ?: cfg.directory.channel(main.name),main.id,main.alias,
         logo,id,cfg.groupLabel(id),numberAt(index,cfg),
         main.url,main.headers,sources.drop(1).map { it.url to it.headers },
-        logoBackups=sources.mapNotNull { it.logo }.filter { it!=logo }.distinct().take(3),
+        catchup=main.archive,logoBackups=sources.mapNotNull { it.logo }.filter { it!=logo }.distinct().take(3),
         stationId=station?.id,guideName=station?.name)
 }
 internal fun Channel.numberAt(index:Int, cfg:Choices) =
@@ -170,7 +170,7 @@ internal class Listings(private val all: Group?) {
 }
 
 internal class LiveTvViewModel(context:Context,private val store:LiveStore,private val scope:CoroutineScope) {
-    val playback=LiveTvPlaybackController(context)
+    val playback=LiveTvPlaybackController(context).apply { resolveAddon=store::resolveAddon }
     val playbackState=playback.state
     val now=MutableStateFlow(System.currentTimeMillis())
     private var selected by mutableStateOf(if(store.options.rememberGroup) store.lastGroup else "all")
@@ -192,7 +192,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         favorites=cfg.favorites,recent=store.recent,lastChannelKey=store.recent.firstOrNull(),
         previousChannelKey=store.recent.getOrNull(1),lastGroupId=selected,
         epgOverrides=cfg.matches.mapValues { EpgAssignment("guide",it.value) }) }
-    val status=observe { LiveTvStatus(store.busy && store.directory.isEmpty(),store.status.ifBlank{null}) }
+    val status=observe { LiveTvStatus((store.busy || store.addonLoading) && store.directory.isEmpty(),store.status.ifBlank{null}) }
     val programs=snapshotFlow{all}.map{Listings(it)}.stateIn(scope,SharingStarted.Eagerly,Listings(all))
     val epgSources=snapshotFlow { store.stations }.mapLatest { stations ->
         withContext(Dispatchers.Default) {
@@ -231,7 +231,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         LiveTvUiState(items,
             if(isSearch) selected else group?.key ?: "all",
             if(isSearch) search else if(group===all) full else group?.let {ChannelRows(it,cfg,offset)} ?: emptyList(),
-            full,!store.ready || store.sources.any{!it.onlyGuide},query,
+            full,!store.ready || store.hasChannels || store.addonLoading,query,
             order,custom,fallback)
     }
     init {

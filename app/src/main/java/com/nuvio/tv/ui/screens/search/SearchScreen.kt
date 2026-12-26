@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.eclipseGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
 
@@ -1316,12 +1317,16 @@ private fun SearchInputField(
             Spacer(modifier = Modifier.width(NuvioTheme.spacing.md))
         }
 
+        val entry = com.nuvio.tv.rememberOkSearch()
         OutlinedTextField(
+            readOnly = !entry.editing,
             value = query,
             onValueChange = onQueryChanged,
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(searchFocusRequester)
+                .eclipseGlass(RoundedCornerShape(NuvioTheme.radii.xl),focused=entry.editing)
+                .then(entry.keys)
                 .focusProperties {
                     canFocus = isScreenActive
                 }
@@ -1369,6 +1374,7 @@ private fun SearchInputField(
              ),
             keyboardActions = KeyboardActions(
                 onDone = {
+                    entry.finish()
                     onSubmit()
                     keyboardController?.hide()
                 }
@@ -1385,8 +1391,8 @@ private fun SearchInputField(
                 textDirection = TextDirection.Content
             ),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = NuvioTheme.colors.BackgroundCard,
-                unfocusedContainerColor = NuvioTheme.colors.BackgroundCard,
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
                 focusedIndicatorColor = NuvioTheme.colors.FocusRing,
                 unfocusedIndicatorColor = NuvioTheme.colors.Border,
                 focusedTextColor = NuvioTheme.colors.TextPrimary,

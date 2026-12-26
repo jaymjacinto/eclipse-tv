@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -44,7 +45,7 @@ internal fun LibraryRail(
 ) {
     val content = LocalContentFocusRequester.current
     val control = Modifier.fillMaxWidth()
-    Column(Modifier.width(if (compact) 40.dp else 174.dp).fillMaxHeight()) {
+    Column(Modifier.width(if (compact) 48.dp else 182.dp).fillMaxHeight().eclipseGlass(androidx.compose.foundation.shape.RoundedCornerShape(16.dp),opacity=.52f).padding(horizontal=5.dp)) {
         Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!compact) Text(stringResource(R.string.library_title), Modifier.weight(1f).padding(start = 7.dp),
                 color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -52,7 +53,7 @@ internal fun LibraryRail(
                 .then(if (content != FocusRequester.Default) Modifier.focusRequester(content) else Modifier),
                 Icons.Outlined.Menu, iconOnly = true, onClick = onToggle)
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(modes, key = { "mode:$it" }) { tab ->
                 val (name, icon) = when (tab) {
                     LibraryViewMode.Saved -> R.string.library_source_saved to Icons.Outlined.BookmarkBorder
@@ -64,7 +65,7 @@ internal fun LibraryRail(
                     LibraryViewMode.Cloud -> state.cloudLibrary.items.size.takeIf { state.cloudLibrary.isLoaded && state.cloudLibrary.hasConnectedProvider }
                     LibraryViewMode.Servers -> null
                 }
-                BrowseButton(stringResource(name), control, icon, active = mode == tab && tab != LibraryViewMode.Saved,
+                BrowseButton(stringResource(name), control, icon, active = mode == tab,
                     iconOnly = compact, count = count) { onMode(tab) }
             }
             if (!compact) item { RailLabel(R.string.browse_quick) }

@@ -101,7 +101,10 @@ internal class LiveCache(context:Context, profile:String) {
         if(file.exists()) open().use { db ->
             val dead=mutableListOf<String>()
             db.rawQuery("SELECT DISTINCT feed FROM pages",null).use { c ->
-                while(c.moveToNext()) if(c.getString(0) !in keep) dead.add(c.getString(0))
+                while(c.moveToNext()) {
+                    val id=c.getString(0)
+                    if(id!=ADDON_GUIDE_PAGE && !id.startsWith(PUBLIC_PAGE) && id !in keep) dead.add(id)
+                }
             }
             dead.forEach { db.delete("pages","feed=?",arrayOf(it)) }
         }

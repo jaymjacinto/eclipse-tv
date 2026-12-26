@@ -142,6 +142,83 @@ class EclipseCloud @Inject constructor(
         check(pull(style,SOURCES)?.settingsJson==doc)
     }
 
+    internal suspend fun syncSports(style:EclipseStyle, tv:com.nuvio.tv.live.LiveStore) = withContext(Dispatchers.IO) {
+        val p=style.prefs
+        val platform="eclipse_sports_2"
+        fun layout()=TvPreferences.layout(TvPreferences.layoutDefaults.mapValues { (key,default) ->
+            p.getString(key,default) ?: default
+        },tv.sportsOnlyIds)
+        val remote=pull(style,platform)
+        val before=remote?.settingsJson
+        val old=p.getString("hub_base_v2",null)?.let {Json.parseToJsonElement(it).jsonObject}
+        val legacy=if(remote==null && old==null)
+            pull(style,"eclipse_sports_1")?.settingsJson else null
+        val there=before?.getValue("sports")?.let { SportsSync.parse(it.toString()) }
+            ?: legacy?.let { SportsSync.parse(it.toString()) }
+        val previous=old?.getValue("sports")?.let { SportsSync.parse(it.toString()) }
+        val (mine,settings)=synchronized(p) {p.getString("hub_follows",null) to p.getString("hub_config",null)}
+        val here=SportsSync.snapshot(mine,settings)
+        val localLayout=layout()
+        val defaults=TvPreferences.layout(emptyMap(),emptySet())
+        val remoteLayout=before?.let { TvPreferences.validateLayout(it.getValue("layout").jsonObject) }
+        val mergedLayout=if(remoteLayout==null) localLayout else TvPreferences.validateLayout(
+            TvPreferences.combine(old?.get("layout") ?: defaults,localLayout,remoteLayout)!!.jsonObject)
+        val merged=SportsSync.merge(previous,here,there)
+        val doc=buildJsonObject {put("sports",merged);put("layout",mergedLayout)}
+        if(before==null && legacy==null && old==null && here==SportsSync.snapshot(null,null) && localLayout==defaults) {
+            return@withContext
+        }
+        if(!p.getBoolean("hub_sync",true))return@withContext
+        if(doc!=before){
+            require(doc.toString().length<=64000)
+            push(style,platform,doc,remote?.updatedAt)
+            check(pull(style,platform)?.settingsJson==doc)
+        }
+        withContext(Dispatchers.Main.immediate) {
+            checkSession(style)
+            synchronized(p) {
+                if(p.getBoolean("hub_sync",true) && mine==p.getString("hub_follows",null) &&
+                    settings==p.getString("hub_config",null) && layout()==localLayout) {
+                    if(merged!=here) SportsSync.applyLocal(p,merged,mine,settings)
+                    if(mergedLayout!=localLayout) {
+                        val edit=p.edit()
+                        TvPreferences.layoutDefaults.keys.forEach {edit.putString(it,mergedLayout.getValue(it).jsonPrimitive.content)}
+                        edit.apply()
+                        tv.applySportsOnly(mergedLayout.getValue("sportsOnly").jsonArray.map {it.jsonPrimitive.content}.toSet())
+                    }
+                    if(doc!=old)p.edit().putString("hub_base_v2",doc.toString()).apply()
+                }
+            }
+        }
+    }
+
+    internal suspend fun syncLiveOptions(style:EclipseStyle,tv:com.nuvio.tv.live.LiveStore)=withContext(Dispatchers.IO) {
+        val platform="eclipse_live_prefs_1"
+        val p=style.prefs
+        val saved=p.getString("live_options_base",null)
+        val base=saved?.let { TvPreferences.read(Json.parseToJsonElement(it).jsonObject) }
+        val local=tv.options
+        val before=pull(style,platform)
+        val remote=before?.settingsJson?.let { TvPreferences.read(it) }
+        if(remote==null && base==null && local==com.nuvio.tv.live.Choices())return@withContext
+        val merged=TvPreferences.merge(base,local,remote)
+        val doc=Json.encodeToJsonElement(merged).jsonObject
+        require(doc.toString().length<=64000)
+        if(tv.options!=local || !tv.autoSettingsSync)return@withContext
+        if(merged!=remote){
+            push(style,platform,doc,before?.updatedAt)
+            check(pull(style,platform)?.settingsJson==doc)
+        }
+        val encoded=doc.toString()
+        withContext(Dispatchers.Main.immediate){
+            checkSession(style)
+            if(tv.autoSettingsSync && tv.options==local && p.getString("live_options_base",null)==saved) {
+                if(merged!=local) tv.change(merged)
+                if(saved!=encoded) p.edit().putString("live_options_base",encoded).apply()
+            }
+        }
+    }
+
     internal suspend fun livePreferences(style: EclipseStyle, upload: com.nuvio.tv.live.Choices?): com.nuvio.tv.live.Choices {
         val platform = "eclipse_live_prefs_1"
         val before = pull(style,platform)
@@ -240,7 +317,6 @@ class EclipseCloud @Inject constructor(
             }
             val accepted = plan.accepted
             if (accepted.isEmpty()) {
-                prefs.edit().putBoolean("_checkedImport",true).apply()
                 style.message = "No backup for these categories. Save on the other TV first."
                 return
             }
@@ -325,29 +401,19 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     style.syncRevision
     val enabled = ready && account != null && style.enabled()
-    // On a new TV import once, read-only, without enabling background uploads.
-    // Local edits or a profile change during the request veto application of the result.
-    LaunchedEffect(style,ready) {
-        if (ready && account != null && !style.enabled() && !style.prefs.contains("_baseline") &&
-            !style.prefs.contains("_checkedImport") && style.changed == 0) {
-            service.sync(style,SyncAction.RESTORE)
-        }
-    }
+    // First merge restores existing cloud groups and seeds missing ones. An explicit
+    // opt-out stops all automatic style transfers, including the first restore.
     LaunchedEffect(style,enabled,lifecycle) {
         if (enabled) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            launch {
-                delay(1800)
-                while (isActive) {
-                    if (!style.reviewing) service.sync(style)
-                    delay(180000)
-                }
-            }
-            launch {
-                @OptIn(kotlinx.coroutines.FlowPreview::class)
-                snapshotFlow { style.changed }.drop(1).debounce(1800L).collect {
-                    while (style.busy) delay(250)
-                    if (!style.reviewing) service.sync(style)
-                }
+            val edits = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            launch { snapshotFlow { style.changed to style.syncRequest }.collect { edits.trySend(Unit) } }
+            while (isActive) {
+                withTimeoutOrNull(if(style.verified)180000L else 25000L) { edits.receive() }
+                delay(1800L)
+                // Keep pending edits while the comparison dialog is open.
+                snapshotFlow { !style.busy && !style.reviewing }.first { it }
+                while (edits.tryReceive().isSuccess) ensureActive()
+                if (style.enabled() && style.parts().isNotEmpty()) service.sync(style)
             }
         }
     }
@@ -358,14 +424,99 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
             // Conflate edits during a network call, then use a short delay to group
             // rapid local changes. Resume immediately when returning to the foreground.
             val changes=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-            launch { snapshotFlow { live.sourceRevision }.collect { changes.trySend(Unit) } }
+            launch { snapshotFlow { live.sourceRevision to style.syncRequest }.collect { changes.trySend(Unit) } }
             while(isActive) {
                 withTimeoutOrNull(live.sourcePollMs) { changes.receive() }
-                delay(750)
+                delay(200)
                 while(changes.tryReceive().isSuccess) { ensureActive() }
                 if(!live.ready) live.ensure(false)
                 live.syncSources(service)
             }
+        }
+    }
+    LaunchedEffect(live,ready,lifecycle,live.autoSettingsSync) {
+        if(ready && account!=null && live.autoSettingsSync) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val edits=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            launch { snapshotFlow { live.options to style.syncRequest }.drop(1).collect { edits.trySend(Unit) } }
+            while(isActive) {
+                try {
+                    service.syncLiveOptions(style,live)
+                    if(live.autoSettingsSync) {
+                        live.liveVerified=System.currentTimeMillis()
+                        style.prefs.edit().putLong("_liveVerified",live.liveVerified).apply()
+                    }
+                    live.settingsPending=false
+                } catch(c:CancellationException){throw c}
+                catch(_:Exception){live.settingsPending=true}
+                withTimeoutOrNull(if(live.settingsPending)15_000L else 90_000L){ edits.receive() }
+                delay(1700)
+                while(edits.tryReceive().isSuccess) ensureActive()
+            }
+        }
+    }
+    LaunchedEffect(style,ready,lifecycle) {
+        if(ready && account!=null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val signal=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+            val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k ->
+                if(k=="hub_follows" || k=="hub_config" || k=="hub_sync" || k in TvPreferences.layoutDefaults.keys) signal.trySend(Unit)
+            }
+            launch { snapshotFlow { live.sportsOnlyIds to style.syncRequest }.drop(1).collect {signal.trySend(Unit)} }
+            style.prefs.registerOnSharedPreferenceChangeListener(listener)
+            try {
+                while(isActive) {
+                    if (style.prefs.getBoolean("hub_sync",true)) {
+                        try {
+                            service.syncSports(style,live)
+                            live.sportsPending=false
+                            live.sportsVerified=System.currentTimeMillis()
+                            style.prefs.edit().putLong("_sportsVerified",live.sportsVerified).apply()
+                        } catch(c:CancellationException) { throw c }
+                        catch(_:Exception) { live.sportsPending=true }
+                    }
+                    withTimeoutOrNull(if(live.sportsPending)15_000L else 120_000L) { signal.receive() }
+                    delay(2000)
+                    while(signal.tryReceive().isSuccess) ensureActive()
+                }
+            } finally { style.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+    }
+    LaunchedEffect(live,ready,live.enabled,live.options.addonChannels,lifecycle) {
+        if(!ready || !live.enabled || !live.options.addonChannels) {
+            live.updateAddons(null,com.nuvio.tv.live.TvCatalogResult(emptyList(),0))
+            return@LaunchedEffect
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val deps=dagger.hilt.android.EntryPointAccessors.fromApplication(
+                context.applicationContext,com.nuvio.tv.livetv.sports.EclipseSportsDependencies::class.java)
+            val api=deps.liveApi()
+            combine(deps.addons().getInstalledAddons().distinctUntilChanged(),
+                snapshotFlow { live.addonRefresh }) { installed,_ -> installed }
+                .collectLatest { installed ->
+                    val rows=try {
+                        live.addonLoading=true
+                        com.nuvio.tv.live.LiveAddons.catalogs(api,installed)
+                    } finally { live.addonLoading=false }
+                    ensureActive()
+                    if(!live.enabled || !live.options.addonChannels)return@collectLatest
+                    live.updateAddons(api,rows)
+                    if(rows.entries.isNotEmpty()) {
+                        live.restoreAddonGuide(rows)
+                        coroutineScope {
+                            launch {
+                                snapshotFlow { live.publicGuideMode }.collectLatest { mode ->
+                                    while(isActive && live.enabled && live.options.addonChannels) {
+                                        live.refreshPublicGuide(rows,mode)
+                                        delay(3_600_000L)
+                                    }
+                                }
+                            }
+                            while(isActive && live.enabled && live.options.addonChannels) {
+                                live.refreshAddonGuide(rows)
+                                delay(3_600_000L)
+                            }
+                        }
+                    }
+                }
         }
     }
     DisposableEffect(live) { onDispose { live.close() } }

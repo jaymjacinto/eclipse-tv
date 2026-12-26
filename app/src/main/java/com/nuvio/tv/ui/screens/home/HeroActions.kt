@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -36,15 +37,14 @@ internal fun HeroActions(payload:ModernPayload, primary:FocusRequester, rows:Foc
         }
     },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
         Row(Modifier.focusRequester(primary).onFocusChanged {focus=it.isFocused}
-            .height(46.dp).background(if(focus) Lagoon else Color.White,RoundedCornerShape(10.dp))
+            .height(46.dp).eclipseGlass(RoundedCornerShape(50), if(focus) Lagoon else Color.White, focused=true, solidFocus=true)
             .clickable(onClick=action).padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically){
             Icon(Icons.Default.PlayArrow,null,Modifier.size(25.dp),tint=fg)
             Spacer(Modifier.width(9.dp))
             Text(label,color=fg,fontWeight=FontWeight.Bold,fontSize=18.sp)
         }
         if(extra!=null) Box(Modifier.size(44.dp).onFocusChanged{secondary=it.isFocused}
-            .background(if(secondary)Lagoon else Color.Black.copy(.28f),CircleShape)
-            .border(1.5.dp,if(secondary)Lagoon else Color.White,CircleShape)
+            .eclipseGlass(CircleShape, focused=secondary, solidFocus=true)
             .clickable(onClick=extra),contentAlignment=Alignment.Center){
             Icon(Icons.Outlined.MoreHoriz,"More options",tint=if(secondary)fg else Color.White)
         }

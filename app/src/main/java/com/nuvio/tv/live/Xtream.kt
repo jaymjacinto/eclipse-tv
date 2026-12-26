@@ -108,9 +108,12 @@ private fun Source.liveStreams(formats:List<String>,early:((List<Stream>)->Unit)
             val group=(categories[r["category_id"]] ?: r["category_name"]).orEmpty().ifBlank { "Other" }
             val icon=r["stream_icon"]?.takeUnless { it.isBlank() || it=="null" }?.let { web(server.resolve(it)?.toString()) }
             val epg=r["epg_channel_id"].orEmpty().takeUnless { it=="null" }.orEmpty()
+            val days = r["tv_archive_duration"]?.toIntOrNull() ?: 1
+            val archive = if (r["tv_archive"]=="1" && days>0)
+                com.nuvio.tv.livetv.model.CatchupInfo("xc", null, days.coerceAtMost(365)) else null
             for(ext in formats) {
                 streams.add(Stream(name,group.take(90),r["num"].orEmpty().take(8),epg,icon,
-                    "$prefix/$id.$ext",headers=headers))
+                    "$prefix/$id.$ext",headers=headers,archive=archive))
             }
             if (streams.size==24*formats.size) early?.invoke(streams.toList())
             require(streams.size<=120000)

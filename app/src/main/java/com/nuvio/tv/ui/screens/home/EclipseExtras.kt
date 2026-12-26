@@ -49,7 +49,7 @@ internal fun EclipseExtras(rows: List<CatalogRow>) {
             }
         }
         if (idle) {
-            val pool = remember(rows) { rows.flatMap { it.items }.filter { !it.background.isNullOrBlank() }.take(60) }
+            val pool = remember(rows) { rows.asSequence().flatMap { it.items.asSequence() }.filter { !it.background.isNullOrBlank() }.take(60).toList() }
             fun wake() { idle = false; EclipseBrowse.lastInput = android.os.SystemClock.elapsedRealtime() }
             if (pool.isNotEmpty()) Dialog(::wake,DialogProperties(usePlatformDefaultWidth = false)) {
                 var index by remember { mutableIntStateOf(0) }

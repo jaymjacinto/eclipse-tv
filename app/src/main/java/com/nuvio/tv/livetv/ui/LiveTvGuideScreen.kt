@@ -1,6 +1,7 @@
 // Nuvio + IPTV by homelessbrian and contributors, GPL-3.0. Eclipse integration 2026-12-21. See LIVE-TV-PORT.md.
 package com.nuvio.tv.livetv.ui
 
+import com.nuvio.tv.eclipseGlass
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.derivedStateOf
@@ -124,6 +125,13 @@ private data class MenuTarget(val channel: LiveChannel, val block: GuideBlock?)
 internal fun guideScrollTop(first: Int, count: Int, target: Int, clipped: Boolean): Int {
     val top = if (clipped && target > first) first + 1 else first
     return top.coerceIn((target - count + 1).coerceAtLeast(0), target)
+}
+
+// Null sends Left to Categories. Only explicit rewind can cross into archive time.
+internal fun previousGuideTime(startMs: Long, now: Long, rewindFloor: Long? = null): Long? {
+    if (rewindFloor != null) return if (startMs <= rewindFloor) null else startMs - 1
+    if (startMs <= now) return null
+    return startMs - 1
 }
 
 private fun floorSlot(ms: Long) = ms - Math.floorMod(ms, SLOT_MS)
@@ -347,7 +355,15 @@ internal fun LiveTvGuideScreen(
     }
 
     val focusedChannel = channels.getOrNull(row)
-
+    LaunchedEffect(focusedChannel?.url, sidebarExpanded, liveStore.addonLoading, liveStore,
+        ui.selectedGroupId, now/120000L) {
+        if(!sidebarExpanded && !liveStore.addonLoading && liveStore.addonCount>0) {
+            delay(400)
+            val visible=listState.layoutInfo.visibleItemsInfo.map { it.index }
+            val priority=listOf(row)+visible.sortedBy { kotlin.math.abs(it-row) }
+            liveStore.checkVisibleGuide(priority.distinct().mapNotNull { channels.getOrNull(it)?.url })
+        }
+    }
 
     val checks=liveStore.options.directory.checks
     val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -490,25 +506,35 @@ internal fun LiveTvGuideScreen(
         cursorMs = now
     }
 
-    fun moveLeft() {
-        val ch = focusedChannel ?: return focusGroups()
+    fun moveLeft(rewind: Boolean = false) {
+        val ch = focusedChannel
+        if (ch == null) {
+            if (!rewind) focusGroups()
+            return
+        }
         val from = if (column == GuideColumn.CHANNEL) now else cursorMs
         val block = blockAt(ch, from)
-        val earliest = if (ch.catchup != null) {
-            floorSlot(now - (ch.catchup.days.coerceAtMost(7) * 24L * 60 * 60 * 1000).coerceAtMost(settings.epgPastHours * 60L * 60 * 1000))
-        } else floorSlot(now)
-        // At the start (what's on now, or the oldest catch-up program): Left brings out the groups.
-        if (block.startMs <= earliest || (ch.catchup == null && block.startMs <= now)) {
+        val floor = if (rewind) {
+            val days = ch.catchup?.days?.coerceIn(0, 7) ?: 0
+            val hours = minOf(days * 24, settings.epgPastHours)
+            if (hours > 0) floorSlot(now - hours * 3_600_000L) else now
+        } else null
+        val target = previousGuideTime(block.startMs, now, floor)
+        if (target == null) {
+            if (!rewind) {
+                resetToNow()
+                focusGroups()
+            }
+            return
+        }
+        val landed = blockAt(ch, target)
+        if (landed.startMs <= now && now < landed.stopMs) {
             resetToNow()
-            focusGroups()
             return
         }
         column = GuideColumn.PROGRAM
-        cursorMs = block.startMs - 1
-        while (cursorMs < windowStart) windowStart -= SLOT_MS
-        // Stepping back onto what's on now: rest there, so the next Left opens the groups.
-        val landed = blockAt(ch, cursorMs)
-        if (now >= landed.startMs && now < landed.stopMs && ch.catchup == null) resetToNow()
+        cursorMs = target
+        if (target < windowStart) windowStart = floorSlot(target)
     }
 
     CompositionLocalProvider(LocalLiveSolidHighlight provides settings.solidHighlight) {
@@ -681,7 +707,7 @@ internal fun LiveTvGuideScreen(
                                     event.key == Key.DirectionRight -> { moveRight(); true }
                                     event.key == Key.DirectionLeft -> { moveLeft(); true }
                                     event.key == Key.MediaFastForward -> { repeat(4) { moveRight() }; true }
-                                    event.key == Key.MediaRewind -> { repeat(4) { moveLeft() }; true }
+                                    event.key == Key.MediaRewind -> { repeat(4) { moveLeft(rewind = true) }; true }
                                     event.key == Key.Menu -> { runCatching { filterFocus.requestFocus() }; true }
                                     event.key == Key.Info -> {
                                         focusedChannel?.let { menuTarget = MenuTarget(it, focusedBlock) }
@@ -703,8 +729,8 @@ internal fun LiveTvGuideScreen(
                     ) {
                         when {
                             !ui.hasSources -> EmptyGuideMessage(
-                                title = "No playlists yet",
-                                body = "Add an M3U playlist, Xtream login or XMLTV guide in Settings › Live TV.",
+                                title = "No channels yet",
+                                body = "Check your playlists and TV add-ons in Settings › Live TV › Sources.",
                                 action = "Press OK to open Live TV settings"
                             )
                             channels.isEmpty() && hideUnlisted && ui.selectedGroupId!=ChannelGroup.SEARCH && !epgUnassignedOnly -> EmptyGuideMessage(
@@ -793,7 +819,11 @@ internal fun LiveTvGuideScreen(
                     KeyHint("→","Schedule")
                 }
                 Spacer(Modifier.weight(1f))
-                LiveText(java.text.SimpleDateFormat("EEE, MMM d",java.util.Locale.getDefault()).format(java.util.Date(now)),size=13.sp,color=slate)
+                val locale = java.util.Locale.getDefault()
+                val dayLabel = remember(now, locale) {
+                    java.text.SimpleDateFormat("EEE, MMM d", locale).format(java.util.Date(now))
+                }
+                LiveText(dayLabel, size = 13.sp, color = slate)
             }
         }
 
@@ -1066,8 +1096,7 @@ private fun GuideActions(hidden:Boolean,settings:FocusRequester,filter:FocusRequ
     var bottom by remember { mutableStateOf(false) }
     val shape=RoundedCornerShape(10.dp)
     val base=Modifier.fillMaxWidth().height(37.dp).clip(shape)
-    fun tile(active:Boolean)=base.background(if(active) mint else Color.White.copy(.08f))
-        .border(1.dp,if(active)mint else Color.White.copy(.10f),shape)
+    fun tile(active:Boolean)=base.eclipseGlass(shape, mint, active, solidFocus=true)
     Column(Modifier.width(169.dp).onFocusChanged { focused(it.hasFocus) }.focusGroup()
         .onPreviewKeyEvent { e ->
             if(e.type!=KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1160,12 +1189,12 @@ private fun GuideHeader(
             Box(Modifier.fillMaxHeight().aspectRatio(16f/9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
                 LivePlayerSurface(player=player,useSurfaceView=false,modifier=Modifier.fillMaxSize())
                 val message=when {
-                    playbackError!=null -> if(exhausted)"Stream unavailable" else "Reconnecting…"
+                    playbackError!=null -> if(exhausted) playbackError else "Reconnecting…"
                     playbackBuffering -> "Buffering…"
                     else -> null
                 }
                 if(message!=null) {
-                    LiveText(message,Modifier.align(Alignment.Center),size=13.sp)
+                    LiveText(message,Modifier.align(Alignment.Center).padding(6.dp),size=12.sp,maxLines=3)
                 } else {
                     Row(Modifier.align(Alignment.TopEnd).padding(7.dp)
                         .background(Color.Black.copy(alpha=.68f),RoundedCornerShape(5.dp)).padding(horizontal=6.dp,vertical=2.dp),
@@ -1700,6 +1729,8 @@ private fun ChannelContextMenu(
     LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
 }
 
+private class GuidePickerResult(val rows: List<EpgRow>, val anchor: Int, val label: String)
+
 private data class EpgRow(
     val source: com.nuvio.tv.livetv.model.EpgSourceChannels,
     val entry: com.nuvio.tv.livetv.model.EpgChannelEntry
@@ -1734,37 +1765,55 @@ private fun EpgSidePanel(
     var filterOpen by remember { mutableStateOf(false) }
     val seed = remember(channel.key) { epgSearchSeed(channel.name) }
 
-    val rows = remember(sources, query, sourceFilter, unassignedOnly, current) {
-        val words = query.lowercase().split(Regex("""\s+""")).filter { it.isNotBlank() }
-        sources.asSequence()
-            .filter { sourceFilter == null || it.sourceId == sourceFilter }
-            .flatMap { src ->
-                src.channels.asSequence()
-                    .filter { e ->
-                        // Unassigned: guide channels not feeding any playlist channel yet
-                        // (this channel's own pick stays visible).
-                        !unassignedOnly || e.id !in src.usedIds ||
-                            (current != null && current.sourceId == src.sourceId && current.xmltvId == e.id)
-                    }
-                    .map { EpgRow(src, it) }
-            }
-            .filter { r ->
-                words.isEmpty() || (r.entry.names + r.entry.id).joinToString(" ").lowercase().let { h -> words.all { it in h } }
-            }
-            .sortedWith(compareBy<EpgRow>({ it.entry.displayName.lowercase() }, { it.source.label }))
-            .toList()
+    // Sort and search large XMLTV directories off the UI thread. A changed filter
+    // immediately retires its previous result so a stale assignment cannot be selected.
+    val searchText = query
+    val selectedSource = sourceFilter
+    var result by remember(sources, searchText, selectedSource, unassignedOnly, current, automatic, seed) {
+        mutableStateOf<GuidePickerResult?>(null)
     }
+    LaunchedEffect(sources, searchText, selectedSource, unassignedOnly, current, automatic, seed) {
+        result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val words = searchText.lowercase().split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val rows = sources.asSequence()
+                .filter { selectedSource == null || it.sourceId == selectedSource }
+                .flatMap { src ->
+                    src.channels.asSequence()
+                        .filter { e ->
+                            // Unassigned: guide channels not feeding any playlist channel yet
+                            // (this channel's own pick stays visible).
+                            !unassignedOnly || e.id !in src.usedIds ||
+                                (current != null && current.sourceId == src.sourceId && current.xmltvId == e.id)
+                        }
+                        .map { EpgRow(src, it) }
+                }
+                .filter { r ->
+                    words.isEmpty() || (r.entry.names + r.entry.id).joinToString(" ").lowercase().let { h -> words.all { it in h } }
+                }
+                .map { it.entry.displayName.lowercase() to it }
+                .sortedWith(compareBy({ it.first }, { it.second.source.label }))
+                .map { it.second }
+                .toList()
+            fun anchorIndex(): Int {
+                if (rows.isEmpty()) return 0
+                (current ?: automatic)?.let { a ->
+                    val i = rows.indexOfFirst { it.source.sourceId == a.sourceId && it.entry.id == a.xmltvId }
+                    if (i >= 0) return i
+                }
+                val key = seed.lowercase()
+                val i = rows.indexOfFirst { it.entry.displayName.lowercase() >= key }
+                return if (i >= 0) i else rows.lastIndex
+            }
 
-    fun anchorIndex(): Int {
-        if (rows.isEmpty()) return 0
-        (current ?: automatic)?.let { a ->
-            val i = rows.indexOfFirst { it.source.sourceId == a.sourceId && it.entry.id == a.xmltvId }
-            if (i >= 0) return i
+            val assignmentLabel = (current ?: automatic)?.let { a ->
+                val src = sources.firstOrNull { it.sourceId == a.sourceId }
+                val name = src?.channels?.firstOrNull { it.id == a.xmltvId }?.displayName ?: a.xmltvId
+                (if (current != null) "Assigned: " else "Automatic: ") + name + (src?.let { " · ${it.label}" } ?: "")
+            } ?: "Automatic: no guide found"
+            GuidePickerResult(rows, anchorIndex(), assignmentLabel)
         }
-        val key = seed.lowercase()
-        val i = rows.indexOfFirst { it.entry.displayName.lowercase() >= key }
-        return if (i >= 0) i else rows.lastIndex
     }
+    val rows = result?.rows.orEmpty()
 
     val listState = rememberLazyListState()
     var focusIndex by remember { mutableIntStateOf(-1) }
@@ -1772,8 +1821,8 @@ private fun EpgSidePanel(
     val buttonsFocus = remember { FocusRequester() }
     var jumpToken by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(rows, jumpToken) {
-        val idx = anchorIndex()
+    LaunchedEffect(result, jumpToken) {
+        val idx = result?.anchor ?: 0
         focusIndex = idx
         if (rows.isNotEmpty()) {
             listState.scrollToItem((idx - 4).coerceAtLeast(0))
@@ -1828,7 +1877,7 @@ private fun EpgSidePanel(
                     }
                 } else Modifier
             )
-            .background(panelBackground, panelShape)
+            .then(if (classic || amoled) Modifier.background(panelBackground, panelShape) else Modifier.eclipseGlass(panelShape, mint, opacity=panelBackground.alpha))
             .then(
                 if (!classic && amoled && style != LiveMenuStyle.MODERN_BLUR) {
                     Modifier.border(1.dp, Color(0xff39494a).copy(alpha = 0.9f), panelShape)
@@ -1844,11 +1893,7 @@ private fun EpgSidePanel(
         val filterName = sources.firstOrNull { it.sourceId == sourceFilter }?.name
         // What the channel uses now: your pick, or the automatic match (handy when a channel shows
         // the wrong listings, e.g. a guide's "Programming" placeholder).
-        val using = (current ?: automatic)?.let { a ->
-            val src = sources.firstOrNull { it.sourceId == a.sourceId }
-            val name = src?.channels?.firstOrNull { it.id == a.xmltvId }?.displayName ?: a.xmltvId
-            (if (current != null) "Assigned: " else "Automatic: ") + name + (src?.let { " · ${it.label}" } ?: "")
-        } ?: "Automatic: no guide found"
+        val using = result?.label ?: "Loading guide…"
         val sub = statusMessage ?: listOfNotNull(
             channel.name,
             using,
@@ -1903,7 +1948,7 @@ private fun EpgSidePanel(
         if (rows.isEmpty()) {
             LiveText(
                 when {
-                    loading && sources.isEmpty() -> "Guides are still loading…"
+                    result == null || (loading && sources.isEmpty()) -> "Guides are still loading…"
                     sources.isEmpty() -> "No guides loaded. Add an EPG source in Live TV settings."
                     else -> "No guide channels match."
                 },
@@ -2084,31 +2129,12 @@ private fun EpgPanelButton(
     }
 }
 
-private const val EPG_PICKER_LIMIT = 300
-
 private fun epgSearchSeed(name: String): String =
     name.replace(Regex("""^[A-Za-z]{2,3}\s*[:|]\s*"""), "")
         .replace(Regex("""\b(FHD|UHD|HD|SD|4K|HEVC|H265|RAW|BACKUP)\b""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""[\[(].*?[\])]"""), "")
         .replace(Regex("""\s+"""), " ")
         .trim()
-
-/** Every word of the query must appear in one of the channel's names or its id. */
-private fun filterEpgChannels(
-    channels: List<com.nuvio.tv.livetv.model.EpgChannelEntry>,
-    query: String
-): List<com.nuvio.tv.livetv.model.EpgChannelEntry> {
-    val words = query.lowercase().split(Regex("""\s+""")).filter { it.isNotBlank() }
-    if (words.isEmpty()) return channels.take(EPG_PICKER_LIMIT)
-    val scored = channels.mapNotNull { c ->
-        val haystack = (c.names + c.id).joinToString(" ").lowercase()
-        if (words.all { it in haystack }) {
-            val exact = c.names.any { it.equals(query.trim(), ignoreCase = true) }
-            c to if (exact) 0 else 1
-        } else null
-    }
-    return scored.sortedBy { it.second }.map { it.first }.take(EPG_PICKER_LIMIT)
-}
 
 private data class TextPrompt(
     val title: String,
@@ -2269,7 +2295,9 @@ internal fun LiveTextField(
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         if (value.isEmpty()) LiveText(hint, color = slate)
+        val entry = com.nuvio.tv.rememberOkSearch()
         BasicTextField(
+            readOnly = !entry.editing,
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
@@ -2282,10 +2310,11 @@ internal fun LiveTextField(
                 keyboardType = if (numeric) androidx.compose.ui.text.input.KeyboardType.Number
                 else androidx.compose.ui.text.input.KeyboardType.Text
             ),
-            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            keyboardActions = KeyboardActions(onDone = { entry.finish(); onDone() }),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .then(entry.keys)
                 .onFocusChanged { focused = it.isFocused }
         )
     }

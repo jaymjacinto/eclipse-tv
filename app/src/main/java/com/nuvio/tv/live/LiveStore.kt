@@ -40,6 +40,7 @@ internal data class Source(val label: String, val address: String, val user: Str
 
 @Serializable
 internal data class Choices(
+    val addonChannels:Boolean = true,
     val channelNames:Map<String,String> = emptyMap(),
     val channelNumbers:Map<String,Int> = emptyMap(),
     val groupNames:Map<String,String> = emptyMap(),
@@ -102,16 +103,19 @@ private val client by lazy {
     OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(28,TimeUnit.SECONDS)
         .callTimeout(100,TimeUnit.SECONDS).followSslRedirects(false).build()
 }
-internal fun <T> download(url: String, limit: Long, agent:String, block: (InputStream,String) -> T): T {
+internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Boolean=false, block: (InputStream,String) -> T): T {
+    val transport = if (fixedHost) client.newBuilder().followRedirects(false).build() else client
     var current = url.toHttpUrl()
     repeat(5) {
-        val request = client.newCall(Request.Builder().url(current).header("User-Agent",agent.ifBlank { "Eclipse TV" }).build())
+        val request = transport.newCall(Request.Builder().url(current).header("User-Agent",agent.ifBlank { "Eclipse TV" }).build())
         activeFetch.get()?.let { it.call=request; if(it.stopped) throw CancellationException() }
         val response=request.execute()
         response.use {
             if (it.isRedirect) {
                 val next = current.resolve(it.header("Location").orEmpty()) ?: error("Redirect")
                 require(!current.isHttps || next.isHttps)
+                if (fixedHost) require(next.isHttps && next.host == current.host && next.port == current.port &&
+                    next.username.isEmpty() && next.password.isEmpty())
                 current = next
             } else {
                 if(!it.isSuccessful) throw HttpFailure(it.code)
@@ -138,8 +142,21 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         shortcutsCollapsed = !shortcutsCollapsed
         prefs.edit().putBoolean("shortcutsCollapsed", shortcutsCollapsed).apply()
     }
+    var autoSettingsSync by mutableStateOf(prefs.getBoolean("autoSettingsSync",true))
+        private set
+    var settingsPending by mutableStateOf(false)
+    fun enableSettingsSync(value:Boolean){
+        autoSettingsSync=value
+        prefs.edit().putBoolean("autoSettingsSync",value).apply()
+    }
     var enabled by mutableStateOf(prefs.getBoolean("enabled",false))
         private set
+    var sportsVisible by mutableStateOf(prefs.getBoolean("sportsVisible",false))
+        private set
+    fun showSports(value:Boolean) {
+        sportsVisible=value
+        prefs.edit().putBoolean("sportsVisible",value).apply()
+    }
     var openSetup = false
     var fullscreen by mutableStateOf(false)
     var sources by mutableStateOf(emptyList<Source>())
@@ -151,8 +168,9 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     var lastGroup: String
         get() = prefs.getString("group","all") ?: "all"
         set(value) { prefs.edit().putString("group",value).apply() }
-    var busy by mutableStateOf(false)
-        private set
+    private var writing by mutableStateOf(false)
+    private var fetching by mutableStateOf(false)
+    val busy get()=writing || fetching
     var ready by mutableStateOf(false)
         private set
     var status by mutableStateOf("")
@@ -255,6 +273,356 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private var syncing:Job?=null
     private var indexing:Job?=null
     private var mapping:Job?=null
+    // Do not expose addresses, headers or logins in the Sports settings store.
+    private fun Source.sportKey() = feedId("sport",address,user)
+    var sportsOnlyIds by mutableStateOf(prefs.getStringSet("sportsOnly", emptySet()).orEmpty().toSet())
+        private set
+    var extraSports by mutableStateOf(emptyList<Channel>(),referentialEqualityPolicy())
+        private set
+    fun isSportsOnly(source:Source) = source.sportKey() in sportsOnlyIds
+    fun setSportsOnly(source:Source, value:Boolean) {
+        if (source.onlyGuide || source !in sources) return
+        val key = source.sportKey()
+        applySportsOnly(if (value) sportsOnlyIds + key else sportsOnlyIds - key)
+    }
+    fun applySportsOnly(ids:Set<String>) {
+        if(ids==sportsOnlyIds) return
+        sportsOnlyIds=ids
+        prefs.edit().putStringSet("sportsOnly",sportsOnlyIds).apply()
+        if(!enabled) return
+        pageJob?.cancel()
+        builtLists = null
+        opening = null
+        directory = emptyList()
+        lineup = emptyList()
+        extraSports = emptyList()
+        rebuild()
+    }
+    var publicGuideMode by mutableIntStateOf(prefs.getInt("publicGuide",0).coerceIn(0,publicModes.lastIndex))
+        private set
+    var publicGuideStatus by mutableStateOf("")
+        private set
+    var publicGuideCount by mutableIntStateOf(0)
+        private set
+    private var publicStations = emptyMap<String,Station>()
+    private var publicLayer = PublicLayer(emptyList(),emptyMap())
+    private val retryPublicAt = mutableMapOf<String,Long>()
+
+    private fun clearPublicGuide() {
+        publicStations = emptyMap()
+        publicLayer = PublicLayer(emptyList(),emptyMap())
+        publicGuideCount = 0
+        publicGuideStatus = ""
+    }
+
+    fun choosePublicGuide(mode: Int) {
+        if (mode !in publicModes.indices || mode == publicGuideMode) return
+        publicGuideMode = mode
+        prefs.edit().putInt("publicGuide",mode).apply()
+        val hadListings = publicStations.isNotEmpty()
+        clearPublicGuide()
+        if (enabled && hadListings) rebuild()
+    }
+
+    // The add-on collector owns cancellation. Requests use fixed regional paths.
+    suspend fun refreshPublicGuide(result: TvCatalogResult, mode: Int) {
+        fun valid() = currentGuide(result) && publicGuideMode == mode
+        if (!valid() || mode == publicModes.lastIndex) return
+        val regions = withContext(Dispatchers.Default) { regionalRows(result.entries.map { it.row },mode) }
+        if (!valid()) return
+        if (regions.isEmpty()) {
+            publicGuideStatus = "No supported region found. Choose a region for unlabelled channels."
+            if (publicStations.isNotEmpty()) { publicStations=emptyMap(); rebuild() }
+            return
+        }
+        val messages = linkedMapOf<String,String>()
+        val collected = mutableMapOf<String,Station>()
+        val pending = mutableListOf<String>()
+        fun report(region:String, message:String) {
+            messages[region]=message
+            publicGuideStatus=messages.entries.joinToString("  ·  ") { it.key+" "+it.value }
+        }
+        suspend fun publish() {
+            val old = publicStations
+            val changed = withContext(Dispatchers.Default) { collected != old }
+            if (changed && valid()) {
+                publicStations=collected.toMap()
+                rebuild()
+            }
+        }
+
+        // Read both markets before the first network request. A failed update must
+        // never evict a usable local schedule.
+        for ((market,rows) in regions) {
+            if (!valid()) return
+            val url = requireNotNull(RegionalGuide.feed(market))
+            if (url in feeds()) {
+                report(market,"already configured under XMLTV")
+                continue
+            }
+            val cached = cache.loadGuide(PUBLIC_PAGE+market)
+            if (!valid()) return
+            val now = System.currentTimeMillis()
+            val saved = if (cached == null) emptyMap() else withContext(Dispatchers.Default) {
+                publicMatches(rows,market,cached.second,now)
+            }
+            if (!valid()) return
+            collected.putAll(saved)
+            when {
+                cached != null && RegionalGuide.fresh(cached.first,now) &&
+                    cached.second.any { (it.shows.lastOrNull()?.end ?: 0L) > now } ->
+                    report(market,if (saved.isEmpty()) "no matching schedules" else "saved guide")
+                (retryPublicAt[market] ?: 0L) > now ->
+                    report(market,if (saved.isEmpty()) "retry pending" else "using saved guide")
+                else -> {
+                    pending.add(market)
+                    report(market,if (saved.isEmpty()) "checking…" else "updating saved guide…")
+                }
+            }
+        }
+        publish()
+        if (pending.isEmpty()) return
+        delay(2000L)
+        for (market in pending) {
+            if (!valid()) return
+            val url = requireNotNull(RegionalGuide.feed(market))
+            val rows = regions.getValue(market)
+            val snapshot = lineup
+            val assigned = options.matches
+            val now = System.currentTimeMillis()
+            val needed = withContext(Dispatchers.Default) {
+                val covered = snapshot.asSequence().filter { it.main.url.startsWith(ADDON_REF) &&
+                    (it.key in assigned || (it.at(now)!=null && it.at(now+2*HALF)!=null)) }
+                    .map { it.main.id }.toHashSet()
+                rows.any { it.id in collected || it.id !in covered }
+            }
+            if (!valid()) return
+            if (!needed || url in feeds()) {
+                report(market,"covered by other guides")
+                continue
+            }
+            report(market,"downloading…")
+            try {
+                val fresh = fetchIo {
+                    download(url,192L shl 20,"Eclipse TV",fixedHost=true) { input,base ->
+                        guide(input,Xml.newPullParser(),now,base,publicFeed=true)
+                    }
+                }
+                if (!valid()) return
+                val matched = withContext(Dispatchers.Default) {
+                    require(fresh.any { (it.shows.lastOrNull()?.end ?: 0L) > now })
+                    publicMatches(rows,market,fresh,now)
+                }
+                if (!valid()) return
+                retryPublicAt.remove(market)
+                val retainingSaved = rows.any { it.id in collected && it.id !in matched }
+                collected.putAll(matched)
+                report(market,when {
+                    matched.isNotEmpty() -> "updated"
+                    rows.any { it.id in collected } -> "using saved listings"
+                    else -> "no matching schedules"
+                })
+                publish()
+                if (!valid()) return
+                // Avoid replacing a useful disk page with a response that lacks
+                // every previously matched schedule, even if it contains other channels.
+                if (matched.isNotEmpty() || !retainingSaved) cache.saveGuide(PUBLIC_PAGE+market,fresh)
+                else retryPublicAt[market]=System.currentTimeMillis()+60*MINUTE
+            } catch (e:CancellationException) {
+                throw e
+            } catch (_:Exception) {
+                if (!valid()) return
+                retryPublicAt[market]=System.currentTimeMillis()+10*MINUTE
+                report(market,if (rows.any { it.id in collected }) "unavailable, using saved guide" else "guide unavailable")
+            }
+        }
+    }
+
+    private var addonStations=emptyMap<String,Station>()
+    private val lastGuideCheck=mutableMapOf<String,Long>()
+    private val lastGuideMessage=mutableMapOf<String,String>()
+    private var guideSave:Job?=null
+    private var guideKeys=emptyMap<String,String>()
+    var addonGuideSummary by mutableStateOf("")
+        private set
+    var addonGuideCoverage by mutableStateOf("")
+        private set
+    var nativeCoverage by mutableStateOf("")
+        private set
+    var nativeCheck by mutableStateOf("")
+        private set
+    var addonGuideLoading by mutableStateOf(false)
+        private set
+
+    private fun currentGuide(result:TvCatalogResult)=enabled && options.addonChannels &&
+        result.entries.isNotEmpty() && addonBindings[result.entries.first().row.url]===result.entries.first()
+
+    suspend fun restoreAddonGuide(result:TvCatalogResult) {
+        val keys=withContext(Dispatchers.Default) { guideCacheKeys(result.entries) }
+        if(!currentGuide(result))return
+        guideKeys=keys
+        val saved=cache.loadGuide(ADDON_GUIDE_PAGE)?.second ?: return
+        val restored=withContext(Dispatchers.Default) {
+            restoreStations(saved,result.entries,keys,System.currentTimeMillis())
+        }
+        if(currentGuide(result))updateAddonGuide(result,restored,fromCache=true)
+    }
+
+    // Keep disk writes off the playback path. Persist a snapshot after listings settle.
+    private fun saveAddonGuide() {
+        if(guideKeys.isEmpty() || addonStations.isEmpty())return
+        guideSave?.cancel()
+        guideSave=scope.launch {
+            delay(2500)
+            val snapshot=addonStations
+            val keys=guideKeys
+            val rows=withContext(Dispatchers.Default) { cacheStations(snapshot,keys,System.currentTimeMillis()) }
+            if(rows.isNotEmpty())cache.saveGuide(ADDON_GUIDE_PAGE,rows)
+        }
+    }
+
+    suspend fun refreshAddonGuide(result:TvCatalogResult) {
+        val api=addonApi ?: return
+        if(!currentGuide(result))return
+        addonGuideLoading=true
+        val report=NativeReport()
+        nativeCheck=""
+        try {
+            coroutineScope {
+                // Both the collector and timer run on Main. Coalesce fast pages so
+                // a large IPTV directory is not reindexed on every network response.
+                val pending=mutableMapOf<String,Station>()
+                var timer:Job?=null
+                fun flush() {
+                    if(pending.isEmpty())return
+                    updateAddonGuide(result,pending)
+                    pending.clear()
+                }
+                AddonGuide.pages(api,result.entries,System.currentTimeMillis(),report).collect { page ->
+                    AddonGuide.mergeInto(pending,page)
+                    if(timer?.isActive!=true)timer=launch { delay(1500);flush() }
+                }
+                timer?.cancel()
+                flush()
+                if (currentGuide(result) && result.entries.any { it.addon.isPengu() }) {
+                    nativeCheck=report.summary()
+                    // When an entire grid is blank, check a small sample even if
+                    // "Hide unlisted" prevents the user from focusing a channel.
+                    val now=System.currentTimeMillis()
+                    val pengu=result.entries.filter { it.addon.isPengu() }
+                    if(!report.blocked && pengu.none { b -> addonStations[b.row.id]?.shows?.any { it.contains(now) }==true }) {
+                        val sample=pengu.distinctBy { it.row.group }.take(2)
+                        checkVisibleGuide(sample.map { it.row.url })
+                    }
+                }
+            }
+        } finally { addonGuideLoading=false }
+    }
+
+    suspend fun checkVisibleGuide(urls:List<String>) {
+        val api=addonApi ?: return
+        if(!enabled || !options.addonChannels)return
+        val now=System.currentTimeMillis()
+        val visible=urls.distinct().mapNotNull { addonBindings[it] }
+        val focused=visible.firstOrNull() ?: return
+        val entries=visible.filter { b ->
+            now-(lastGuideCheck[b.row.url] ?: 0L) !in 0L..119999L &&
+                addonStations[b.row.id]?.shows.orEmpty().none { it.start<=now && now<it.end }
+        }.take(12)
+        val label=focused.row.name.take(36)+" · "
+        val current=addonStations[focused.row.id]?.shows.orEmpty().any { it.contains(now) }
+        addonGuideSummary=label+when {
+            current -> "Current program available"
+            focused in entries -> "Checking channel…"
+            else -> lastGuideMessage[focused.row.url] ?: "Waiting to retry"
+        }
+        if(entries.isEmpty())return
+        val result=TvCatalogResult(entries,0)
+        val snapshot=addonBindings
+        scanVisibleGuide(entries,
+            active={ scope.isActive && addonBindings===snapshot && currentGuide(result) },
+            fetch={ AddonGuide.channel(api,it) }
+        ) { completed ->
+            val found=completed.values.mapNotNull { it.station }.associateBy { it.id }
+            if(found.isNotEmpty())updateAddonGuide(result,found)
+            val stamp=System.currentTimeMillis()
+            for((binding,check) in completed) {
+                val message=check.describe(stamp)
+                lastGuideCheck[binding.row.url]=stamp
+                lastGuideMessage[binding.row.url]=message
+                if(binding===focused)addonGuideSummary=label+message
+            }
+        }
+    }
+
+    private fun updateAddonGuide(result:TvCatalogResult, guide:Map<String,Station>,fromCache:Boolean=false) {
+        if(!currentGuide(result))return
+        val now=System.currentTimeMillis()
+        val next=addonStations.filterValues { (it.shows.lastOrNull()?.end ?: 0L)>now }.toMutableMap()
+        for((id,station) in guide) {
+            val old=next[id]?.shows.orEmpty().filter { it.end>now }
+            val shows=when {
+                old.isEmpty() -> station.shows
+                fromCache -> mergeSchedule(old,station.shows)
+                else -> mergeSchedule(station.shows,old)
+            }
+            next[id]=station.copy(shows=shows)
+        }
+        if(next!=addonStations) {
+            addonStations=next
+            if(!fromCache)saveAddonGuide()
+            rebuild()
+        }
+    }
+    private var addonBindings=emptyMap<String,TvBinding>()
+    private var addonApi:com.nuvio.tv.data.remote.api.AddonApi?=null
+    var addonCount by mutableIntStateOf(0)
+        private set
+    var addonLoading by mutableStateOf(false)
+    var addonSummary by mutableStateOf("")
+    var addonRefresh by mutableIntStateOf(0)
+    val hasChannels get()=addonCount>0 || sources.any { !it.onlyGuide }
+    fun updateAddons(api:com.nuvio.tv.data.remote.api.AddonApi?,result:TvCatalogResult) {
+        val previous=addonBindings
+        val changed=previous.values.map { it.row } != result.entries.map { it.row } ||
+            result.entries.any { previous[it.row.url]?.addon?.baseUrl!=it.addon.baseUrl }
+        guideSave?.cancel()
+        guideKeys=emptyMap()
+        lastGuideCheck.clear()
+        lastGuideMessage.clear()
+        addonGuideSummary=""
+        nativeCheck=""
+        nativeCoverage=""
+        addonApi=api
+        addonBindings=result.entries.associateBy { it.row.url }
+        if(changed) {
+            clearPublicGuide()
+            addonGuideCoverage=""
+            addonStations=addonStations.filterKeys {
+                val url=ADDON_REF+it.removePrefix("addon-")
+                url in addonBindings && previous[url]?.addon?.baseUrl==addonBindings[url]?.addon?.baseUrl
+            }
+        }
+        addonCount=addonBindings.size
+        if(!changed)nativeCoverage=penguCoverage(addonBindings.values,addonStations,System.currentTimeMillis())
+        addonSummary=when {
+            result.failures>0 -> "$addonCount channels · Some catalogs could not load. Try Refresh."
+            addonCount==0 -> "No TV channels found. Try Home & Collections → Content & Discovery → Addons."
+            else -> "$addonCount channels from "+result.entries.map { it.addon.displayName }.distinct().joinToString(", ")
+        }
+        if(enabled && changed) {
+            builtLists=null
+            rebuild()
+        }
+    }
+    suspend fun resolveAddon(ch:com.nuvio.tv.livetv.model.LiveChannel):com.nuvio.tv.livetv.model.LiveChannel? {
+        val binding=addonBindings[ch.url] ?: return null
+        val api=addonApi ?: return null
+        if(!enabled || !options.addonChannels)return null
+        return LiveAddons.resolve(api,binding,ch)?.takeIf {
+            scope.isActive && enabled && options.addonChannels && addonBindings[ch.url]?.addon==binding.addon
+        }
+    }
     private var builtLists:Map<Source,Playlist>?=null
     private var builtMerge=false
     private var warming:Job?=null
@@ -269,7 +637,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     var directory by mutableStateOf(emptyList<Group>(),referentialEqualityPolicy())
         private set
     private val interval get()=listOf(1,4,12)[options.refresh]*60*MINUTE
-    private fun Source.storeId()=feedId("list",address,user,password,agent,options.format.toString())
+    private fun Source.storeId()=feedId("list-v2",address,user,password,agent,options.format.toString())
     private fun feeds() = linkedMapOf<String,String>().apply {
         for (s in sources) if (s.onlyGuide || s in lists) s.guides(lists[s]).forEach { put(it,s.agent) }
     }
@@ -281,7 +649,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         private set
     var watching:String?=null
     private var pageJob:Job?=null
-    private fun identity()=feedId("opening-v2",Json.encodeToString(sources),options.format.toString(),options.merge.toString(),options.hideNoListings.toString(),options.directory.hashCode().toString())
+    private fun identity()=feedId("opening-v4",publicGuideMode.toString(),options.addonChannels.toString(),sportsOnlyIds.sorted().joinToString(","),Json.encodeToString(sources),options.format.toString(),options.merge.toString(),options.hideNoListings.toString(),options.directory.hashCode().toString())
     private var book=SourceBook(emptyList())
     var sourceRevision by mutableIntStateOf(0)
         private set
@@ -289,20 +657,29 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         private set
     var linking by mutableStateOf(false)
         private set
-    var editingSource=false
+    var editingSource by mutableStateOf(false)
+    private val receipt=context.getSharedPreferences("eclipse_source_receipt_"+owner,0)
+    var lastSourceSync by mutableLongStateOf(receipt.getLong("time",0L))
+        private set
+    private var checkedEnvelope:String?=null
+    var recoveryReady by mutableStateOf(false)
+        private set
+    var liveVerified by mutableLongStateOf(style.prefs.getLong("_liveVerified",0L))
+    var sportsVerified by mutableLongStateOf(style.prefs.getLong("_sportsVerified",0L))
+    var sportsPending by mutableStateOf(false)
+    fun requestSources() { sourceRevision++ }
     var sourcePollMs=45000L
         private set
-    private var retryVaultAt=0L
+
     private fun useBook(next:SourceBook) {
         book=next
-        if(style.account!=null && !prefs.contains("enabled") && next.local.any{!it.onlyGuide}) enabled=true
     }
     private suspend fun saveBook(before:SourceBook,next:SourceBook) {
-        busy=true
+        writing=true
         try {
             withContext(Dispatchers.IO){ AccountSources.commit(vault,before,next) }
             useBook(next)
-        } finally { busy=false }
+        } finally { writing=false }
     }
 
     // Automatic for signed-in viewers. A source edit, account change or stale
@@ -310,10 +687,10 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     suspend fun syncSources(cloud:EclipseCloud) {
         val account=style.account ?: return
         if(linking)return
-        if(!ready || busy || editingSource) { sourcePollMs=5000L;return }
+        if(!ready || writing) { sourcePollMs=1500L;return }
         linking=true
         var before=book
-        fun current()=book===before && !busy && !editingSource && scope.isActive
+        fun current()=book===before && !writing && scope.isActive
         try {
             val remote=cloud.sourceCopy(style)
             check(current())
@@ -324,44 +701,58 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             }
             val doc=remote?.settingsJson
             val envelope=doc?.get("accountKey")?.jsonPrimitive?.content
-            val restored=if(envelope!=null && !before.established) {
-                requireNotNull(cloud.sourceVault(style,"unwrap",envelope))
-            } else null
+            val result=SignInSources.prepare(account,before,doc,
+                vault={ action,value -> check(current()); cloud.sourceVault(style,action,value) },
+                verifyExisting=envelope!=checkedEnvelope,
+                device={ SourceExchange.device(owner) })
             check(current())
-            val step=withContext(Dispatchers.IO) {
-                val input=if(restored==null)before else before.copy(code=restored)
-                SourceExchange.step(account,input,doc,System.currentTimeMillis()) {
-                    SourceExchange.device(owner)
-                }
+            val step=result.step
+            val update=result.update
+            // Let QR edits upload while the session stays open. Do not replace
+            // the list under an open editor or an in-flight playlist download.
+            if(step.next!=null && step.next.local!=before.local && (editingSource || fetching)) {
+                sourcePollMs=2000L
+                sourceMessage="Waiting for the current source operation to finish…"
+                return
             }
-            check(current())
-            val key=step.next?.code?.takeIf { it.isNotEmpty() }
-            val wrapped=if(key!=null && envelope==null && System.currentTimeMillis()>=retryVaultAt) {
-                cloud.sourceVault(style,"wrap",key).also { if(it==null)retryVaultAt=System.currentTimeMillis()+300000L }
-            } else envelope
-            check(current())
-            val update=SourceExchange.attachKey(step,doc,wrapped)
             update?.let { cloud.saveSources(style,it,remote?.updatedAt) }
             check(current())
             val done=step.next
             if(done==null) {
                 sourcePollMs=12000L
-                sourceMessage="Waiting for sources. Open Eclipse on a TV that already has them."
+                recoveryReady=false
+                sourceMessage="Older backup · Open the app with your channels once to finish upgrading."
                 return
             }
             if(done!=before) {
                 if(done.local!=before.local){
+                    if(editingSource || fetching) { sourcePollMs=2000L; return }
                     replace(done.local,done)?.join()
                     check(book==done)
                 } else saveBook(before,done)
             }
-            sourcePollMs=45000L
-            sourceMessage=if(done.local.isEmpty())"Connected · Add a source on any TV."
-                else if(wrapped==null) "Saved. Open Eclipse on this TV once when adding another TV."
-                else "Connected · ${done.local.size} sources shared across all profiles"
+            recoveryReady=result.recoverable
+            checkedEnvelope=if(result.recoverable) (update ?: doc)?.get("accountKey")?.jsonPrimitive?.content else null
+            sourcePollMs=if(!result.recoverable && done.local.isNotEmpty())15000L else 45000L
+            if(result.recoverable) {
+                lastSourceSync=System.currentTimeMillis()
+                receipt.edit().putLong("time",lastSourceSync).apply()
+            }
+            sourceMessage=when {
+                done.local.isEmpty() -> "No playlists or guides saved on this account."
+                !result.recoverable -> "Saved locally · Retrying automatic recovery setup…"
+                else -> "Ready for sign-in · "+done.local.count { !it.onlyGuide }+" playlists · "+
+                    done.local.count { it.onlyGuide || it.epg.isNotBlank() }+" configured guides"
+            }
         } catch(e:CancellationException){throw e}
+        catch(_:SignInSources.Pending){
+            recoveryReady=false
+            sourcePollMs=15000L
+            sourceMessage="Account recovery unavailable. Keeping local sources and retrying automatically."
+        }
         catch(_:Exception){
-            sourcePollMs=(sourcePollMs*2).coerceIn(15000L,180000L)
+            recoveryReady=false
+            sourcePollMs=(sourcePollMs*2).coerceIn(5000L,30000L)
             sourceMessage="Sync pending. Local sources are safe. Eclipse will retry automatically."
         } finally {linking=false}
     }
@@ -393,7 +784,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         }
     }
     private suspend fun firstRows():((List<Stream>)->Unit)? {
-        if(directory.isNotEmpty()) return null
+        if(directory.isNotEmpty() || sportsOnlyIds.isNotEmpty()) return null
         val cfg=options
         val task=currentCoroutineContext().job
         return { streams ->
@@ -419,7 +810,8 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             warming?.cancel();builtLists=null;loading?.cancel();syncing?.cancel();mapping?.cancel();indexing?.cancel()
             updated=0;guideUpdated=0;wantGuide=false
             stamps=emptyMap();issues=emptyMap();programCounts=emptyMap()
-            lists=emptyMap();epgs=emptyMap();failedFeeds=emptySet();posterHealth.clear();indexPosters();stations=emptyList();lineup=emptyList();directory=emptyList()
+            updateAddons(null,TvCatalogResult(emptyList(),0))
+            lists=emptyMap();epgs=emptyMap();failedFeeds=emptySet();posterHealth.clear();indexPosters();stations=emptyList();lineup=emptyList();extraSports=emptyList();directory=emptyList()
         } else ensure(true)
     }
     fun clearRecent(){
@@ -471,10 +863,18 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         indexedMinute=now/MINUTE
         indexing=scope.launch {
             try {
-                val index=withContext(Dispatchers.Default) { groups(rows,cfg,rec,now) }
+                val bindings=addonBindings.values
+                val native=addonStations
+                val layer=publicLayer
+                val (index,coverage,provider)=withContext(Dispatchers.Default) {
+                    Triple(groups(rows,cfg,rec,now),guideCoverage(rows,now) to layer.addedNow(now),penguCoverage(bindings,native,now))
+                }
                 if(rec==recent) {
                     opening=null
                     directory=index
+                    addonGuideCoverage=coverage.first
+                    publicGuideCount=coverage.second
+                    nativeCoverage=provider
                 } else reindex()
             } catch(e:CancellationException){throw e}
             catch(_:Exception){status="Unable to organize channels. Try refreshing."}
@@ -483,29 +883,39 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private fun rebuild():Job {
         mapping?.cancel()
         val requestedLists=lists
-        val data=requestedLists.entries.toList()
+        val addonRows=addonBindings.values.map { it.row }
+        val nativeGuide=addonStations
+        val fallback=publicStations
+        val (sports, data) = requestedLists.entries.partition { isSportsOnly(it.key) }
         val guideSnapshot=epgs
         val existing=lineup.takeIf { it.isNotEmpty() && requestedLists===builtLists && options.merge==builtMerge }
         val providers=feeds().keys.mapNotNull { guideSnapshot[it] }
         val cfg=options
         return scope.launch {
             try {
-                val (guide,rows,counts)=withContext(Dispatchers.Default) {
+                val (guide,combined,counts)=withContext(Dispatchers.Default) {
                     val all=providers.flatten()
-                    val mapped=if(existing!=null) attachListings(existing,all,cfg.matches) else
-                        channels(data.singleOrNull()?.value?.streams ?: data.flatMap { (src,list) ->
+                    val baseRows=if(existing!=null) attachListings(existing,all,cfg.matches) else
+                        channels((data.singleOrNull()?.value?.streams ?: data.flatMap { (src,list) ->
                             if (!cfg.directory.byPlaylist) list.streams else {
                                 val prefix=src.label.replace(PLAYLIST_BREAK," ")+PLAYLIST_BREAK
                                 list.streams.map { it.copy(group=prefix+it.group) }
                             }
-                        },all,cfg.matches,cfg.merge)
-                    Triple(all.distinctBy { it.id }.sortedBy { it.name },mapped,matchedPrograms(mapped,guideSnapshot))
+                        }).let { if(addonRows.isEmpty())it else it+addonRows },all,cfg.matches,cfg.merge)
+                    val primary=attachAddonGuide(baseRows,nativeGuide,cfg.matches)
+                    val layer=attachPublicGuide(primary,fallback,cfg.matches)
+                    val mapped=layer.rows
+                    val extras = if (sports.isEmpty()) emptyList() else
+                        channels(sports.flatMap { it.value.streams },all,cfg.matches,cfg.merge)
+                    Triple(all.distinctBy { it.id }.sortedBy { it.name },layer to extras,matchedPrograms(if (extras.isEmpty()) mapped else mapped + extras,guideSnapshot))
                 }
                 programCounts=counts
                 builtLists=requestedLists
                 builtMerge=cfg.merge
                 stations=guide
-                lineup=rows
+                extraSports=combined.second
+                publicLayer=combined.first
+                lineup=publicLayer.rows
                 reindex()
                 indexing?.join()
                 indexPosters()
@@ -570,7 +980,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         if(!ready){
             wantGuide=wantGuide || guide
             if(busy) return
-            busy=true
+            writing=true
             scope.launch {
                 try {
                     val opened=withContext(Dispatchers.IO){
@@ -584,16 +994,17 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
                     ready=true
                 } catch(e:CancellationException){throw e}
                 catch(_:Exception){ status="Couldn't open saved playlists. Try again." }
-                finally { busy=false }
+                finally { writing=false }
                 if(ready && enabled && !wantGuide) warmDisk()
                 if(ready && wantGuide){wantGuide=false;ensure(true)}
             }
             return
         }
         if(guide && warming?.isActive==true){ wantGuide=true;return }
-        if(!guide || !enabled || sources.isEmpty() || busy) return
+        if(!guide || !enabled || busy) return
         val now=System.currentTimeMillis()
         if(now/HALF!=indexSlot && lineup.isNotEmpty()) reindex()
+        if(sources.isEmpty())return
         if(updated==0L || (options.auto && now-updated>=maxOf(interval,4*60*MINUTE))) load(false)
         else if(guideUpdated==0L || (options.auto && now-guideUpdated>=interval)) startGuide(false,false)
     }
@@ -602,19 +1013,24 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         if(next.distinct().size!=next.size || next.size>AccountSources.LIMIT || next.any{!it.valid()}){
             status="Check for a duplicate or invalid source. Maximum 96 sources.";return null
         }
-        busy=true
+        writing=true
         return scope.launch {
             try {
                 warming?.cancelAndJoin();warming=null;wantGuide=false
                 syncing?.cancelAndJoin()
-                val saved=received ?: book.copy(local=next)
+                val saved=received ?: book.copy(local=next,confirmedClear=next.isEmpty() && book.local.isNotEmpty())
                 withContext(Dispatchers.IO){
                     if(style.account!=null)AccountSources.commit(vault,book,saved)
                     else vault.write(style.id,Json.encodeToString(next))
                 }
                 useBook(saved)
-                if(received==null)sourceRevision++
+                if(received==null) {
+                    recoveryReady=false
+                    sourceMessage="Saving source changes…"
+                    sourceRevision++
+                }
                 pageJob?.cancel();opening=null;lastSelection=null;watching=null;directory=emptyList()
+                extraSports=emptyList()
                 sources=next
                 lists=lists.filterKeys { it in next }
                 val urls=feeds()
@@ -627,17 +1043,18 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
                 cache.prune(next.map { it.storeId() }.toSet()+urls.map { feedId("guide",it.key,it.value) })
             } catch(e:CancellationException){throw e}
             catch(_:Exception){status="Unable to save securely on this device.";return@launch}
-            finally {busy=false}
+            finally {writing=false}
             if(enabled) refresh()
         }
     }
     fun refresh() {
+        if(options.addonChannels)addonRefresh++
         if(warming?.isActive==true){scope.launch{warming?.join();load(true)};return}
         load(true)
     }
     private fun load(force:Boolean){
         if(!enabled || busy || !ready || sources.isEmpty()) return
-        busy=true
+        fetching=true
         val format=options.format
         loading=scope.launch {
             try {
@@ -686,7 +1103,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             } catch(e:CancellationException){throw e}
             catch(_:Exception){status="Couldn’t refresh channels. Check your source."}
             finally {
-                busy=false
+                fetching=false
                 // A fast Off → On may arrive before cancelled network work unwinds.
                 if(!isActive && enabled && scope.isActive) ensure(true)
             }
@@ -701,6 +1118,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         }
     }
     fun refreshGuide(){
+        if(options.addonChannels)addonRefresh++
         if(warming?.isActive==true){ scope.launch { warming?.join();startGuide(true,false) } }
         else startGuide(true,false)
     }

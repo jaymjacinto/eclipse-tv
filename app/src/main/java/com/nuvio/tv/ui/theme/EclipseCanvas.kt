@@ -9,7 +9,11 @@ import com.nuvio.tv.Lagoon
 internal fun eclipseCanvas(): Brush {
     val base = NuvioTheme.colors.Background
     if (base == androidx.compose.ui.graphics.Color.Black) return Brush.linearGradient(listOf(base, base))
-    return Brush.linearGradient(listOf(lerp(base, Lagoon, .095f), base, lerp(NuvioTheme.colors.BackgroundElevated, Lagoon, .035f)))
+    val accent = Lagoon
+    val elevated = NuvioTheme.colors.BackgroundElevated
+    return androidx.compose.runtime.remember(base, elevated, accent) {
+        Brush.linearGradient(listOf(lerp(base, accent, .15f), base, lerp(elevated, accent, .065f)))
+    }
 }
 
 // Give artwork and the surrounding canvas the same low-intensity profile tint.

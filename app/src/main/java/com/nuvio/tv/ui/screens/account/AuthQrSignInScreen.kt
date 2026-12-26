@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.account
 
+import com.nuvio.tv.eclipseGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.content.Intent
@@ -81,7 +82,6 @@ import kotlinx.coroutines.delay
 
 private val AuthTextPrimary = Color(0xFFF5F7F8)
 private val AuthTextSecondary = Color(0xFF969CA3)
-private val AuthPaneBackground = Color.White.copy(alpha = 0.022f)
 private val AuthPaneBorder = Color.White.copy(alpha = 0.07f)
 private val AuthSecondaryButtonBackground = Color.White.copy(alpha = 0.05f)
 private val AuthSecondaryButtonBorder = Color.White.copy(alpha = 0.09f)
@@ -195,7 +195,7 @@ fun AuthQrSignInScreen(
                 modifier = Modifier
                     .width(460.dp)
                     .fillMaxHeight()
-                    .background(AuthPaneBackground)
+                    .eclipseGlass(RoundedCornerShape(topStart=26.dp,bottomStart=26.dp),opacity=.75f)
                     .drawBehind {
                         drawLine(
                             color = AuthPaneBorder,

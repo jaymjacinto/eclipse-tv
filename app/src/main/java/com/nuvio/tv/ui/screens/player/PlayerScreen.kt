@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.boundsInWindow
 import android.graphics.RectF
@@ -2936,7 +2937,8 @@ private fun PlayerControlsOverlay(
 
             // Keep transport and Settings pinned while the remote moves between tools.
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalControlHint provides controlHint) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().eclipseGlass(RoundedCornerShape(22.dp), opacity=.82f)
+                    .padding(horizontal=12.dp, vertical=3.dp), verticalAlignment = Alignment.CenterVertically) {
                     val hasEpisodeContext = uiState.currentSeason != null && uiState.currentEpisode != null
                     val hasSubtitleControl = uiState.subtitleTracks.isNotEmpty() || uiState.addonSubtitles.isNotEmpty()
                     val hasAudioControl = uiState.audioTracks.isNotEmpty()

@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.eclipseGlass
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -900,13 +901,7 @@ private fun RightStreamSection(
                             Modifier
                         }
                     )
-                    .background(
-                        if (hazeState != null) {
-                            Color(0xFF18181B).copy(alpha = 0.82f)
-                        } else {
-                            NuvioTheme.colors.BackgroundCard.copy(alpha = 0.5f)
-                        }
-                    )
+                    .eclipseGlass(RoundedCornerShape(NuvioTheme.radii.xl), opacity = if (hazeState != null) .76f else .89f)
                     .padding(NuvioTheme.spacing.lg)
             ) {
                 resumeText?.let { text ->

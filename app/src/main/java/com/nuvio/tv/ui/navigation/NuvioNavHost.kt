@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.navigation
 
-import com.nuvio.tv.ui.theme.NuvioMotion
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.navigation.NavBackStackEntry
 import com.nuvio.tv.ui.components.PlaybackAvailabilityProvider
 import com.nuvio.tv.ui.components.LocalPlaybackAvailability
 import com.nuvio.tv.ui.components.canStream
@@ -87,12 +88,14 @@ private fun PlaybackNavHost(
 ) {
     val playbackAvailability = LocalPlaybackAvailability.current
     val context = LocalContext.current
-    fun isStreamToPlayer(from: String, to: String): Boolean {
-        return from.startsWith("stream/") && to.startsWith("player/")
-    }
-
-    fun isPlayerToStream(from: String, to: String): Boolean {
-        return from.startsWith("player/") && to.startsWith("stream/")
+    val fadeMs = com.nuvio.tv.ui.screens.home.Look.duration(150)
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.immediate(pop: Boolean): Boolean {
+        if (fadeMs == 0) return true
+        val source = if (pop) targetState else initialState
+        val destination = if (pop) initialState else targetState
+        return source.destination.route.orEmpty().startsWith("stream/") &&
+            destination.destination.route.orEmpty().startsWith("player/") &&
+            destination.arguments?.getString("autoPlayNav")?.toBooleanStrictOrNull() == true
     }
 
     fun openPartyMedia(media: PartyMedia) {
@@ -119,52 +122,18 @@ private fun PlaybackNavHost(
         navController = navController,
         startDestination = startDestination,
         enterTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = targetState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isStreamToPlayer(from, to) && isAutoPlayNav)) {
-                EnterTransition.None
-            } else {
-                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (immediate(false)) EnterTransition.None else fadeIn(tween(fadeMs))
         },
         exitTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = targetState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isStreamToPlayer(from, to) && isAutoPlayNav)) {
-                ExitTransition.None
-            } else {
-                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (immediate(false) || initialState.destination.route == Screen.LiveTV.route)
+                ExitTransition.None else fadeOut(tween(fadeMs))
         },
         popEnterTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = initialState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isPlayerToStream(from, to) && isAutoPlayNav)) {
-                EnterTransition.None
-            } else {
-                fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (immediate(true)) EnterTransition.None else fadeIn(tween(fadeMs))
         },
         popExitTransition = {
-            val from = initialState.destination.route.orEmpty()
-            val to = targetState.destination.route.orEmpty()
-            val isAutoPlayNav = initialState.arguments
-                ?.getString("autoPlayNav")
-                ?.toBooleanStrictOrNull() == true
-            if (to == Screen.LiveTV.route || from == Screen.LiveTV.route || (isPlayerToStream(from, to) && isAutoPlayNav)) {
-                ExitTransition.None
-            } else {
-                fadeOut(animationSpec = tween(NuvioMotion.tokens.durations.medium))
-            }
+            if (immediate(true) || initialState.destination.route == Screen.LiveTV.route)
+                ExitTransition.None else fadeOut(tween(fadeMs))
         }
     ) {
         composable(Screen.ExperienceModeSelection.route) {
@@ -1231,6 +1200,7 @@ private fun PlaybackNavHost(
             )
         }
 
+        composable(Screen.Sports.route) { com.nuvio.tv.livetv.sports.EclipseSports() }
         composable(Screen.LiveTV.route) {
             com.nuvio.tv.live.LiveScreen {
                 // Settings is a sibling tab. Saving it on top of Live TV would

@@ -10,6 +10,9 @@ import retrofit2.http.GET
 import retrofit2.http.Url
 
 interface AddonApi {
+    @GET
+    @retrofit2.http.Headers("Cache-Control: no-cache")
+    suspend fun getTvGuide(@Url url: String): Response<com.nuvio.tv.data.remote.dto.TvGuideResponseDto>
 
     @GET
     suspend fun getManifest(@Url manifestUrl: String): Response<AddonManifestDto>

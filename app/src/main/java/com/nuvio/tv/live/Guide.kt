@@ -20,7 +20,8 @@ private val sport = Regex("""\b(sport[s]?|football|basketball|soccer|baseball|ho
 internal data class Station(val id: String, val name: String, val icon: String?, val shows: List<Show>)
 internal data class Stream(val name: String, val group: String, val number: String, val id: String,
                            val logo: String?, val url: String, val alias: String = "",
-                           val headers: Map<String,String> = emptyMap())
+                           val headers: Map<String,String> = emptyMap(),
+                           val archive: com.nuvio.tv.livetv.model.CatchupInfo? = null)
 internal data class Playlist(val streams: List<Stream>, val guides: List<String>)
 internal data class Channel(val key: String, val main: Stream, val groups: Set<String>,
                             val sources: List<Stream>, val station: Station?) {
@@ -35,6 +36,19 @@ internal data class Channel(val key: String, val main: Stream, val groups: Set<S
 internal fun web(url: String?) = url?.trim()?.toHttpUrlOrNull()?.takeIf {
     it.username.isEmpty() && it.password.isEmpty()
 }?.toString()
+
+internal fun archiveInfo(fields: Map<String, String>): com.nuvio.tv.livetv.model.CatchupInfo? {
+    val days = (fields["catchup-days"] ?: fields["timeshift"] ?: fields["tvg-rec"])?.toIntOrNull()
+    val template = fields["catchup-source"]?.takeIf { it.length in 1..4096 }
+    val type = fields["catchup"]?.lowercase()?.trim() ?: when {
+        template != null -> "default"
+        days != null && days > 0 -> "shift"
+        else -> return null
+    }
+    if (type !in setOf("default","append","shift","timeshift","xc","xtream","flussonic","flussonic-hls","flussonic-ts","fs") ||
+        type == "append" && template == null || days != null && days <= 0) return null
+    return com.nuvio.tv.livetv.model.CatchupInfo(type, template, (days ?: 1).coerceAtMost(365))
+}
 
 private val attribute = Regex("""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))""")
 private fun attributes(text: String) = attribute.findAll(text).associate { m ->
@@ -54,6 +68,7 @@ internal fun playlist(input: InputStream, base: String, early: ((List<Stream>)->
     val guides = linkedSetOf<String>()
     val origin = base.toHttpUrlOrNull()
     fun link(raw: String?) = raw?.takeIf { it.isNotBlank() }?.let { web(origin?.resolve(it)?.toString()) }
+    var archiveDefaults = emptyMap<String,String>()
     var info: Map<String,String>? = null
     var title = ""
     var group = ""
@@ -77,7 +92,9 @@ internal fun playlist(input: InputStream, base: String, early: ((List<Stream>)->
     generateSequence(::boundedLine).forEach forEachLine@ { data ->
         val line = data.trim().removePrefix("\uFEFF")
         when {
-            line.startsWith("#EXTM3U",true) -> attributes(line).filterKeys {
+            line.startsWith("#EXTM3U",true) -> attributes(line).also { attrs ->
+                archiveDefaults = attrs.filterKeys { it.startsWith("catchup") || it == "timeshift" || it == "tvg-rec" }
+            }.filterKeys {
                 it == "x-tvg-url" || it == "url-tvg" || it == "tvg-url"
             }.values.flatMap { it.split(',',' ') }.mapNotNullTo(guides, ::link)
             line.startsWith("#EXTINF:",true) -> {
@@ -106,7 +123,7 @@ internal fun playlist(input: InputStream, base: String, early: ((List<Stream>)->
                 streams.add(Stream(title.take(160),group.ifBlank { "Other" }.take(90),
                     fields["tvg-chno"].orEmpty().take(8),fields["tvg-id"].orEmpty().trim(),
                     link(fields["tvg-logo"]),url,fields["tvg-name"].orEmpty(),
-                    headers.filterValues { it.isNotBlank() && it.all { c -> c in ' '..'~' } }))
+                    headers.filterValues { it.isNotBlank() && it.all { c -> c in ' '..'~' } }, archiveInfo(if (archiveDefaults.isEmpty()) fields else archiveDefaults + fields)))
                 if (streams.size==24) early?.invoke(streams.toList())
                 require(streams.size <= 60000)
             }
@@ -181,7 +198,7 @@ private fun Show.enrich(copy:Show):Show {
 }
 
 // Stream XMLTV in a bounded window. Ignore DTDs and never load external entities.
-internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: String): List<Station> {
+internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: String, publicFeed: Boolean = false): List<Station> {
     val names = mutableMapOf<String,String>()
     val icons = mutableMapOf<String,String>()
     val window=ScheduleWindow(now)
@@ -217,11 +234,11 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
                 "tv" -> tv = true
                 "channel" -> channel = attr("id")?.trim()?.takeIf { it.length in 1..512 }
                 "display-name" -> channel?.let { names.putIfAbsent(it,xml.nextText().trim().take(160)) }
-                "images","artwork","posters" -> if(pid!=null && xml.depth==programDepth+1) {
+                "images","artwork","posters" -> if(!publicFeed && pid!=null && xml.depth==programDepth+1) {
                     artContainer=xml.depth
                     art.add(attr("src") ?: attr("url"),2,start,end,icons[pid])
                 }
-                "icon","image","poster","thumbnail","cover","poster_url","poster-url" -> {
+                "icon","image","poster","thumbnail","cover","poster_url","poster-url" -> if(!publicFeed) {
                     val stationId=channel
                     if(stationId!=null && tag=="icon" && xml.depth==3){
                         (attr("src") ?: attr("url"))?.takeIf { it.isNotBlank() }
@@ -242,18 +259,18 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
                         }
                     }
                 }
-                "desc" -> if(pid != null && description.isEmpty() && remainingText > 0 &&
+                "desc" -> if(!publicFeed && pid != null && description.isEmpty() && remainingText > 0 &&
                     (remainingText > 3_000_000 || start < now + 6*HALF)) {
                     description = xml.nextText().trim().take(280).replace('\n',' ').replace('\r',' ')
                     remainingText -= description.length
                 }
                 "programme" -> {
                     start = time.read(attr("start")) ?: 0L
-                    end = time.read(attr("stop")) ?: (start + HALF)
-                    pid = if (start < now + 2*DAY && end > now - 2*HALF && end > start) attr("channel")?.trim()?.takeIf { it.length in 1..512 } else null
+                    end = time.read(attr("stop")) ?: (if(publicFeed) 0L else start + HALF)
+                    pid = if ((!publicFeed || start > 0L) && start < now + 2*DAY && end > now - 2*HALF && end > start) attr("channel")?.trim()?.takeIf { it.length in 1..512 } else null
                     title = ""; sub = ""; categories = ""; description = ""
                     programDepth=xml.depth; imageDepth=0; artContainer=0; art.reset()
-                    if(pid!=null) art.add(attr("poster") ?: attr("image"),4,start,end,icons[pid])
+                    if(!publicFeed && pid!=null) art.add(attr("poster") ?: attr("image"),4,start,end,icons[pid])
                 }
                 "title" -> if (pid != null && title.isEmpty()) title = xml.nextText().trim().take(180)
                 "sub-title" -> if (pid != null && sub.isEmpty()) sub = xml.nextText().trim().take(160)
@@ -400,12 +417,20 @@ private fun combineStations(copies: List<Station>): Station {
 internal fun attachListings(rows:List<Channel>, guides:List<Station>, assigned:Map<String,String>):List<Channel> {
     val stations = guides.groupBy { it.id.lowercase() }.mapValues { combineStations(it.value) }
     val byName by lazy(LazyThreadSafetyMode.NONE) { stations.values.groupBy { normalized(it.name) } }
+    val regional by lazy(LazyThreadSafetyMode.NONE) {
+        RegionalGuide<Station>().apply {
+            for (station in stations.values) add("",station.id,station.name,station)
+        }
+    }
     return rows.map { c ->
         val row=c.main
         val match=if(stations.isEmpty()) null else assigned[c.key]?.let{stations[it.lowercase()]}
             ?: c.sources.firstNotNullOfOrNull { stations[it.id.lowercase()] }
             ?: sequenceOf(row.alias,row.name).filter { it.isNotBlank() }
                 .firstNotNullOfOrNull { byName[normalized(it)]?.singleOrNull() }
+            ?: if (row.url.startsWith(ADDON_REF)) {
+                regional.find(RegionalGuide.region(row.name,row.group,Locale.getDefault().country),row.name)
+            } else null
         if(match===c.station)c else c.copy(station=match)
     }
 }

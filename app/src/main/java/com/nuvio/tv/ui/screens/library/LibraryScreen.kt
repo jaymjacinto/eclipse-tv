@@ -312,7 +312,7 @@ fun LibraryScreen(
             onToggle = { compact = !compact }, onMode = ::selectMode,
             onFilter = { selectMode(LibraryViewMode.Saved); viewModel.onSelectWatchedFilter(it) },
             onList = { selectMode(LibraryViewMode.Saved); viewModel.onSelectListTab(it) })
-        Box(Modifier.padding(horizontal = 10.dp, vertical = 7.dp).width(1.dp).fillMaxHeight().background(Color.White.copy(.15f)))
+        Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             LibraryToolbar(uiState, viewMode, filtersOpen, viewModel::onSelectSortOption,
                 onFilters = { filtersOpen = !filtersOpen }, onLayout = { landscape = !landscape }, onRefresh = viewModel::refreshCloudLibrary)

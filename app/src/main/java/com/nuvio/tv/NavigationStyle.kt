@@ -47,9 +47,7 @@ internal fun Modifier.barSurface(look:BarLook,light:Float,accent:Color):Modifier
     val shape=RoundedCornerShape(50)
     val base=lerp(Spotlight.ink,accent,.065f)
     if(look.style==NavStyle.SOLID) return background(base,shape)
-    return background(Brush.verticalGradient(listOf(
-        lerp(base,Color.White,.10f).copy(alpha=strength),base.copy(alpha=strength))),shape)
-        .border(.8.dp,Color.White.copy(alpha=.25f*strength),shape)
+    return eclipseGlass(shape, accent, opacity = strength, base = base)
 }
 
 // Only the adaptive bar observes the artwork key. Sample an unobstructed

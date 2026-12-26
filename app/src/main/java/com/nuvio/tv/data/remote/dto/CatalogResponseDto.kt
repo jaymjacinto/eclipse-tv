@@ -5,7 +5,8 @@ import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
 data class CatalogResponseDto(
-    @Json(name = "metas") val metas: List<MetaPreviewDto?> = emptyList()
+    @Json(name = "metas") val metas: List<MetaPreviewDto?> = emptyList(),
+    @Json(name = "metasDetailed") val detailed: List<TvGuideRowDto?>? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -36,4 +37,34 @@ data class MetaPreviewDto(
     @Json(name = "trailers") val trailers: List<MetaTrailerDto>? = null,
     @Json(name = "behaviorHints") val behaviorHints: MetaBehaviorHintsDto? = null,
     @Json(name = "trailerStreams") val trailerStreams: List<TrailerStreamDto>? = null
+)
+
+// A dated TV catalog is different from a normal catalog. Keep this projection small.
+@JsonClass(generateAdapter = true)
+data class TvGuideRowDto(
+    val id: String? = null,
+    val name: String? = null,
+    val type: String? = null,
+    val poster: String? = null,
+    val logo: String? = null,
+    val videos: List<TvProgrammeDto?>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TvProgrammeDto(
+    val startTime: String? = null,
+    val endTime: String? = null,
+    val title: String? = null,
+    val name: String? = null,
+    val overview: String? = null,
+    val description: String? = null,
+    val thumbnail: String? = null
+)
+
+// Only TV lookups need the potentially large videos collection.
+@JsonClass(generateAdapter = true)
+data class TvGuideResponseDto(
+    @Json(name = "metasDetailed") val detailed: List<TvGuideRowDto?>? = null,
+    val metas: List<TvGuideRowDto?>? = null,
+    val meta: TvGuideRowDto? = null
 )

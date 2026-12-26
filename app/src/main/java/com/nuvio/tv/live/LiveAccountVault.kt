@@ -20,8 +20,8 @@ internal object LiveAccountVault {
             try {
                 c.instanceFollowRedirects=false
                 c.useCaches=false
-                c.connectTimeout=3500
-                c.readTimeout=7000
+                c.connectTimeout=8000
+                c.readTimeout=10000
                 c.setRequestProperty("Cache-Control","no-store")
                 if(body!=null){
                     c.requestMethod="POST"

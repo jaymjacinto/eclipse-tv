@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
@@ -50,7 +51,7 @@ private fun SettingsCategory.hint() = when(this) {
     SettingsCategory.INTEGRATION -> "Metadata & linked services"
     SettingsCategory.LIVE_TV -> "Channels, guide & playback"
     SettingsCategory.ACCOUNT -> "Sign-in & sync"
-    SettingsCategory.ECLIPSE_SYNC -> "Sync this profile’s appearance"
+    SettingsCategory.ECLIPSE_SYNC -> "Sources, favorites, Sports & appearance"
     SettingsCategory.PROFILES -> "Manage viewers"
     SettingsCategory.STARTUP -> "Launch, profiles & exit"
     SettingsCategory.ADVANCED -> "Network & diagnostics"
@@ -64,15 +65,7 @@ private fun SettingsCategory.hint() = when(this) {
 internal fun EclipseSettingsFrame(header: Boolean, detail: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides SettingsScroll) {
         Box(Modifier.fillMaxSize()) {
-            // Keep the static backdrop independent of scrolling and focus paint.
-            Box(Modifier.fillMaxSize().graphicsLayer {}) {
-                com.nuvio.tv.ui.components.TotalityBackdrop()
-                val shade = remember(detail) {
-                    Brush.verticalGradient(0f to ink.copy(.73f), .22f to ink.copy(if (detail) .80f else .23f),
-                        .63f to ink.copy(.66f), 1f to ink.copy(.91f))
-                }
-                Spacer(Modifier.fillMaxSize().background(shade))
-            }
+            SettingsGradient(detail)
             Box(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp,
                 top = if (header) 26.dp else 71.dp, bottom = 18.dp)) {
                 content()
@@ -83,11 +76,11 @@ internal fun EclipseSettingsFrame(header: Boolean, detail: Boolean, content: @Co
 
 private fun graphic(name:String) = when(name) {
     "Appearance" -> Icons.Outlined.Palette to "Theme, cards & layout"
-    "Live TV" -> Icons.Outlined.LiveTv to "Playlists, guide & playback"
+    "Live TV" -> Icons.Outlined.LiveTv to "Sources, guide & Sports"
     "Playback" -> Icons.Outlined.PlayCircleOutline to "Video, audio & subtitles"
     "Home & Collections" -> Icons.Outlined.Layers to "Rows & artwork"
-    "Accounts" -> Icons.Outlined.PeopleOutline to "Profiles & sync"
-    "Connections" -> Icons.Outlined.Hub to "Media servers, metadata & trackers"
+    "Accounts" -> Icons.Outlined.PeopleOutline to "Profiles & Eclipse Sync"
+    "Connections" -> Icons.Outlined.Hub to "Servers, metadata & tracking"
     else -> Icons.Outlined.Settings to "Updates & diagnostics"
 }
 
@@ -118,8 +111,8 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
         val selected = if (destinations == null) groups.indexOfFirst { it.first == anchor }
             else destinations.indexOfFirst { it.name == last }
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(78.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(parent?.first ?: "Settings", fontSize = 46.sp, color = paper, fontWeight = FontWeight.Bold,
+            Row(Modifier.fillMaxWidth().height(62.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(parent?.first ?: "Settings", fontSize = 34.sp, color = paper, fontWeight = FontWeight.Bold,
                     style = androidx.compose.ui.text.TextStyle(shadow = Shadow(Color.Black.copy(.72f), blurRadius = 8f)),
                     modifier = Modifier.weight(1f), maxLines = 1)
                 if (parent == null) {
@@ -133,39 +126,37 @@ internal fun EclipseDirectory(sections: List<SettingsSectionSpec>, last: String?
                 } else EclipseChoice("‹  All settings") { nested = "" }
             }
             Spacer(Modifier.height(16.dp))
-            val cols = if(count <= 2 || count == 4) 2 else 3
+            val rows = remember(count) { settingsRows(count) }
             val scroll = key(parent?.first) { rememberScrollState() }
             key(parent?.first) {
-            Column(Modifier.weight(1f).verticalScroll(scroll)) {
-            repeat((count + cols - 1) / cols) { r ->
-                if(r > 0) Spacer(Modifier.height(14.dp))
-                Row(Modifier.fillMaxWidth().height(154.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    repeat(cols) { c ->
-                        val i = r*cols+c
-                        if(i >= count) Spacer(Modifier.weight(1f)) else {
-                            val spec = destinations?.getOrNull(i)?.let { byId[it] }
-                            val name = spec?.title ?: groups.getOrNull(i)?.first.orEmpty()
-                            val art = if (spec == null && name == "Accounts" && SettingsCategory.ACCOUNT !in byId)
-                                Icons.Outlined.PeopleOutline to "Profile sync" else graphic(name)
-                            DashboardTile(name, spec?.category?.hint() ?: art.second, spec?.icon ?: art.first,
-                                Modifier.weight(1f).fillMaxHeight()
-                                    .then(if (i == selected.coerceAtLeast(0)) entry else Modifier)
-                                    .then(if (r == 0 && parent == null) up else Modifier)) {
-                                if (spec != null) open(spec.category) else {
-                                    anchor = name
-                                    if (!opensSettingsGroup(name, groups[i].second.size)) open(groups[i].second.first())
-                                    else nested = name
+                // Reserve the rim and scale overshoot inside the scrolling viewport.
+                Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical=4.dp)) {
+                    rows.forEachIndexed { r, indices ->
+                        if(r > 0) Spacer(Modifier.height(14.dp))
+                        Row(Modifier.fillMaxWidth().height(if (rows.size > 2) 100.dp else 126.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            indices.forEach { i ->
+                                val spec = destinations?.getOrNull(i)?.let { byId[it] }
+                                val name = spec?.title ?: groups.getOrNull(i)?.first.orEmpty()
+                                val art = if (spec == null && name == "Accounts" && SettingsCategory.ACCOUNT !in byId)
+                                    Icons.Outlined.PeopleOutline to "Profile sync" else graphic(name)
+                                DashboardTile(name, spec?.category?.hint() ?: art.second, spec?.icon ?: art.first,
+                                    Modifier.weight(1f).fillMaxHeight()
+                                        .then(if (i == selected.coerceAtLeast(0)) entry else Modifier)
+                                        .then(if (r == 0 && parent == null) up else Modifier)) {
+                                    if (spec != null) open(spec.category) else {
+                                        anchor = name
+                                        if (!opensSettingsGroup(name, groups[i].second.size)) open(groups[i].second.first())
+                                        else nested = name
+                                    }
                                 }
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            }
-            }
-            if (count > 6) {
+            if (scroll.maxValue in 1 until Int.MAX_VALUE) {
                 val more by remember(scroll) { derivedStateOf { scroll.canScrollForward } }
                 Text(if (more) "↓   More settings" else "↑   Previous settings",
                     color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
@@ -187,36 +178,20 @@ private fun DashboardTile(name:String, subtitle:String, icon:androidx.compose.ui
     val fg = paper
     val shape = RoundedCornerShape(14.dp)
     val accent = Lagoon
-    val amount = animateFloatAsState(if (focused) 1f else 0f, tween(110), label = "Dashboard focus")
+    val amount = animateFloatAsState(if (focused) 1f else 0f, tween(com.nuvio.tv.ui.screens.home.Look.duration(110)), label = "Dashboard focus")
     Row(modifier.onFocusChanged { focused = it.isFocused }
-        .graphicsLayer()
-        .drawWithCache {
-            val outline = shape.createOutline(size,layoutDirection,this)
-            val idle = Brush.linearGradient(listOf(Color(0xFF2C2C30),Color(0xFF222226)))
-            val highlight = Brush.linearGradient(listOf(lerp(settingsCharcoal,accent,.24f),lerp(settingsCharcoal,accent,.40f)))
-            val fine = Stroke(1.dp.toPx())
-            val ring = Stroke(2.dp.toPx())
-            onDrawBehind {
-                val t = amount.value
-                drawOutline(outline,idle)
-                if(t<1f) drawOutline(outline,fg.copy(.09f * (1f-t)), style=fine)
-                if(t>0f) {
-                    drawOutline(outline,highlight,alpha=t)
-                    drawOutline(outline,accent,alpha=t,style=ring)
-                }
-            }
-        }
+        .graphicsLayer { scaleX=1f+.012f*amount.value; scaleY=scaleX }
+        .eclipseGlass(shape, accent, focused, opacity=.74f)
         .clickable(interactionSource=null,indication=null,onClick=action)
         .padding(horizontal = 16.dp),verticalAlignment=Alignment.CenterVertically) {
-        Icon(icon,null,Modifier.size(42.dp),tint = fg)
-        Spacer(Modifier.width(11.dp))
-        Box(Modifier.width(1.dp).height(61.dp).background(fg.copy(.64f)))
+        Box(Modifier.size(44.dp).background(accent.copy(.115f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) { Icon(icon,null,Modifier.size(26.dp),tint = accent)
+        }
         Spacer(Modifier.width(12.dp))
         Column {
-            Text(name, fontWeight=FontWeight.Bold,fontSize=22.sp,lineHeight=24.sp,
+            Text(name, fontWeight=FontWeight.Bold,fontSize=19.sp,lineHeight=21.sp,
                 color=fg,maxLines=2,overflow=TextOverflow.Ellipsis)
             Spacer(Modifier.height(5.dp))
-            Text(subtitle,fontSize=15.sp,lineHeight=18.sp,color=fg.copy(.92f),maxLines=2,overflow=TextOverflow.Ellipsis)
+            Text(subtitle,fontSize=14.sp,lineHeight=16.sp,color=fg.copy(.78f),maxLines=2,overflow=TextOverflow.Ellipsis)
         }
     }
 }
@@ -244,4 +219,19 @@ internal fun EclipseTopic(spec: SettingsSectionSpec, group: String, close: () ->
             if (entered || entry.trySettingsFocus()) return@LaunchedEffect
         }
     }
+}
+
+@Composable
+internal fun SettingsGradient(detail:Boolean=false) {
+    val accent=Lagoon
+    val backdrop=remember(accent,detail) {
+        val base=Color(0xff101014)
+        val strength=if(detail) .90f else 1f
+        Brush.linearGradient(
+            0f to lerp(base,accent,.17f*strength),
+            .37f to lerp(base,accent,.035f),
+            .68f to lerp(base,accent,.095f*strength),
+            1f to lerp(base,accent,.29f*strength))
+    }
+    Spacer(Modifier.fillMaxSize().background(backdrop))
 }

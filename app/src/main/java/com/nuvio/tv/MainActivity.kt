@@ -49,6 +49,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
@@ -1092,18 +1093,20 @@ open class MainActivity : ComponentActivity() {
                         (modernSidebarEnabled && discoverLocation == DiscoverLocation.IN_SEARCH)
                     val live = com.nuvio.tv.live.LocalLive.current
                     val showLive = live.enabled
-                    LaunchedEffect(showLive, currentRoute) {
-                        if (!showLive && currentRoute == Screen.LiveTV.route) {
+                    val showSports = live.sportsVisible
+                    LaunchedEffect(showLive, showSports, currentRoute) {
+                        if ((!showLive && currentRoute == Screen.LiveTV.route) || (!showSports && currentRoute == Screen.Sports.route)) {
                             navigateToDrawerRoute(navController, currentRoute, Screen.Home.route)
                         }
                     }
-                    val rootRoutes = remember(showDiscoverTab, showLive) {
+                    val rootRoutes = remember(showDiscoverTab, showLive, showSports) {
                         buildSet {
                             add(Screen.Home.route)
                             add(Screen.Search.route)
                             add(Screen.Library.route)
                             add(Screen.CollectionHub.route)
                             if (showLive) add(Screen.LiveTV.route)
+                            if (showSports) add(Screen.Sports.route)
                             add(Screen.Settings.route)
                             if (showDiscoverTab) {
                                 add(Screen.Discover.route)
@@ -1122,7 +1125,7 @@ open class MainActivity : ComponentActivity() {
                         strNavSearch,
                         strNavLibrary,
                         strNavSettings,
-                        showLive,
+                        showLive, showSports,
                         showDiscoverTab
                     ) {
                         buildList {
@@ -1134,6 +1137,7 @@ open class MainActivity : ComponentActivity() {
                                 )
                             )
                             if (showLive) add(DrawerItem(Screen.LiveTV.route, "Live TV", icon = Icons.Default.PlayArrow))
+                            if (showSports) add(DrawerItem(Screen.Sports.route, "Sports", icon = Icons.Default.Star))
                             add(DrawerItem(Screen.CollectionHub.route, "Collections", R.raw.sidebar_library))
                             if (showDiscoverTab) {
                                 add(
@@ -1288,7 +1292,7 @@ open class MainActivity : ComponentActivity() {
                             }
                             BrowseFramePolicy(this@MainActivity.window,
                                 actualRoute != null && !actualRoute.startsWith("player/") &&
-                                    !(actualRoute == Screen.LiveTV.route && live.fullscreen) && !isTrailerPlaying)
+                                    !((actualRoute == Screen.LiveTV.route || actualRoute == Screen.Sports.route) && live.fullscreen) && !isTrailerPlaying)
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&
@@ -1315,7 +1319,7 @@ open class MainActivity : ComponentActivity() {
                     )
                     val animatedSplashAlpha = animateFloatAsState(
                         targetValue = if (showSplash) 1f else 0f,
-                        animationSpec = tween(if (showSplash) 0 else 400),
+                        animationSpec = tween(if (showSplash) 0 else 150),
                         label = "startupSplashAlpha"
                     )
                     val splashVisible by androidx.compose.runtime.remember(animatedSplashAlpha, showSplash) {
@@ -1508,9 +1512,10 @@ private fun LegacySidebarScaffold(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val drawerItemFocusRequesters = rememberDrawerItemFocusRequesters(drawerItems)
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    val showSidebar = currentRoute in rootRoutes
+    val sportsFullscreen = (currentRoute == Screen.Sports.route || currentRoute == Screen.LiveTV.route) && com.nuvio.tv.live.LocalLive.current.fullscreen
+    val showSidebar = currentRoute in rootRoutes && !sportsFullscreen
 
-    LaunchedEffect(currentRoute) {
+    LaunchedEffect(currentRoute,sportsFullscreen) {
         longPressBackHeld.value = false
         drawerState.setValue(DrawerValue.Closed)
     }
@@ -1910,7 +1915,8 @@ private fun ModernSidebarScaffold(
     onNavigate: (String) -> Unit,
     onExitApp: () -> Unit
 ) {
-    val showSidebar = currentRoute in rootRoutes
+    val sportsFullscreen = (currentRoute == Screen.Sports.route || currentRoute == Screen.LiveTV.route) && com.nuvio.tv.live.LocalLive.current.fullscreen
+    val showSidebar = currentRoute in rootRoutes && !sportsFullscreen
     val sidebarTokens = NuvioComponents.tokens.sidebar
     val collapsedSidebarWidth = if (sidebarCollapsed) NuvioTheme.spacing.none else sidebarTokens.collapsedWidth
     val openSidebarWidth = sidebarTokens.expandedWidth
@@ -2193,7 +2199,7 @@ private fun ModernSidebarScaffold(
             }
         }
 
-        val liveRoute = currentRoute == Screen.LiveTV.route
+        val liveRoute = currentRoute == Screen.LiveTV.route || currentRoute == Screen.Sports.route
         val eclipseHome = liveRoute || currentRoute == Screen.Discover.route ||
             currentRoute == Screen.Library.route || (currentRoute == Screen.Settings.route && hideBuiltInHeaders) || currentRoute == Screen.CollectionHub.route || (currentRoute == Screen.Home.route && !sidebarCollapsed)
         if (showSidebar && (!liveRoute || !com.nuvio.tv.live.LocalLive.current.fullscreen || isSidebarExpanded) && (sidebarVisible || sidebarShowExpandedPanel || eclipseHome)) {

@@ -196,7 +196,7 @@ internal fun ModernHomeRowsList(
             verticalRowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
         }
             .distinctUntilChanged()
-            .debounce(240L) // VERTICAL_PREFETCH_DEBOUNCE_MS
+            .debounce(110L) // Skip rows passed during a held D-pad press.
             .collect { lastVisibleRowIndex ->
                 withContext(Dispatchers.IO) {
                     for (rowOffset in 1..prefetchAheadRows) {
@@ -249,12 +249,11 @@ internal fun ModernHomeRowsList(
             firstVisible to lastVisible
         }.collectLatest { (firstVisible, lastVisible) ->
             if (lastVisible < 0) return@collectLatest
-            // Debounce: restarts on every new emission during rapid scroll.
-            // Only fires when visible indices stabilize for 240ms.
-            delay(240)
-            val rows = latestCarouselRowsForLazy.value
+            // Start visible placeholders first. Delay speculative work until scrolling settles.
+            if (firstVisible > 0) delay(64)
             for (idx in firstVisible.coerceAtLeast(0)..(lastVisible + prefetchAheadForLazy)) {
-                val row = rows.list.getOrNull(idx) ?: continue
+                if (idx == lastVisible + 1) delay(120)
+                val row = latestCarouselRowsForLazy.value.list.getOrNull(idx) ?: continue
                 if (row.isLoading && row.items.list.firstOrNull()?.imageUrl.isPlaceholder()) {
                     val legacyKey = catalogRowLegacyKey(
                         row.addonId ?: continue,

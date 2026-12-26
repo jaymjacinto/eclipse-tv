@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.eclipseGlass
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -61,7 +62,7 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
     val rows = remember(state.collections, alphabetical) {
         state.collections.associateBy { it.id }.values.filter { it.folders.isNotEmpty() }.mapIndexed { i, c ->
             val heading = rowHeading(c.title, i)
-            val folders = if (alphabetical) c.folders.sortedBy { it.title.trim().lowercase() } else c.folders
+            val folders = if (alphabetical) c.folders.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title.trim() }) else c.folders
             folders.map { Slide(c.id, heading, it, c.backdropImageUrl) }
         }
     }
@@ -182,13 +183,14 @@ internal fun CollectionCarousel(open: (String, String) -> Unit) {
         val prefs=LocalStyle.current.prefs
         val oldSize=prefs.getInt("collection_scale",1)
         val defaultBanner = CardSize.entries.getOrElse(prefs.getInt("collection_banner",oldSize)){CardSize.STANDARD}
-        val duration = Look.duration(if(low) 140 else 175)
+        val duration = Look.duration(if(low) 130 else 150)
         Row(Modifier.align(Alignment.TopStart).padding(start=39.dp,end=39.dp,top=maxHeight*.14f).fillMaxWidth(),
             verticalAlignment=Alignment.CenterVertically) {
             Text("Collections", color=Color.White,fontWeight=FontWeight.Bold,fontSize=35.sp)
-            Spacer(Modifier.width(28.dp))
-            Text(rows[active].first().group,Modifier.weight(1f),color=Color.White.copy(.86f),fontSize=18.sp,
+            Spacer(Modifier.width(16.dp))
+            Text(rows[active].first().group,Modifier.weight(1f).wrapContentWidth(Alignment.Start).eclipseGlass(RoundedCornerShape(50),selected=true).padding(horizontal=14.dp,vertical=6.dp),color=Color.White,fontSize=18.sp,
                 maxLines=1,overflow=TextOverflow.Ellipsis)
+            Spacer(Modifier.width(12.dp))
             if(rows.size>1) Text("↑   ${active+1} / ${rows.size}   ↓",fontSize=15.sp,color=Color.White)
         }
         val height=maxHeight*.63f
@@ -308,8 +310,9 @@ private fun CollectionRow(slides: List<Slide>, pos: Int, focused: Boolean, low: 
             else -> 14.dp
         })
     }
-    val allocated = if(preview) rowHeight else
-        (dimensions.maxOfOrNull { it.second } ?: heightLimit) * ACTIVE_SCALE + 10.dp
+    val allocated = remember(preview, rowHeight, dimensions, heightLimit) {
+        if (preview) rowHeight else (dimensions.maxOfOrNull { it.second } ?: heightLimit) * ACTIVE_SCALE + 10.dp
+    }
     val gap = with(displayDensity) { (if(preview) 6.dp else 10.dp).toPx() }
     Box(Modifier.fillMaxWidth().height(allocated), contentAlignment = Alignment.Center) {
         if(preview) Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 42.dp),
