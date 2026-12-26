@@ -1,0 +1,55 @@
+name: Sports Hub 17 test APK
+on:
+  push:
+    branches: ['preview/sports-hub-17']
+permissions:
+  contents: read
+concurrency:
+  group: eclipse-sports-17
+  cancel-in-progress: true
+jobs:
+  test-apk:
+    if: contains(github.event.head_commit.message, '[build17]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      CI_USE_DEBUG_SIGNING: 'true'
+      GRADLE_OPTS: -Dorg.gradle.daemon=false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check build target and Android environment
+        run: |
+          set -eu
+          grep -q 'tv.eclipse.preview.sportshub.test17' app/build.gradle.kts
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar" && test -f "$ANDROID_HOME/build-tools/36.0.0/apksigner" || sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+          mkdir -p build/matcher
+          javac -d build/matcher app/src/main/java/com/nuvio/tv/live/RegionalGuide.java qa/RegionalGuideCheck.java
+          java -cp build/matcher com.nuvio.tv.live.RegionalGuideCheck
+      - name: Assemble separate universal test application
+        run: |
+          bash gradlew --no-daemon --max-workers=2 -PeclipseUiPreview=true -PeclipseOfflinePreview=true -PeclipseUniversalOnly=true :app:assembleFullRelease -x :app:lintVitalFullRelease --stacktrace
+      - name: Check signature and manifest
+        run: |
+          set -eu
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=$(find app/build/outputs/apk/full/release/ -type f -name '*.apk' -print -quit)
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/aapt" dump badging "$apk" > build/badging.txt
+          grep -F "package: name='tv.eclipse.preview.sportshub.test17' versionCode='1180'" build/badging.txt
+          cp "$apk" Eclipse-Sports-Hub-17-Test.apk
+          sha256sum Eclipse-Sports-Hub-17-Test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Eclipse-Sports-Hub-17-Test
+          path: Eclipse-Sports-Hub-17-Test.apk
+          retention-days: 3
+          if-no-files-found: error
+      - name: Run guide integration tests
+        run: |
+          bash gradlew --no-daemon --max-workers=2 -PeclipseUiPreview=true -PeclipseOfflinePreview=true -PeclipseUniversalOnly=true :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.live.PublicGuideTest' --tests 'com.nuvio.tv.live.AddonGuide*' --tests 'com.nuvio.tv.live.GuideTest'
