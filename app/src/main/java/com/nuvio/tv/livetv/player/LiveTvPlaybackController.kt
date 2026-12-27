@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -29,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.nuvio.tv.livetv.model.LiveChannel
+import com.nuvio.tv.livetv.data.CatchupUrlBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +93,8 @@ class LiveTvPlaybackController @Inject constructor(
     private var currentChannel: LiveChannel? = null
     val tuned:LiveChannel? get()=currentChannel
     private var currentUrl: String? = null
+    private var replayStartMs: Long? = null
+    internal val rewoundFromLive get() = replayStartMs != null
     private var attachCount = 0
     private var releaseJob: Job? = null
     private var reconnectJob: Job? = null
@@ -138,6 +142,10 @@ class LiveTvPlaybackController @Inject constructor(
     }
 
     fun play(channel: LiveChannel, overrideUrl: String? = null, catchupTitle: String? = null) {
+        tune(channel, overrideUrl, catchupTitle, null)
+    }
+
+    private fun tune(channel: LiveChannel, overrideUrl: String?, catchupTitle: String?, startMs: Long?) {
         if(overrideUrl==null && channel.url.startsWith(com.nuvio.tv.live.ADDON_REF)) {
             // The second OK opens full screen. Preserve a partially loaded source
             // (including an active backup) instead of stopping and resolving again.
@@ -173,7 +181,7 @@ class LiveTvPlaybackController @Inject constructor(
         }
         val url = overrideUrl ?: channel.url
         val p = _player ?: attach().also { attachCount-- }
-        if (currentChannel?.key == channel.key && currentUrl == url && _state.value.error == null &&
+        if (currentChannel?.key == channel.key && currentUrl == url && replayStartMs == startMs && _state.value.error == null &&
             p.playbackState != Player.STATE_IDLE
         ) {
             if (!p.isPlaying) p.play()
@@ -190,6 +198,7 @@ class LiveTvPlaybackController @Inject constructor(
         activeUrl=url
         currentChannel = channel
         currentUrl = url
+        replayStartMs = startMs
         _state.value = LivePlaybackState(channelKey = channel.key, isBuffering = true, catchupTitle = catchupTitle)
         p.setMediaSource(buildMediaSource(url, channel.headers, isLive = catchupTitle == null))
         p.prepare()
@@ -243,6 +252,7 @@ class LiveTvPlaybackController @Inject constructor(
         _player?.stop()
         _player?.clearMediaItems()
         currentChannel = null
+        replayStartMs = null
         currentUrl = null
         _state.value = LivePlaybackState()
     }
@@ -252,7 +262,7 @@ class LiveTvPlaybackController @Inject constructor(
         val ch = currentChannel ?: return
         val url = currentUrl
         currentUrl = null
-        play(ch, url, _state.value.catchupTitle)
+        tune(ch, url, _state.value.catchupTitle, replayStartMs)
     }
 
     private var pausedForBackground = false
@@ -289,10 +299,54 @@ class LiveTvPlaybackController @Inject constructor(
         if (p.playWhenReady) p.pause() else { p.play(); if(p.playbackState==Player.STATE_BUFFERING)armTimeout() }
     }
 
-    fun seekBy(ms: Long) {
-        val p = _player ?: return
-        suppressStepDownUntil=android.os.SystemClock.elapsedRealtime()+5_000L
-        p.seekTo((p.currentPosition + ms).coerceAtLeast(0))
+    private fun Player.hasSeekWindow() = isCurrentMediaItemSeekable &&
+        isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+
+    private fun Player.liveEdgeMs(): Long? {
+        if (!isCurrentMediaItemLive || _state.value.catchupTitle != null) return null
+        val timeline = currentTimeline
+        val index = currentMediaItemIndex
+        if (index !in 0 until timeline.windowCount) return null
+        return timeline.getWindow(index, Timeline.Window()).defaultPositionMs.takeIf { it > 0 }
+    }
+
+    internal fun canReturnLive(): Boolean {
+        if (_state.value.catchupTitle != null) return true
+        val p = _player ?: return false
+        return p.isCurrentMediaItemLive && (!p.playWhenReady || p.currentLiveOffset > 15_000 ||
+            (p.liveEdgeMs() ?: 0) > p.currentPosition + 1_000)
+    }
+
+    internal fun skipStepMs(): Long {
+        if (_player?.hasSeekWindow() == true || (_state.value.catchupTitle != null && !rewoundFromLive)) return SKIP_MS
+        return currentChannel?.catchup.replayStepMs()
+    }
+
+    internal fun seekBy(ms: Long): LiveSeek {
+        val p = _player ?: return LiveSeek.Unavailable
+        val ch = currentChannel ?: return LiveSeek.Unavailable
+        val now = System.currentTimeMillis()
+        val decision = liveSeek(p.currentPosition, ms, p.duration, p.liveEdgeMs(), p.hasSeekWindow(),
+            _state.value.catchupTitle != null, replayStartMs, ch.catchup, now)
+        when (decision) {
+            is LiveSeek.Position -> {
+                suppressStepDownUntil = android.os.SystemClock.elapsedRealtime() + 5_000L
+                p.seekTo(decision.ms)
+            }
+            is LiveSeek.Replay -> {
+                // Let the first manifest load before deciding that a feed needs catch-up.
+                if (!played && p.playbackState != Player.STATE_READY) return LiveSeek.Unavailable
+                val archive = ch.catchup ?: return LiveSeek.Unavailable
+                val url = CatchupUrlBuilder.build(ch.url, archive, decision.startUtcMs, now, now)
+                    ?.takeIf { it != ch.url && it != currentUrl } ?: return LiveSeek.Unavailable
+                val paused = !p.playWhenReady
+                tune(ch, url, "Channel replay", decision.startUtcMs)
+                if (paused) p.pause()
+            }
+            LiveSeek.GoLive -> play(ch)
+            else -> Unit
+        }
+        return decision
     }
 
     fun audioTracks(): List<LiveTrackOption> = tracksOf(C.TRACK_TYPE_AUDIO)
@@ -409,6 +463,8 @@ class LiveTvPlaybackController @Inject constructor(
             if (playbackState == Player.STATE_ENDED && _state.value.catchupTitle == null) {
                 // A live stream should never end; treat it as a dropped connection.
                 scheduleReconnect("Stream ended")
+            } else if (playbackState == Player.STATE_ENDED && rewoundFromLive && !background) {
+                currentChannel?.let { play(it) }
             }
         }
 
@@ -476,6 +532,13 @@ class LiveTvPlaybackController @Inject constructor(
 
     private fun scheduleReconnect(reason: String) {
         if(currentChannel==null)return
+        // Some providers advertise replay but haven't archived this minute yet.
+        // Keep the live channel usable instead of retrying a missing clip.
+        if (rewoundFromLive && !background) {
+            currentChannel?.let { play(it) }
+            android.widget.Toast.makeText(context, "Replay unavailable · Back to live", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         stallJob?.cancel()
         reconnectJob?.cancel()
         steadyJob?.cancel()
@@ -657,6 +720,7 @@ class LiveTvPlaybackController @Inject constructor(
         _player?.release()
         _player = null
         currentChannel = null
+        replayStartMs = null
         currentUrl = null
         _state.value = LivePlaybackState()
     }

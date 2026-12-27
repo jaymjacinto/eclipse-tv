@@ -18,6 +18,13 @@ import androidx.compose.ui.unit.*
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
 
+// Blend every stop so the profile accent is visible even below the header glow.
+internal fun sportsCharcoal(accent: Color) = listOf(
+    accent.copy(alpha = .075f).compositeOver(Color(0xff232325)),
+    accent.copy(alpha = .05f).compositeOver(Color(0xff19191b)),
+    accent.copy(alpha = .035f).compositeOver(Color(0xff121214))
+)
+
 /** Eclipse sports background. Cache the brushes and keep the light outside the reading area. */
 @Composable
 internal fun Modifier.nightField(): Modifier {
@@ -25,8 +32,8 @@ internal fun Modifier.nightField(): Modifier {
     return clipToBounds().drawWithCache {
         val center = Offset(size.width * .87f, -size.height * .47f)
         val r = size.minDimension * .93f
-        val sky = Brush.verticalGradient(listOf(Color(0xff11172a), Color(0xff080c17), Color(0xff070914)))
-        val glow = Brush.radialGradient(listOf(accent.copy(.22f), Color.Transparent), center, r * 1.52f)
+        val sky = Brush.verticalGradient(sportsCharcoal(accent))
+        val glow = Brush.radialGradient(listOf(accent.copy(.09f), accent.copy(0f)), center, r * 1.52f)
         onDrawBehind {
             drawRect(sky)
             drawRect(glow)

@@ -43,7 +43,7 @@ internal class RemoteFixture {
  game("hockey/nhl","Kings","Sharks","LA","SJS","1","0","1st · 6:08",.23f,0xff34383e,0xff00888a))
  }
  if (remote.following) {
-     FollowingDemo(remote, games, now)
+     FollowingDemo(remote, games, now, titles)
      return
  }
  val sections = remember {
@@ -53,7 +53,7 @@ internal class RemoteFixture {
  val visits = remote.visits
  val entry = remote.entry
  val accent=NuvioTheme.colors.Secondary
- Column(Modifier.fillMaxSize().padding(top=55.dp).nightField().padding(start=38.dp,end=38.dp,top=10.dp)){
+ Column(Modifier.fillMaxSize().nightField().padding(top=55.dp).padding(start=38.dp,end=38.dp,top=10.dp)){
  ArenaBar(Modifier.fillMaxWidth(),titles.keys.toList(),titles,"all",rememberLazyListState(),entry,remember{FocusRequester()},{visits.add(it)},{visits.add("live")},{visits.add("multi")},{visits.add("follow")},{visits.add("more")},false)
  Spacer(Modifier.height(SportsSpace.RowGap))
  Row(Modifier.fillMaxWidth().clip(SportsLook.Shape).background(SportsLook.Card),
@@ -86,10 +86,10 @@ internal class RemoteFixture {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: Long) {
+private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: Long, titles: Map<String,String>) {
     val page = remember {
         val rows = List(14) { r ->
-            SportsRow("row$r", "Row $r", SportsRow.Kind.WORD, events = List(14) { i ->
+            SportsRow("row$r", if (r == 0) "Live & Upcoming" else "Following · $r", SportsRow.Kind.WORD, events = List(14) { i ->
                 games[i % games.size].copy(id = "game$r-$i")
             })
         }
@@ -99,10 +99,18 @@ private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: 
     val focus = remember { mutableMapOf<String, FocusRequester>() }
     val window = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(.40f, .40f) }
     val vertical = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(.55f, .55f) }
-    Box(Modifier.fillMaxSize().padding(top=55.dp).nightField()) {
+    Box(Modifier.fillMaxSize().nightField().padding(top=55.dp)) {
         MyTeamsRows(page = page, sport = null, follows = SportsFollows(), settings = SportsSettings(),
             matches = emptyMap(), now = now, use24h = false, playingKey = null,
-            videoOn = false, videoSlot = {}, header = { LiveText("Following") },
+            videoOn = false, videoSlot = {}, header = {
+                ArenaBar(Modifier.fillMaxWidth(),titles.keys.toList(),titles,"mine",rememberLazyListState(),
+                    remote.entry,remember{FocusRequester()},{},{},{},{},{},false)
+                Row(Modifier.fillMaxWidth().padding(vertical=3.dp), horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    listOf("All following","American Football","Basketball","Hockey").forEachIndexed { i, title ->
+                        SportsTab(title, i==0) {}
+                    }
+                }
+            },
             columnState = rememberLazyListState(cacheWindow = vertical).also { remote.followingColumn = it },
             rowState = { key, index -> states.getOrPut(key) { LazyListState(window, index) } },
             requesterFor = { key -> focus.getOrPut(key) { FocusRequester() } },

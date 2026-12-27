@@ -56,6 +56,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
@@ -643,7 +644,7 @@ private fun SportsContent(
     Box(
         Modifier
             .fillMaxSize()
-            .nightField()
+            .clipToBounds()
             .onGloballyPositioned { root = it.boundsInRoot() }
             .onPreviewKeyEvent { e ->
                 if (drainGameHold && e.nativeKeyEvent.keyCode in gameSelectKeys) {

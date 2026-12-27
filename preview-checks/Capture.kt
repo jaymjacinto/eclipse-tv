@@ -44,7 +44,7 @@ class Capture{
  val v=androidx.compose.ui.platform.ComposeView(a)
  a.setContentView(v)
  println("DEVICE "+a.resources.displayMetrics+" "+a.packageName+" "+a.resources.getResourceName(R.drawable.totality_light))
- v.setContent {CompositionLocalProvider(LocalContentFocusRequester provides content,androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner,LocalStyle provides s,LocalViewer provides "Viewer") { NuvioTheme { check(navigationLook().style == NavStyle.TRANSPARENT); val inputs=androidx.compose.ui.platform.LocalInputModeManager.current;LaunchedEffect(Unit){inputs.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)}; Box(Modifier.fillMaxSize()) { ArenaDemo(remote);Top(Screen.Sports.route) } } } }
+ v.setContent {CompositionLocalProvider(LocalContentFocusRequester provides content,androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner,LocalStyle provides s,LocalViewer provides "Viewer") { NuvioTheme { val inputs=androidx.compose.ui.platform.LocalInputModeManager.current;LaunchedEffect(Unit){inputs.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)}; Box(Modifier.fillMaxSize()) { ArenaDemo(remote);Top(Screen.Sports.route) } } } }
  val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
  val canvas=Canvas(b)
  fun frame(draw: Boolean = false) {
@@ -57,6 +57,28 @@ class Capture{
     frame(i % 6 == 0 || i == 35)
  }
  File("build/$mode.png").outputStream().use{ b.compress(Bitmap.CompressFormat.PNG,100,it) }
+ // Sample empty space between tabs in the two bars. The underlying field should
+ // remain visible with either transparent navigation or zero opacity.
+ fun surfaces() = listOf(b.getPixel(368,55), b.getPixel(1070,174))
+ val defaultBars = surfaces()
+ fun setBars(style: NavStyle, opacity: Int): List<Int> {
+    s.prefs.edit().putInt("nav_style",style.ordinal).putInt("nav_opacity",opacity).apply()
+    s.refreshAppearance()
+    repeat(5) { frame(draw = true) }
+    return surfaces()
+ }
+ check(defaultBars == setBars(NavStyle.TRANSPARENT,86))
+ check(defaultBars == setBars(NavStyle.GLASS,0))
+ check(defaultBars == setBars(NavStyle.ADAPTIVE,0))
+ val solid = setBars(NavStyle.SOLID,0)
+ val glass = setBars(NavStyle.GLASS,85)
+ val adaptive = setBars(NavStyle.ADAPTIVE,85)
+ for (i in defaultBars.indices) {
+    check(setOf(defaultBars[i],solid[i],glass[i],adaptive[i]).size == 4) {
+        "Bar $i failed to change with the profile: $defaultBars $solid $glass $adaptive"
+    }
+ }
+ check(defaultBars == setBars(NavStyle.TRANSPARENT,86))
 
  fun press(k:Int){
     for(action in 0..1) a.dispatchKeyEvent(KeyEvent(action,k))
@@ -185,6 +207,8 @@ class Capture{
  }
  println("Sports toolbar routes $visits")
  check(visits==routes+routes.dropLast(1).reversed())
+ s.prefs.edit().putInt("accent",4).apply()
+ s.refreshAppearance()
  remote.following = true
  repeat(10) { frame(draw = true) }
  check(remote.focused == "hero") { "Expected hero, got ${remote.focused}" }
@@ -193,6 +217,7 @@ class Capture{
  expectGame("game0-0")
  val row = remote.followingRows.getValue("row0")
  File("build/Following.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
+ check(defaultBars.zip(surfaces()).all { (old, new) -> old != new })
  repeat(7) { i ->
      press(KeyEvent.KEYCODE_DPAD_RIGHT)
      frame(draw = true)

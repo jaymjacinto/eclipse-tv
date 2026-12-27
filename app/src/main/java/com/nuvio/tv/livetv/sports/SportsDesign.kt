@@ -86,15 +86,15 @@ import com.nuvio.tv.livetv.sports.tryRequestFocus
 
 /** Keep contrast high over the night field, including profiles with very light accents. */
 internal object SportsLook {
-    val Card = Color(0xe6172033)
-    val CardRaised = Color(0xff222f47)
-    val Border = Color(0x29c6d7ff)
-    val Divider = Color(0x1cbdcfff)
-    val Dim = Color(0xffbdc9de)
-    val Faint = Color(0xff98a9c3)
+    val Card = Color(0xcf29292c)
+    val CardRaised = Color(0xf039393c)
+    val Border = Color(0x26ffffff)
+    val Divider = Color(0x19ffffff)
+    val Dim = Color(0xffceced2)
+    val Faint = Color(0xffaeaeb4)
     val Live = Color(0xffff697f)
     val Flash = Color(0xFFFFD54A)
-    val Ink = Color(0xff090e1c)
+    val Ink = Color(0xff101012)
     val Shape = RoundedCornerShape(13.dp)
     val SmallShape = RoundedCornerShape(9.dp)
 

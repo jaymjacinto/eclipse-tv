@@ -71,6 +71,8 @@ import androidx.media3.common.C
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.nuvio.tv.livetv.model.LiveChannel
 import com.nuvio.tv.livetv.player.LiveTrackOption
+import com.nuvio.tv.livetv.player.LiveSeek
+import com.nuvio.tv.livetv.player.MINUTE_MS
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -158,6 +160,23 @@ internal fun LiveTvPlayerScreen(
     val archive=playback.catchupTitle!=null
     val controls=viewModel.playback
     val player=controls.player
+    val step = controls.skipStepMs()
+    val unit = if (step == MINUTE_MS) "1m" else "10s"
+    fun skip(delta: Long) {
+        showBanner()
+        toast = when (controls.seekBy(delta)) {
+            LiveSeek.AtLive -> "Already live"
+            LiveSeek.AtStart -> "Start of available replay"
+            LiveSeek.Unavailable -> when {
+                playback.isBuffering -> "Wait for playback to start"
+                archive -> "Seeking unavailable for this replay"
+                else -> "This channel has no replay window"
+            }
+            LiveSeek.GoLive -> "Back to live"
+            is LiveSeek.Replay -> "Channel replay"
+            is LiveSeek.Position -> null
+        }
+    }
     val actions=buildList<Transport> {
         if(current!=null && bannerVisible) {
             if(onGame!=null) add(Transport("game","Game",Icons.Rounded.Sensors){ dismiss();onGame() })
@@ -167,18 +186,15 @@ internal fun LiveTvPlayerScreen(
                     controls.togglePause()
                 })
             }
-            if(archive || player!=null && player.isCurrentMediaItemLive &&
-                (player.currentLiveOffset>15000 || !player.playWhenReady)) {
+            add(Transport("rewind","−$unit",if(step==MINUTE_MS) Icons.Rounded.FastRewind else Icons.Rounded.Replay10){skip(-step)})
+            add(Transport("forward","+$unit",if(step==MINUTE_MS) Icons.Rounded.FastForward else Icons.Rounded.Forward10){skip(step)})
+            if(controls.canReturnLive()) {
                 add(Transport("live","Go live",Icons.Rounded.Sensors) {
                     if(archive) controls.play(current) else {player?.seekToDefaultPosition();player?.play()}
                     dismiss()
                 })
             }
-            if(player?.isCurrentMediaItemSeekable==true) {
-                add(Transport("rewind","−10s",Icons.Rounded.Replay10){controls.seekBy(-10000)})
-                add(Transport("forward","+10s",Icons.Rounded.Forward10){controls.seekBy(10000)})
-            }
-            if(!archive && onMulti!=null) add(Transport("multiview","Multiview",Icons.Rounded.GridView) {
+            if((!archive || controls.rewoundFromLive) && onMulti!=null) add(Transport("multiview","Multiview",Icons.Rounded.GridView) {
                 dismiss()
                 onMulti(current)
             })
@@ -222,6 +238,11 @@ internal fun LiveTvPlayerScreen(
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
                 when {
+                    e.key == Key.MediaRewind || e.key == Key.MediaFastForward -> {
+                        if (e.nativeKeyEvent.repeatCount == 0)
+                            skip(if (e.key == Key.MediaRewind) -step else step)
+                        true
+                    }
                     cursor>=0 && e.key==Key.DirectionLeft -> {stepControl(-1);true}
                     cursor>=0 && e.key==Key.DirectionRight -> {stepControl(1);true}
                     cursor>=0 && e.key==Key.DirectionUp -> {openGuide();true}
@@ -229,12 +250,14 @@ internal fun LiveTvPlayerScreen(
                     e.key == Key.DirectionUp || e.key == Key.ChannelUp -> { zap(1); true }
                     e.key == Key.DirectionDown || e.key == Key.ChannelDown -> { zap(-1); true }
                     e.key == Key.DirectionLeft -> {
-                        if (archive) { viewModel.playback.seekBy(-30_000); showBanner() } else openGuide()
+                        if (archive) skip(-maxOf(30_000L,step)) else openGuide()
                         true
                     }
                     e.key == Key.DirectionRight -> {
-                        if (archive) viewModel.playback.seekBy(30_000) else if(e.nativeKeyEvent.repeatCount==0) viewModel.previousChannel()?.let { viewModel.preview(it) }
-                        showBanner()
+                        if (archive) skip(maxOf(30_000L,step)) else {
+                            if(e.nativeKeyEvent.repeatCount==0) viewModel.previousChannel()?.let { viewModel.preview(it) }
+                            showBanner()
+                        }
                         true
                     }
                     e.key == Key.Info -> { showBanner(); true }
@@ -412,6 +435,7 @@ internal fun LiveTvPlayerScreen(
                 onBackToLive = { dialog = PlayerDialog.NONE; viewModel.playback.play(ch) },
                 onRetry = { dialog = PlayerDialog.NONE; viewModel.playback.retry() },
                 controls=viewModel.playback,
+                step=step, onSkip=::skip,
                 recent=user.recent.take(5).mapNotNull {viewModel.channelByKey(it)},
                 tune={viewModel.preview(it);dialog=PlayerDialog.NONE}
             )
@@ -517,7 +541,8 @@ private fun InfoBanner(
                         .eclipseGlass(RoundedCornerShape(14.dp),mint,active,solidFocus=true),
                         verticalAlignment=Alignment.CenterVertically,
                         horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)) {
-                        if(actions.size <= 7 || item.key=="multiview") item.image?.let { Icon(it,null,tint=color,modifier=Modifier.size(18.dp)) }
+                        if(actions.size <= 7 || item.key=="multiview" || item.key=="rewind" || item.key=="forward")
+                            item.image?.let { Icon(it,null,tint=color,modifier=Modifier.size(18.dp)) }
                         LiveText(item.label,size=14.sp,color=color,weight=FontWeight.SemiBold)
                     }
                 }
@@ -550,6 +575,8 @@ private fun PlayerOptionsDialog(
     onBackToLive: () -> Unit,
     onRetry: () -> Unit,
     controls:com.nuvio.tv.livetv.player.LiveTvPlaybackController,
+    step:Long,
+    onSkip:(Long)->Unit,
     recent:List<LiveChannel>,
     tune:(LiveChannel)->Unit
 ) {
@@ -564,11 +591,10 @@ private fun PlayerOptionsDialog(
             controls.player?.let { p ->
                 if(p.isCommandAvailable(androidx.media3.common.Player.COMMAND_PLAY_PAUSE))
                     MenuItem(if(p.playWhenReady)"Pause" else "Resume",onClick={controls.togglePause();onDismiss()})
-                if(p.isCurrentMediaItemSeekable){
-                    MenuItem("Back 10 seconds",onClick={controls.seekBy(-10000);onDismiss()})
-                    MenuItem("Forward 10 seconds",onClick={controls.seekBy(10000);onDismiss()})
-                }
-                if(!archive && p.isCurrentMediaItemLive && (p.currentLiveOffset>15000 || !p.playWhenReady))
+                val jump=if(step==MINUTE_MS)"1 minute" else "10 seconds"
+                MenuItem("Rewind $jump",onClick={onDismiss();onSkip(-step)})
+                MenuItem("Fast-forward $jump",onClick={onDismiss();onSkip(step)})
+                if(!archive && controls.canReturnLive())
                     MenuItem("Return to live",onClick={p.seekToDefaultPosition();p.play();onDismiss()})
             }
     

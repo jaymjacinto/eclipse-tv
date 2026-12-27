@@ -1,6 +1,24 @@
-# Eclipse Sports Hub Preview 27 · Sports navigation
+# Eclipse Sports Hub Preview 28 · Live TV controls and Sports appearance
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 28
+
+**Eclipse Sports Hub 28 Test** (1.3.1-sportshub.28, build 1192) updates [Preview 27](https://github.com/jaymjacinto/eclipse-tv/commit/7e84bbb41c6d2764ad202c8b8320c6aa3cc8d6af) in place. Choose **Update** to preserve your channels and settings. If Android offers only **Install** or reports a conflict, cancel and keep your current app. The package stays `tv.eclipse.preview.sportshub.test23`.
+
+### Live TV
+
+- Press **OK** in full screen to find rewind and fast-forward beside **Multiview**. The remote's media buttons and the player Options menu use the same controls. The guide still handles its own media keys.
+- Each press skips 10 seconds on a seekable feed. Forward stops at the live position. On a feed without a seek window, rewind can open the provider's replay if the channel advertises one. Xtream replay URLs use minute timestamps, so the controls show one-minute jumps when needed. Use **Go live** to return.
+- A channel without either capability shows a message. Eclipse does not record a local DVR buffer. Replaying a past show from the guide keeps its original timeline.
+
+### Sports
+
+The charcoal background extends behind the top navigation and follows the profile accent. The main navigation and the Schedule / Following toolbar use the saved **Settings → Appearance → Navigation Bar** style and opacity. Team colors, score indicators and focus highlights remain distinct. Adaptive uses the known Sports header color for the toolbar to avoid a second screen capture.
+
+### Preview checks
+
+The TV fixture exercises Transparent, Glass, Solid and Adaptive on both bars, including zero opacity. It changes accents between Schedule and Following, then exercises held directions, reversal and selection. A second fixture uses a local two-minute Media3 timeline to check dedicated media keys, on-screen seeking while paused and opening Multiview on the same channel. Provider availability and TV performance still depend on the actual feed and device.
 
 ## Preview 27
 

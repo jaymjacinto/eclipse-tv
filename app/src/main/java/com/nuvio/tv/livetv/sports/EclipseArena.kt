@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.tv.material3.Icon
+import com.nuvio.tv.barSurface
+import com.nuvio.tv.navigationLook
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -30,14 +32,15 @@ internal fun ArenaBar(
     follow: () -> Unit, more: () -> Unit, hidden: Boolean
 ) {
     val tint = NuvioTheme.colors.Secondary
-    val surface = remember(tint) {
-        Brush.horizontalGradient(listOf(
-            androidx.compose.ui.graphics.lerp(Color(0xff11192c), tint, .08f),
-            Color(0xff10172a), Color(0xff141e32)
-        ))
+    val look = navigationLook()
+    // The charcoal field is known. Adaptive can use its header brightness without
+    // another PixelCopy request or sampling the selected tab's highlight.
+    val light = remember(tint) {
+        val top = sportsCharcoal(tint).first()
+        top.red * .213f + top.green * .715f + top.blue * .072f
     }
-    Row(modifier.height(48.dp).background(surface, RoundedCornerShape(14.dp))
-        .border(1.dp, SportsLook.Border, RoundedCornerShape(14.dp)).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.height(48.dp).barSurface(look, light, tint).padding(horizontal = 5.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f), state = state, horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             items(tabs, key = { it }) { id ->
