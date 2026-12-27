@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: eclipse-sports-19
+  group: eclipse-sports-19-${{ contains(github.event.head_commit.message, '[build19]') }}
   cancel-in-progress: true
 jobs:
   test-apk:

@@ -1,0 +1,47 @@
+name: Sports remote check
+on:
+  push:
+    branches: ['preview/sports-hub-19']
+permissions:
+  contents: read
+jobs:
+  remote:
+    if: contains(github.event.head_commit.message, '[remote19]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Render the TV schedule and traverse the Sports toolbar in both directions
+        env:
+          CI_USE_DEBUG_SIGNING: 'true'
+        run: |
+          set -eu
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar" || sdkmanager 'platforms;android-36'
+          cp preview-checks/{SportsFixture,Capture}.kt app/src/test/java/com/nuvio/tv/
+          cat >> app/build.gradle.kts <<'GRADLE'
+
+          android.testOptions.unitTests.isIncludeAndroidResources = true
+          dependencies { testImplementation("org.robolectric:robolectric:4.15.1") }
+          tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+              maxHeapSize = "3g"
+              systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+              testLogging {
+                  showStandardStreams = true
+                  exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+              }
+          }
+          GRADLE
+          bash gradlew --no-daemon --max-workers=2 -PeclipseUiPreview=true -PeclipseOfflinePreview=true -PeclipseUniversalOnly=true :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.Capture'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Preview-19-sample
+          path: app/build/Schedule.png
+          retention-days: 3
+          if-no-files-found: error

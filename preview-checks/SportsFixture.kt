@@ -1,0 +1,60 @@
+package com.nuvio.tv
+import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.graphics.*
+import com.nuvio.tv.livetv.sports.*
+import com.nuvio.tv.livetv.ui.LiveText
+import com.nuvio.tv.ui.theme.NuvioTheme
+
+val visits=mutableListOf<String>()
+val entry=FocusRequester()
+@Composable fun ArenaDemo(content:FocusRequester){
+ val titles=linkedMapOf("all" to "Schedule","mine" to "Following","tables" to "Standings","networks" to "Networks")
+ val now=remember {System.currentTimeMillis()}
+ val games=remember {
+ fun game(l:String,a:String,b:String,x:String,y:String,u:String,v:String,t:String,p:Float,c:Long,d:Long):SportsEvent{
+ fun team(n:String,z:String,h:Boolean,color:Long)=Side(TeamInfo(l,z,n,n,z,null,color,null,null),if(h)v else u,null,false,h)
+ return SportsEvent(x,l,now-3800000,true,GameState.LIVE,"$a at $b",null,t,team(a,x,false,c),team(b,y,true,d),progress=p)
+ }
+ listOf(game("football/nfl","Seahawks","Rams","SEA","LAR","24","17","4th · 8:29",.86f,0xff254971,0xff2363d5),
+ game("basketball/nba","Spurs","Knicks","SAS","NYK","70","63","3rd · 4:12",.65f,0xff323941,0xffda6a26),
+ game("hockey/nhl","Kraken","Canucks","SEA","VAN","2","1","2nd · 9:43",.5f,0xff137280,0xff094c92),
+ game("football/nfl","Ravens","Bengals","BAL","CIN","7","14","2nd · 3:00",.45f,0xff613daf,0xffdf4c19),
+ game("basketball/nba","Celtics","Bulls","BOS","CHI","38","31","2nd · 8:41",.33f,0xff0d8147,0xffbd2449),
+ game("hockey/nhl","Kings","Sharks","LA","SJS","1","0","1st · 6:08",.23f,0xff34383e,0xff00888a))
+ }
+ val accent=NuvioTheme.colors.Secondary
+ Column(Modifier.fillMaxSize().padding(top=55.dp).nightField().padding(start=38.dp,end=38.dp,top=10.dp)){
+ ArenaBar(Modifier.fillMaxWidth(),titles.keys.toList(),titles,"all",rememberLazyListState(),entry,remember{FocusRequester()},{visits.add(it)},{visits.add("live")},{visits.add("multi")},{visits.add("follow")},{visits.add("more")},false)
+ Spacer(Modifier.height(SportsSpace.RowGap))
+ Row(Modifier.fillMaxWidth().clip(SportsLook.Shape).background(SportsLook.Card),
+     verticalAlignment=Alignment.CenterVertically) {
+ LiveText("DEC",Modifier.padding(horizontal=14.dp),accent,13.sp,FontWeight.Black)
+ Box(Modifier.width(1.dp).height(20.dp).background(SportsLook.Border))
+ LazyRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(4.dp),contentPadding=PaddingValues(vertical=2.dp)){
+ items(listOf("Yesterday","Today","Tomorrow","Mon 28","Tue 29","Wed 30","Thu 31","Fri 1","Sat 2")){DayTab(it,it=="Today"){}}
+ }
+ }
+ Spacer(Modifier.height(SportsSpace.RowGap))
+ Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+ LazyRow(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(7.dp),contentPadding=PaddingValues(horizontal=4.dp,vertical=2.dp)){
+ items(listOf("All sports","American Football","Basketball","Hockey","Soccer","Tennis")){SportsTab(it,it=="All sports"){}}
+ }
+ LeaguesBar("Showing 12 leagues  ·  34 hidden"){}
+ }
+ LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(start=8.dp,end=10.dp,top=2.dp),verticalArrangement=Arrangement.spacedBy(SportsSpace.Card)){
+ item {SectionHeader("LIVE NOW",true,games.size,bottom=0.dp)}
+ items(games.chunked(fixtureColumns(960,false))){group->Row(horizontalArrangement=Arrangement.spacedBy(SportsSpace.Card)){
+ group.forEach{ev->GameCard(ev,"Local TV",SportsFollows(),now,false,false,false,Modifier.weight(1f).then(if(ev==games.first()) Modifier.focusRequester(content) else Modifier),{},{})}
+ }}
+ }
+ LiveText("OK to choose a channel",Modifier.height(25.dp).padding(start=22.dp),color=NuvioTheme.colors.TextTertiary,size=10.sp)
+ }
+}
