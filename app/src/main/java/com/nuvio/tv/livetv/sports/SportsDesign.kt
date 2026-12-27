@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.focusGroup
@@ -235,20 +236,19 @@ internal fun EventMark(ev: SportsEvent, league: League?, size: Dp) {
 /** A team's logo as it is (no disc, no glow); Modern Interface: over a very subtle dark centred shadow for depth, otherwise on a faint light spot so dark logos still show. Its short name when there's no logo. */
 @Composable
 internal fun TeamLogo(team: TeamInfo?, size: Dp) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (team?.logo != null) {
-            Box(
-                Modifier.size(size * 0.86f)
-                    .background(
-                        Brush.radialGradient(
-                            if (ModernLook.on) listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0f))
-                            else listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)
-                        ),
-                        CircleShape
-                    )
+    if (team?.logo != null) {
+        val modern = ModernLook.on
+        val spot = remember(modern) {
+            Brush.radialGradient(
+                if (modern) listOf(Color.Black.copy(alpha = 0.25f), Color.Black.copy(alpha = 0f))
+                else listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)
             )
-            SportsLogoImage(team.logo, size, null)
-        } else {
+        }
+        SportsLogoImage(team.logo, size, null, Modifier.size(size).drawBehind {
+            inset(this.size.width * 0.07f, this.size.height * 0.07f) { drawCircle(spot) }
+        })
+    } else {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             val c = teamColor(team)
             Box(
                 Modifier.size(size * 0.86f).clip(CircleShape).background(c).border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape),
@@ -384,9 +384,12 @@ internal fun StateBadge(ev: SportsEvent, playing: Boolean, use24h: Boolean) {
 /** A thin red bar: how far through the game is. */
 @Composable
 internal fun GameProgress(fraction: Float, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.14f))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(SportsLook.Live))
-    }
+    Spacer(modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).drawBehind {
+        drawRect(Color.White.copy(alpha = 0.14f))
+        val width = size.width * fraction.coerceIn(0f, 1f)
+        val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - width else 0f
+        drawRect(SportsLook.Live, Offset(left, 0f), Size(width, size.height))
+    })
 }
 
 /** The status column on the right of a game card: badge, clock, the down and distance, the bar. */

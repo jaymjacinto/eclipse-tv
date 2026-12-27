@@ -1,6 +1,27 @@
-# Eclipse Sports Hub Preview 21 · Scrolling and Most Watched
+# Eclipse Sports Hub Preview 22 · Sports scrolling and Frame check
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 22
+
+Based on [Preview 21](https://github.com/jaymjacinto/eclipse-tv/commit/c7e88ee13aa569c7ba19b41979c73deccf9471c8). This separate Android TV test app uses `tv.eclipse.preview.sportshub.test22`, version 1.3.1-sportshub.22 (1186). Keep your current installation and its data. The new app starts with its own local preferences and viewing counts. The offline APK is debug-signed and lacks private configuration for some metadata and tracker integrations.
+
+### Scrolling
+
+* Standings builds a next-game index off the UI thread when the schedule or league family changes. Moving the highlight looks up one team. Unrelated table updates no longer redraw the selected league panel.
+* Sports reuses resized logo URLs and draws team shadows and progress bars with fewer layout elements. Score checks skip temporary lists. Following stops adjusting when less than one pixel remains.
+* D-pad presses let background guide matching yield during navigation. Short Live TV scrolls can change direction mid-animation. Large jumps still move directly to the destination.
+* The ambient timer checks the latest interaction when it wakes. Holding a direction no longer restarts the timer on every key repeat.
+
+The Preview 21 appearance defaults, navigation transparency, Most Watched and Favorites controls remain available.
+
+### Check scrolling on a TV
+
+Open **Quick settings → Frame check**. For 30 seconds, scroll several rows down and up in Schedule, then hold Right and Left in Following. Take a photo of the final two lines. Repeat on the same device and schedule after the logos have loaded. The readout disappears automatically. Frame check is off by default and available only in Sports Hub previews.
+
+* **D-pad** reports gaps between Android UI frame timestamps during directional input on Android 8 and later. A new burst starts after 300 ms without a press. Idle gaps between bursts and missing reports do not count. At 60 Hz a refresh takes about 16.7 ms. Some UI updates only draw on demand, so these gaps alone cannot establish how many frames the panel displayed.
+* **Render** uses Android's total frame duration over the test, excluding first draws and invalid readings. The 12.5 ms target appears only at 80 Hz or above. On Android 12 and later, the deadline percentage compares total duration with Android's per-frame budget. Lost samples refer to missing reports.
+* **p95** is the 95th percentile for each line. Compare the same metric across runs. Preview 21 measured total duration only, and truncated percentages below 1% to zero.
 
 ## Preview 21
 

@@ -76,7 +76,7 @@ internal fun QuickPanel(allSettings: () -> Unit, close: () -> Unit) {
                     QuickLine(requesters[1],"Card size", size?.label ?: "Custom",1,::resize){
                         target=1;page=PanelPage.SIZES
                     }
-                    QuickLine(requesters[5], if (com.nuvio.tv.FrameCheck.active) "Stop frame check" else "Frame check",
+                    if (com.nuvio.tv.FrameCheck.available) QuickLine(requesters[5], if (com.nuvio.tv.FrameCheck.active) "Stop frame check" else "Frame check",
                         if (com.nuvio.tv.FrameCheck.active) "" else "30 sec", 5) {
                         com.nuvio.tv.FrameCheck.active = !com.nuvio.tv.FrameCheck.active
                         close()

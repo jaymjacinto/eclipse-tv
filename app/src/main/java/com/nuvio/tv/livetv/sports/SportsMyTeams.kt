@@ -244,7 +244,8 @@ internal fun MyTeamsRows(
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
                 val child = kotlin.math.abs(size)
                 val leading = if (child <= containerSize && containerSize - start < child) containerSize - child else start
-                return offset - leading
+                val distance = offset - leading
+                return if (kotlin.math.abs(distance) < 1f) 0f else distance
             }
         }
     }
@@ -413,11 +414,12 @@ private fun RowHeader(row: SportsRow, follows: SportsFollows, place: String? = n
         // Just to read (not a stop): where the team stands, from its league's table.
         place?.let { LiveText("  ·  $it", color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold) }
         Spacer(Modifier.weight(1f))
-        val ahead = row.events.count { it.state != GameState.POST }
+        val ahead = if (row.kind == SportsRow.Kind.UPCOMING) 0 else remember(row.events) {
+            row.events.count { it.state != GameState.POST }
+        }
         LiveText(
             when (row.kind) {
                 SportsRow.Kind.UPCOMING -> stringResource(R.string.iptv_sports_everything_followed)
-                SportsRow.Kind.LEAGUE -> if (ahead == 1) stringResource(R.string.iptv_sports_one_game_ahead) else stringResource(R.string.iptv_sports_games_ahead, ahead)
                 else -> if (ahead == 1) stringResource(R.string.iptv_sports_one_game_ahead) else stringResource(R.string.iptv_sports_games_ahead, ahead)
             },
             color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold

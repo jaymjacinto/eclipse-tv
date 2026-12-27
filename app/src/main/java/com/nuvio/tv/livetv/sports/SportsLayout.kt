@@ -35,3 +35,19 @@ internal fun fixtureTarget(
     }
     return FixtureTarget(first.id, leadingItems + 1)
 }
+
+/** Index one schedule snapshot for all rows in the current standings family. */
+internal fun nextGamesByTeam(events: List<SportsEvent>, family: String): Map<String, SportsEvent> {
+    val next = HashMap<String, SportsEvent>()
+    fun consider(team: TeamInfo?, event: SportsEvent) {
+        if (team == null || SportsCatalog.teamFamily(team.leagueId) != family) return
+        val prior = next[team.id]
+        if (prior == null || event.startMs < prior.startMs) next[team.id] = event
+    }
+    for (event in events) {
+        if (event.state == GameState.POST) continue
+        consider(event.away?.team, event)
+        consider(event.home?.team, event)
+    }
+    return next
+}

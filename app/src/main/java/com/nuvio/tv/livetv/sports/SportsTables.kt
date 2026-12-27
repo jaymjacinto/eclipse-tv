@@ -105,7 +105,7 @@ internal fun TablesPage(
     onOpen: (SportsEvent) -> Unit,
     onQuickWatch: (SportsEvent) -> Unit
 ) {
-    val tables by viewModel.repo.standings.collectAsStateWithLifecycle()
+    val tables = viewModel.repo.standings.collectAsStateWithLifecycle()
     // Your leagues; the one asked for first when it isn't one of them.
     val leagues = remember(follows, request?.leagueId) {
         val mine = viewModel.repo.tableLeagues(follows)
@@ -115,10 +115,14 @@ internal fun TablesPage(
     // Leagues found to have no table (a cup): left off the buttons.
     var none by remember { mutableStateOf(emptySet<String>()) }
     var failed by remember { mutableStateOf(emptySet<String>()) }
-    val shown = leagues.filter { it.id !in none }
+    val shown = remember(leagues, none) { leagues.filter { it.id !in none } }
     var picked by remember(request?.leagueId) { mutableStateOf(request?.leagueId) }
     val leagueId = picked?.takeIf { id -> shown.any { it.id == id } } ?: shown.firstOrNull()?.id
-    val table = leagueId?.let { tables[it] }
+    val table = remember(tables, leagueId) {
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+            leagueId?.let { tables.value[it] }
+        }
+    }.value
 
     // Read a table when its league is selected.
     LaunchedEffect(leagueId) {
@@ -397,8 +401,12 @@ private fun TableView(
         LiveText(season, color = SportsLook.Faint, size = 10.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
         // Column headings.
         // The last five as squares (every team sport); US tables' streak column gives way to them.
-        val showForm = table.kind != StandingsKind.RACING && groups.any { g -> g.rows.any { it.form != null } }
-        val columns = if (showForm) table.columns.filter { it.key != "streak" } else table.columns
+        val showForm = remember(table.kind, groups) {
+            table.kind != StandingsKind.RACING && groups.any { g -> g.rows.any { it.form != null } }
+        }
+        val columns = remember(table.columns, showForm) {
+            if (showForm) table.columns.filter { it.key != "streak" } else table.columns
+        }
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(POS_W))
             LiveText(stringResource(if (table.kind == StandingsKind.RACING) R.string.iptv_sports_table_driver else R.string.iptv_sports_table_team), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black, modifier = Modifier.weight(1f).padding(start = 30.dp))
@@ -472,33 +480,34 @@ internal fun StandingsLine(
     val shape = RoundedCornerShape(8.dp)
     val ink = Color.White
     val sub = Color(0xFFC9CCD6)
-    val team = TeamInfo(table.leagueId, row.id, row.shortName, row.name, row.abbr, null, row.color, row.altColor, row.logo)
-    // The team's colour behind its name, fading out across the row (as on the game cards).
-    val band = if (row.color != null || row.altColor != null) bandColor(teamColor(team)) else null
+    val team = remember(table.leagueId, row) {
+        TeamInfo(table.leagueId, row.id, row.shortName, row.name, row.abbr, null, row.color, row.altColor, row.logo)
+    }
+    val tint = remember(team, marked) {
+        when {
+            row.color != null || row.altColor != null -> {
+                val band = bandColor(teamColor(team))
+                Brush.horizontalGradient(
+                    0f to band.copy(alpha = if (marked) 0.58f else 0.29f),
+                    0.55f to band.copy(alpha = 0.18f), 1f to Color.Transparent
+                )
+            }
+            marked -> Brush.horizontalGradient(listOf(Color(0xFFFFCE54).copy(alpha = 0.16f), Color.Transparent))
+            else -> null
+        }
+    }
     Row(
         modifier
             .fillMaxWidth()
             .height(height)
             .clip(shape)
             .background(SportsLook.Card)
-            .background(
-                when {
-                    band != null -> Brush.horizontalGradient(
-                        0f to band.copy(alpha = if (marked) 0.58f else 0.29f), 0.55f to band.copy(alpha = 0.18f), 1f to Color.Transparent
-                    )
-                    marked -> Brush.horizontalGradient(listOf(Color(0xFFFFCE54).copy(alpha = 0.16f), Color.Transparent))
-                    else -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
-                }
-            )
-            // Your team (or the game's two, from a game page): a gold outline; the usual ring when focused.
-            .border(
-                when {
-                    focused -> NuvioTheme.focusRing.border(1.5.dp)
-                    marked -> androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFFFCE54))
-                    else -> androidx.compose.foundation.BorderStroke(0.dp, Color.Transparent)
-                },
-                shape
-            )
+            .then(if (tint != null) Modifier.background(tint) else Modifier)
+            .then(when {
+                focused -> Modifier.border(NuvioTheme.focusRing.border(1.5.dp), shape)
+                marked -> Modifier.border(1.5.dp, Color(0xFFFFCE54), shape)
+                else -> Modifier
+            })
             .then(
                 if (selectable) Modifier
                     .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
@@ -510,7 +519,7 @@ internal fun StandingsLine(
         // The zone's colour down the left edge (Champions League, relegation…), or the division leader's.
         Box(Modifier.width(3.dp).fillMaxHeight().background(row.zone?.let { Color(it.color) } ?: Color.Transparent))
         Row(Modifier.width(POS_W - 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            LiveText("${row.pos}", color = if (band != null) Color.White.copy(alpha = 0.85f) else SportsLook.Dim, size = 11.sp, weight = FontWeight.ExtraBold)
+            LiveText("${row.pos}", color = if (row.color != null || row.altColor != null) Color.White.copy(alpha = 0.85f) else SportsLook.Dim, size = 11.sp, weight = FontWeight.ExtraBold)
             if (showChange) row.change?.let { c ->
                 LiveText(if (c > 0) "▲" else "▼", color = if (c > 0) Color(0xFF2E9E5B) else Color(0xFFE05A4F), size = 7.sp, modifier = Modifier.padding(start = 2.dp))
             }
@@ -578,10 +587,14 @@ private fun TeamSummary(table: Standings, row: StandingsRow, mine: Boolean, view
     val ordinalFormat = remember(context) { Standings.ordinalFormat(context) }
     val known by viewModel.known.collectAsStateWithLifecycle()
     val fam = SportsCatalog.teamFamily(table.leagueId)
-    val next = remember(known, row.id, now / 60_000L) {
-        known.filter { ev -> ev.state != GameState.POST && ev.sides.any { it.team.id == row.id && SportsCatalog.teamFamily(it.team.leagueId) == fam } }
-            .minByOrNull { it.startMs }
+    val events = known
+    val schedule = remember(events, fam) { mutableStateOf(emptyMap<String, SportsEvent>()) }
+    LaunchedEffect(schedule) {
+        schedule.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            nextGamesByTeam(events, fam)
+        }
     }
+    val next = schedule.value[row.id]
     Column(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(horizontal = 14.dp, vertical = 11.dp)) {
         if (compact) LiveText(
             (row.name + if (mine) " ★" else "").uppercase() + " · " + (table.placeText(row.id, context)?.uppercase() ?: Standings.ordinal(row.pos, ordinalFormat).uppercase()),

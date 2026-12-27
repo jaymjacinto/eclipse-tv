@@ -39,10 +39,25 @@ internal object SportsImages {
     fun request(ctx: android.content.Context, data: String, px: Int): coil3.request.ImageRequest =
         coil3.request.ImageRequest.Builder(ctx).data(data).size(px, px).precision(coil3.size.Precision.INEXACT).build()
 
+    // Reuse URL transforms across rows and prefetch. Never retain a Context or an image.
+    private val resized = object : LinkedHashMap<Pair<String, Int>, String?>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, Int>, String?>) = size > 512
+    }
+
     fun sized(rawUrl: String, px: Int): String? {
         if (px <= 0) return null
-        val url = secure(rawUrl)
         val want = SIZES.firstOrNull { it >= px } ?: return null
+        val key = rawUrl to want
+        synchronized(resized) {
+            val match = resized[key]
+            if (match != null || resized.containsKey(key)) return match
+        }
+        val result = transform(secure(rawUrl), want)
+        synchronized(resized) { resized[key] = result }
+        return result
+    }
+
+    private fun transform(url: String, want: Int): String? {
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
         val host = uri.host?.lowercase() ?: return null
         val path = uri.rawPath ?: return null

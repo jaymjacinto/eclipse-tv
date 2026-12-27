@@ -20,7 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun AmbientModeHost(
@@ -41,9 +41,17 @@ fun AmbientModeHost(
             if (controller.isShowing.value) controller.dismiss()
             return@LaunchedEffect
         }
-        controller.lastInteractionAt.collectLatest { interactedAt ->
-            delay(interactedAt + timeoutMs - SystemClock.uptimeMillis())
-            controller.show()
+        // Recheck the deadline on wake instead of restarting a timer for every key repeat.
+        while (true) {
+            val last = controller.lastInteractionAt.value
+            val remaining = last + timeoutMs - SystemClock.uptimeMillis()
+            if (remaining > 0L) {
+                delay(remaining)
+            } else {
+                controller.show()
+                // Also handles playback suppressing show() until its surface closes.
+                controller.lastInteractionAt.first { it != last }
+            }
         }
     }
 

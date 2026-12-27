@@ -365,16 +365,15 @@ fun CatalogRowSection(
                 .focusRequester(resolvedRowFocusRequester)
                 .focusRestorer {
                     if (enableRowFocusRestorer) {
-                        val visibleIndices = listState.layoutInfo.visibleItemsInfo
-                            .map { it.index }
-                            .filter { it in catalogRow.items.indices }
+                        val visible = listState.layoutInfo.visibleItemsInfo
                         val preferredIndex = if (lastFocusedItemIndex.intValue >= 0) {
                             lastFocusedItemIndex.intValue
                         } else {
                             restorerFocusedIndex
                         }
-                        val idx = preferredIndex.takeIf { it in visibleIndices }
-                            ?: visibleIndices.firstOrNull()
+                        val idx = preferredIndex.takeIf {
+                            it in catalogRow.items.indices && visible.any { item -> item.index == it }
+                        } ?: visible.firstOrNull { it.index in catalogRow.items.indices }?.index
                         idx?.let { visibleIndex ->
                             catalogRow.items.getOrNull(visibleIndex)?.let { item ->
                                 itemFocusRequestersByKey[rowItemFocusKey(visibleIndex, item)]

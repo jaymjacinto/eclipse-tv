@@ -139,8 +139,12 @@ internal fun GameTablePanel(
     use24h: Boolean = false
 ) {
     val league = SportsCatalog.league(ev.leagueId)
-    val tables by viewModel.repo.standings.collectAsStateWithLifecycle()
-    val table = tables[ev.leagueId]
+    val tables = viewModel.repo.standings.collectAsStateWithLifecycle()
+    val table = remember(tables, ev.leagueId) {
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+            tables.value[ev.leagueId]
+        }
+    }.value
     val canHave = league != null && viewModel.repo.mayHaveTable(league)
     var failed by remember(ev.leagueId) { mutableStateOf(false) }
     // Fetched a moment after the highlight settles (not for every card passed on the way down).
@@ -153,7 +157,7 @@ internal fun GameTablePanel(
     Column(modifier) {
         when {
             settings.hideScores -> if (channelsWhenHidden) ChannelsList(ev, ms, viewModel, now, use24h)
-            canHave && table != null -> MiniTable(table, ev.sides.map { it.team.id }.toSet(), league, Modifier.fillMaxWidth().weight(1f), rowH)
+            canHave && table != null -> MiniTable(table, remember(ev.away?.team?.id, ev.home?.team?.id) { ev.sides.map { it.team.id }.toSet() }, league, Modifier.fillMaxWidth().weight(1f), rowH)
             canHave && !failed -> LiveText(stringResource(R.string.iptv_sports_getting_league_table, league?.name ?: ""), color = SportsLook.Dim, size = 11.sp, modifier = Modifier.padding(start = 4.dp))
             else -> ChannelsList(ev, ms, viewModel, now, use24h)
         }

@@ -423,13 +423,13 @@ internal fun LiveTvGuideScreen(
         val destination = guideScrollTop(top.index, count, target, top.offset < 0)
         val distance = (destination - top.index) * height - top.offset
         if (distance == 0) return
-        if (!inMotion && kotlin.math.abs(distance) <= height) {
+        if (kotlin.math.abs(distance) <= (if (inMotion) 2 * height else height)) {
             scrollMotion[0] = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                 listState.animateScrollBy(distance.toFloat(),
-                    androidx.compose.animation.core.tween(105, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                    androidx.compose.animation.core.tween(if (inMotion) 75 else 105, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
             }
         } else {
-            // Held buttons, paging and wraparound must never queue a chain of animations.
+            // Jump for paging, wraparound or repeats that have outrun the animation.
             listState.requestScrollToItem(destination)
         }
     }
