@@ -1,6 +1,43 @@
-# Eclipse Sports Hub Preview 25 · Live TV sync and recovery
+# Eclipse Sports Hub Preview 26 · Live TV recovery for Preview 23
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 26
+
+**Eclipse Sports Hub 26 Test** is a recovery update for the installation with working channels in Preview 23. It carries the changes from [Preview 25](https://github.com/jaymjacinto/eclipse-tv/commit/3db1c31d21f9a39f45cf5cbfc79e8247cb4373c3). Version 1.3.1-sportshub.26 (1190) targets `tv.eclipse.preview.sportshub.test23`. It leaves Preview 24/25 and the official app installed separately. This test build uses the preview debug certificate and lacks some third-party tracking IDs.
+
+### Update the working TV
+
+1. Keep both installations and their data. If you have Preview 23, open the APK and choose **Update**. If Android offers only **Install** or reports a signature conflict, cancel. Never uninstall the working copy to force an update.
+2. In Preview 26 check that your channels play. Open **Settings → Live TV → Eclipse Sync** and choose **Check now**. Read the **Playlists, guides & sign-ins** line. The other three checks cover separate profile settings.
+3. If it says **Ready for sign-in** with the expected counts, open Preview 25 on the same account and choose **Check now**. Verify playback there. No repair is needed.
+4. If **Repair from this TV** appears on the installation with the complete list, review the count first. **Use this TV’s list** replaces the account’s active playlists, guides and sign-ins for every profile. A separate safety copy of an existing record must verify first. This preserves the original encrypted record even if it cannot be opened. Cancel if the TV’s list is incomplete. A previously synced account whose backup is now missing can create a new backup after confirmation.
+5. If **Keep both lists** appears, the first sync would remove local playlists. **Combine lists** keeps the two sets, including any playlists previously removed elsewhere. Cancel leaves them unchanged.
+6. If a service, sign-in, safety copy or storage check fails, keep the working installation. Share only the exact status text. Never send URLs, sign-ins or keys.
+
+### What the earlier messages meant
+
+In the distributed Preview 23 APK, the recovery service address was blank. Preview 24 and 25 had the address but ran in the separate `test24` sandbox. Neither could use Preview 23’s private copy to establish or repair the account backup. A missing service address alone would show “Account recovery unavailable” on a first upload with no record. The old “Sync pending” and “Couldn’t open this backup” messages covered multiple failures.
+
+A regression check ran the original sync controllers using simulated storage, account transport and synthetic data. The sender had local sources and no recovery service. The receiver had no local sources and a working service.
+
+| Account record | Preview 23 | Preview 25 |
+| --- | --- | --- |
+| No record | Account recovery unavailable | No playlists or guides |
+| Empty JSON object | Sync pending | Couldn’t open this backup |
+| Incomplete encrypted payload | Sync pending | Couldn’t open this backup |
+| Invalid legacy pairing data | Sync pending | Couldn’t open this backup |
+| Valid sign-in record with invalid obsolete pairing data | Account recovery unavailable | Couldn’t open this backup |
+
+This establishes which cases can produce the symptoms. The account record itself remains private. Preview 26 reports the individual failure and can open a valid sign-in backup independently of obsolete pairing data. The original holder can upgrade malformed legacy pairing data only after authenticating the encrypted playlist and verifying account key recovery.
+
+### Safeguards and checks
+
+* A repair requires a local playlist, the authenticated owner, a matching local snapshot, an unchanged account revision and explicit confirmation. The app refuses to overwrite unrecognized formats. It never silently resets a key after an account or network error.
+* The safety copy uses a separate account slot, `eclipse_tv_hold_1`, profile 1. It must be empty or contain the exact same document. A readback mismatch blocks replacement. Normal playback and automatic checks never read or write the safety slot. There is no automatic rollback of an unreadable document.
+* After first publishing a recovery key or repairing the backup, the app pulls the guarded record again and uses a fresh sign-in recovery path without the local key. The returned list must match before the TV records success.
+* `SourceRecoveryTest`, `SourceArchiveTest` and `SourceSyncFlowTest` cover status mapping, pairing compatibility, guarded writes, stale confirmations, archive failures, failed recovery and a second installation. The [client and Worker interoperability check](qa/eclipse-sync/roundtrip/README.md) uses a synthetic identity. Physical TV storage and live authenticated service behavior require verification on the device.
+* Build with `bash scripts/build-sports-preview.sh`. The default slot for this branch is 23. Compare the APK signing certificate, package and version against the actual Preview 23 before distributing the test update.
 
 ## Preview 25
 
@@ -28,7 +65,7 @@ Open **Settings → Live TV → Eclipse Sync → Open Eclipse Sync** and select 
 * A successful check with an empty account has its own timestamp. Specific messages replace the generic pending status for account, network, upload, backup and local storage errors. The panel never prints raw exceptions, service responses or playlist addresses.
 * `SourceRetryTest` covers timeouts, cancellation, session renewal and access restrictions. `SourceSyncFlowTest` uses real LiveStore and source merge logic with fake cloud transport and device storage. It tests interrupted reads, guarded upload failures, an in-place update, a second installation, an open editor, manual checks, denial and recovery. Physical Android Keystore behavior, provider access and live account recovery need an on-TV check.
 
-To prepare a recovery update for a **confirmed** older Preview 20–23 installation, the maintainer can run `bash scripts/build-sports-preview.sh -PeclipsePreviewSlot=21` with the matching version number. Verify that the package ID and signing certificate match that exact installed preview and that the version code is newer. The default build targets Preview 24. No build can import another app’s private files.
+To prepare a recovery update for a **confirmed** older Preview 20–23 installation, the maintainer can run `bash scripts/build-sports-preview.sh -PeclipsePreviewSlot=21` with the matching version number. Verify that the package ID and signing certificate match that exact installed preview and that the version code is newer. The Preview 25 branch defaults to the Preview 24 slot. No build can import another app’s private files.
 
 ## Preview 24
 

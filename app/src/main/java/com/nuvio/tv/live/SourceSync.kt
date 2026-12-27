@@ -18,13 +18,39 @@ internal enum class SourceIssue(val note: String) {
     WAIT("Too many recovery requests. Eclipse will retry automatically."),
     TIMEOUT("The playlist sync timed out. Eclipse will retry automatically."),
     DOWNLOAD("Couldn’t read the playlist backup. Check the connection and account."),
-    BACKUP("Couldn’t open this backup. Keep the installation with your working channels."),
+    BACKUP("Playlist preparation failed. Local playlists are unchanged."),
+    MISSING("A previously synced playlist backup is missing from the account."),
+    FORMAT("Unrecognized playlist backup format. The account copy was left untouched."),
+    EMPTY("The account returned a blank playlist record."),
+    ENVELOPE("The account recovery key has an invalid format."),
+    PAYLOAD("The encrypted playlist record is incomplete."),
+    UNLOCK("The recovered key could not authenticate the saved playlists."),
+    CONTENT("The backup opened, but its playlist entries are incompatible."),
+    MERGE("Combining the two lists would exceed the playlist limit."),
+    DEVICE("This TV could not open its secure pairing key for the older backup."),
+    MAILBOX("The older backup has invalid or full pairing data."),
+    PAIRING("The older backup’s pairing reply could not be verified."),
+    LEGACY("Older backup · Waiting for the original TV to share access."),
+    ARCHIVE("Couldn’t verify a safety copy. The account backup was left untouched."),
+    VERIFY("The new backup could not be reopened. Your local playlists are safe."),
+    KEY_SERVICE("Account recovery failed during the key request. Local playlists are unchanged."),
+    SIZE("This playlist backup exceeds the account size limit."),
     UPLOAD("Couldn’t confirm the upload. Your local sources are safe. Retrying automatically."),
     STORAGE("Couldn’t save the restored sources on this TV. Check available storage."),
     CHANGED("Sources changed during sync. Retrying automatically.")
 }
 
 internal class SourceSyncFailure(val issue: SourceIssue) : Exception()
+
+internal inline fun <T> sourceStage(issue: SourceIssue, block: () -> T): T = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: SourceSyncFailure) {
+    throw e
+} catch (_: Exception) {
+    throw SourceSyncFailure(issue)
+}
 
 internal fun recoveryHttpIssue(status: Int): SourceIssue = when (status) {
     401 -> SourceIssue.SESSION

@@ -231,18 +231,21 @@ private fun EarlierSportsPreviews() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val earlier by produceState<List<Int>>(emptyList(), context) {
         value = withContext(Dispatchers.IO) {
-            (24 downTo 17).filter { version ->
-                val id = "tv.eclipse.preview.sportshub.test$version"
-                id != context.packageName && runCatching {
+            (24 downTo 17).mapNotNull { slot ->
+                val id = "tv.eclipse.preview.sportshub.test$slot"
+                if (id == context.packageName) return@mapNotNull null
+                runCatching {
                     @Suppress("DEPRECATION")
-                    context.packageManager.getApplicationInfo(id, 0).enabled
-                }.getOrDefault(false)
+                    val info=context.packageManager.getPackageInfo(id, 0)
+                    if(info.applicationInfo?.enabled!=true)null
+                    else info.versionName?.substringAfter("sportshub.", "")?.toIntOrNull() ?: slot
+                }.getOrNull()
             }
         }
     }
     if (earlier.isNotEmpty()) {
         Text("Other Sports previews on this TV · " + earlier.joinToString() +
-            ". Keep the one with your channels until they appear here.",
+            ". Keep the app with your working channels.",
             color=Color(0xffc5c5cb),fontSize=13.sp)
     }
 }
@@ -255,6 +258,7 @@ private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
     val scope=rememberCoroutineScope()
     val first=remember { FocusRequester() }
     var detail by remember { mutableStateOf("") }
+    var review by remember(live) { mutableStateOf<com.nuvio.tv.live.LiveStore.SourceReview?>(null) }
     var note by remember { mutableStateOf("") }
     var saving by remember { mutableStateOf(false) }
     if(detail=="appearance") {
@@ -303,7 +307,14 @@ private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
                             }
                         }
                     }
-                    Text(checkTime(live.lastSourceSync),color=soft,fontSize=12.sp)
+                    live.sourceReview?.let { pending ->
+                        Line(if(pending.merge)"Keep both lists" else "Repair from this TV",
+                            if(live.linking || live.busy)"Please wait" else "Review  ›") {
+                            if(!live.linking && !live.busy)review=pending
+                        }
+                    }
+                    Text(if(live.lastSourceSync==0L)"No verified playlist sync yet" else checkTime(live.lastSourceSync),
+                        color=soft,fontSize=12.sp)
                     if (BuildConfig.APPLICATION_ID.startsWith("tv.eclipse.preview.sportshub.") &&
                         (!live.recoveryReady || live.sources.none { !it.onlyGuide })) EarlierSportsPreviews()
                 }
@@ -321,6 +332,22 @@ private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
             }
         }
         LaunchedEffect(Unit){ first.requestFocus() }
+    }
+    review?.let { pending ->
+        Panel(if(pending.merge)"Keep both lists?" else "Repair playlist sync?",{review=null}) {
+            val count=pending.local.local.count { !it.onlyGuide }
+            Text("This TV · $count playlists",color=Lagoon,fontSize=15.sp)
+            Text(when {
+                pending.merge -> "Combine this TV’s playlists and guides with the account list. Other devices may see previously removed playlists again."
+                pending.remote==null -> "Create a new account backup from this TV’s playlists, guides and sign-ins for all profiles."
+                else -> "Save a separate copy of the unreadable backup, then replace the active account backup with this TV’s playlists, guides and sign-ins for all profiles. Other devices will use this TV’s list."
+            },color=Color.White,fontSize=15.sp)
+            Line("Cancel","") { review=null }
+            Line(if(pending.merge)"Combine lists" else "Use this TV’s list","") {
+                review=null
+                scope.launch { live.syncSources(service,pending) }
+            }
+        }
     }
     if(detail=="preferences") {
         Panel("Live TV preferences",{detail=""}) {

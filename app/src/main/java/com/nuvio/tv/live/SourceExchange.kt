@@ -59,10 +59,10 @@ internal object SourceExchange {
     fun attachKey(step:Step,remote:JsonObject?,wrapped:String?):JsonObject? {
         if(wrapped==null)return step.write
         require(wrapped.matches(Regex("[0-9a-f]{88}")))
-        if(step.write==null && remote?.get("accountKey")==JsonPrimitive(wrapped))return null
+        if(step.write==null && remote?.get("accountKey")==JsonPrimitive(wrapped) && "delivery" !in remote)return null
         val doc=requireNotNull(step.write ?: remote)
         return JsonObject((doc-"delivery")+("accountKey" to JsonPrimitive(wrapped))).also {
-            require(it.toString().length<=64000)
+            if(it.toString().length>64000)throw SourceSyncFailure(SourceIssue.SIZE)
         }
     }
 
@@ -71,43 +71,59 @@ internal object SourceExchange {
     fun step(account:String,before:SourceBook,remote:JsonObject?,now:Long,device:()->KeyPair):Step {
         require(account.isNotBlank())
         if(remote==null){
-            check(!before.established)
+            if(before.established)throw SourceSyncFailure(SourceIssue.MISSING)
             if(before.local.isEmpty())return Step(before,null)
             check(before.code.isNotEmpty())
             return Step(SourceBook(before.local,before.local,before.code,true),
                 AccountSources.seal(account,before.code,before.local))
         }
-        require(remote.toString().length<=64000 && remote["format"]?.jsonPrimitive?.int==1)
-        require(remote["payload"]?.jsonPrimitive?.content?.decodeBase64()?.size?.let { it>=28 }==true)
-        val mailbox=remote["delivery"]?.let { Json.decodeFromJsonElement<List<Delivery>>(it) }.orEmpty()
-        require(mailbox.size<=MAX && mailbox.all {it.receiver.length<=480 && it.wrapped.length<=360})
-        val active=mailbox.filter { it.expires>now && it.expires<=now+2*LIFE }
-        fun attach(base:JsonObject,requests:List<Delivery>):JsonObject {
-            require(requests.size<=MAX)
-            val fields=base-"delivery"
-            val result=JsonObject(if(requests.isEmpty()) fields else fields+("delivery" to Json.encodeToJsonElement(requests)))
-            require(result.toString().length<=64000)
-            return result
+        if(remote.isEmpty())throw SourceSyncFailure(SourceIssue.EMPTY)
+        if(remote.toString().length>64000)throw SourceSyncFailure(SourceIssue.SIZE)
+        if((remote["format"] as? JsonPrimitive)?.intOrNull!=1)throw SourceSyncFailure(SourceIssue.FORMAT)
+        val encoded=(remote["payload"] as? JsonPrimitive)?.contentOrNull
+        if((encoded?.decodeBase64()?.size ?: 0)<28)throw SourceSyncFailure(SourceIssue.PAYLOAD)
+        fun merge(rows:List<Source>)=sourceStage(SourceIssue.MERGE) {
+            AccountSources.merge(before.baseline,before.local,rows)
         }
         var secret=before.code
-        var other=if(secret.isEmpty())null else runCatching {AccountSources.unseal(account,secret,remote)}.getOrNull()
+        // A modern record needs no peer exchange. An obsolete delivery must not
+        // block it, and an authenticated but incompatible list is never a key miss.
         if(remote.containsKey("accountKey")){
-            val rows=requireNotNull(other)
-            val merged=AccountSources.merge(before.baseline,before.local,rows)
+            val rows=AccountSources.unseal(account,secret,remote)
+            val merged=merge(rows)
             val changed=if(merged==rows)null else AccountSources.seal(account,secret,merged)
             return Step(SourceBook(merged,merged,secret,true),changed)
         }
+        var other=if(secret.isEmpty())null else try {
+            AccountSources.unseal(account,secret,remote)
+        } catch(e:SourceSyncFailure) {
+            if(e.issue!=SourceIssue.UNLOCK || before.established)throw e
+            null
+        }
+        val mailbox=sourceStage(SourceIssue.MAILBOX) {
+            remote["delivery"]?.let { Json.decodeFromJsonElement<List<Delivery>>(it) }.orEmpty().also { list ->
+                require(list.size<=MAX && list.all {it.receiver.length<=480 && it.wrapped.length<=360})
+            }
+        }
+        val active=mailbox.filter { it.expires>now && it.expires<=now+2*LIFE }
+        fun attach(base:JsonObject,requests:List<Delivery>):JsonObject {
+            if(requests.size>MAX)throw SourceSyncFailure(SourceIssue.MAILBOX)
+            val fields=base-"delivery"
+            val result=JsonObject(if(requests.isEmpty()) fields else fields+("delivery" to Json.encodeToJsonElement(requests)))
+            if(result.toString().length>64000)throw SourceSyncFailure(SourceIssue.SIZE)
+            return result
+        }
         if(other==null){
-            check(!before.established)
-            val pair=device()
+            if(before.established)throw SourceSyncFailure(SourceIssue.UNLOCK)
+            val pair=sourceStage(SourceIssue.DEVICE) { device() }
             val receiver=pair.public.encoded.toByteString().base64()
             val mine=active.firstOrNull {it.receiver==receiver}
             if(mine==null)return Step(null,attach(remote,active+Delivery(receiver,now+LIFE)))
             if(mine.wrapped.isEmpty())return Step(null,null)
-            secret=decrypt(account,pair.private,mine.wrapped)
+            secret=sourceStage(SourceIssue.PAIRING) { decrypt(account,pair.private,mine.wrapped) }
             other=AccountSources.unseal(account,secret,remote)
         }
-        val shared=AccountSources.merge(before.baseline,before.local,other)
+        val shared=merge(other)
         val answered=active.mapNotNull { msg->
             if(msg.wrapped.isNotEmpty())msg else runCatching {
                 msg.copy(wrapped=encrypt(account,secret,msg.receiver))

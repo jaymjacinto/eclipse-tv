@@ -67,13 +67,17 @@ internal object AccountSources {
         return buildJsonObject {
             put("format",1)
             put("payload",(nonce+bytes).toByteString().base64())
-        }.also { require(it.toString().length<=64000) }
+        }.also { if(it.toString().length>64000) throw SourceSyncFailure(SourceIssue.SIZE) }
     }
     fun unseal(account:String,key:String,doc:JsonObject):List<Source> {
         require(doc["format"]?.jsonPrimitive?.int==1 && doc.toString().length<=64000)
         val bytes=requireNotNull(doc.getValue("payload").jsonPrimitive.content.decodeBase64()).toByteArray()
         require(bytes.size>=28)
-        val plain=cipher(Cipher.DECRYPT_MODE,account,key,bytes.copyOf(12)).doFinal(bytes,12,bytes.size-12)
-        return checkList(Json.decodeFromString<List<Source>>(plain.decodeToString()))
+        val plain=sourceStage(SourceIssue.UNLOCK) {
+            cipher(Cipher.DECRYPT_MODE,account,key,bytes.copyOf(12)).doFinal(bytes,12,bytes.size-12)
+        }
+        return sourceStage(SourceIssue.CONTENT) {
+            checkList(Json.decodeFromString<List<Source>>(plain.decodeToString()))
+        }
     }
 }

@@ -111,7 +111,7 @@ val missingTrackers = trackerIds.filterValues { it.isBlank() }.keys.joinToString
 val uiPreview = providers.gradleProperty("eclipseUiPreview").orNull == "true"
 // Use the existing test installation's Android sandbox for a data-preserving update.
 // A developer can target an older test build only with its matching signing key.
-val previewSlot = providers.gradleProperty("eclipsePreviewSlot").orNull ?: "24"
+val previewSlot = providers.gradleProperty("eclipsePreviewSlot").orNull ?: "23"
 require(!uiPreview || previewSlot in (20..24).map { it.toString() }) { "Unknown preview installation" }
 val previewId = "tv.eclipse.preview.sportshub.test$previewSlot"
 val allowIncompletePreview = uiPreview && providers.gradleProperty("eclipseOfflinePreview").orNull == "true"
@@ -169,12 +169,12 @@ android {
 
     defaultConfig {
         applicationId = if (uiPreview) previewId else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 25 Test" else "Eclipse TV"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 26 Test" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = if (uiPreview) 1189 else 1161
-        versionName = if (uiPreview) "1.3.1-sportshub.25" else "1.3.1-beta.5"
+        versionCode = if (uiPreview) 1190 else 1161
+        versionName = if (uiPreview) "1.3.1-sportshub.26" else "1.3.1-beta.5"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")

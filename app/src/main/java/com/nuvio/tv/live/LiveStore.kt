@@ -5,6 +5,7 @@ import android.util.Xml
 import androidx.compose.runtime.*
 import com.nuvio.tv.*
 import com.nuvio.tv.core.profile.ProtectedProfilePreferences
+import com.nuvio.tv.data.remote.supabase.SupabaseProfileSettingsBlob
 import kotlinx.coroutines.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
@@ -680,6 +681,10 @@ internal class LiveStore(
     private var checkedEnvelope:String?=null
     var recoveryReady by mutableStateOf(false)
         private set
+    // In-memory only. Bind the TV confirmation to both copies the viewer reviewed.
+    class SourceReview(val local:SourceBook,val remote:SupabaseProfileSettingsBlob?,val merge:Boolean)
+    var sourceReview by mutableStateOf<SourceReview?>(null)
+        private set
     var liveVerified by mutableLongStateOf(style.prefs.getLong("_liveVerified",0L))
     var sportsVerified by mutableLongStateOf(style.prefs.getLong("_sportsVerified",0L))
     var sportsPending by mutableStateOf(false)
@@ -709,6 +714,7 @@ internal class LiveStore(
 
     private fun useBook(next:SourceBook) {
         book=next
+        sourceReview=null
     }
     private suspend fun saveBook(before:SourceBook,next:SourceBook) {
         writing=true
@@ -724,46 +730,83 @@ internal class LiveStore(
 
     // Automatic for signed-in viewers. A source edit, account change or stale
     // server timestamp invalidates the exchange instead of overwriting a newer list.
-    suspend fun syncSources(cloud:EclipseCloud) {
+    suspend fun syncSources(cloud:EclipseCloud,confirmed:SourceReview?=null) {
         val account=style.account ?: return
         if(linking)return
         if(!ready || writing) { sourcePollMs=1500L;return }
+        if(confirmed!=null && (confirmed!==sourceReview || confirmed.local!==book || editingSource || fetching)) {
+            retrySources(SourceIssue.CHANGED)
+            return
+        }
         linking=true
-        val manual = verifyOnNextCheck
+        val manual = verifyOnNextCheck || confirmed!=null
         verifyOnNextCheck = false
         var before=book
         var stage = SourceIssue.DOWNLOAD
         var recoveryIssue: SourceIssue? = null
         fun current()=book===before && !writing && scope.isActive
+        fun offer(remote:SupabaseProfileSettingsBlob?,merge:Boolean=false) {
+            if(before.local.none { !it.onlyGuide } || !current())return
+            val previous=sourceReview
+            if(previous==null || previous.local!==before || previous.remote!=remote || previous.merge!=merge)
+                sourceReview=SourceReview(before,remote,merge)
+        }
         try {
             val remote=sourceRequest { cloud.sourceCopy(style) }
             check(current())
-            if(remote==null && before.code.isEmpty() && before.local.isNotEmpty()){
+            if(confirmed!=null && confirmed.remote!=remote) {
+                sourceReview=null
+                throw SourceSyncFailure(SourceIssue.CHANGED)
+            }
+            val repair=confirmed!=null && !confirmed.merge
+            if(remote==null && !before.established && before.code.isEmpty() && before.local.isNotEmpty()){
                 stage = SourceIssue.STORAGE
                 val saved=before.copy(code=AccountSources.generate())
                 saveBook(before,saved)
                 before=saved
             }
             stage = SourceIssue.BACKUP
-            val doc=remote?.settingsJson
-            val envelope=doc?.get("accountKey")?.jsonPrimitive?.content
-            val result=SignInSources.prepare(account,before,doc,
-                vault={ action,value ->
-                    check(current())
-                    try {
+            val doc=if(repair)null else remote?.settingsJson
+            suspend fun recover(action:String,value:String):String? {
+                check(current())
+                return try {
+                    sourceStage(SourceIssue.KEY_SERVICE) {
                         sourceRequest(45_000L) { cloud.sourceVault(style,action,value) }
-                    } catch (e: SourceSyncFailure) {
-                        // Retain the authenticated TV-to-TV exchange for legacy documents.
-                        // A new backup still requires a verified account recovery key.
-                        recoveryIssue = e.issue
-                        null
                     }
-                },
-                verifyExisting=manual || envelope!=checkedEnvelope,
-                device={ SourceExchange.device(owner) })
+                } catch (e:SourceSyncFailure) {
+                    // Older devices may still exchange a key while the service is offline.
+                    recoveryIssue=e.issue
+                    null
+                }
+            }
+            val result=try {
+                val input=when {
+                    repair -> SourceBook(before.local,code=AccountSources.generate())
+                    confirmed?.merge==true -> before.copy(baseline=emptyList())
+                    else -> before
+                }
+                SignInSources.prepare(account,input,doc,::recover,
+                    verifyExisting=manual || SignInSources.envelope(doc)!=checkedEnvelope,
+                    device={ SourceExchange.device(owner) })
+            } catch(e:SourceSyncFailure) {
+                if(confirmed==null && SignInSources.canRepair(e.issue,doc))offer(remote)
+                else sourceReview=null
+                throw e
+            }
             check(current())
             val step=result.step
             val update=result.update
+            // On the first upgrade of a working preview, never silently remove a
+            // local playlist because a previously unreachable cloud copy changed.
+            if(confirmed==null && BuildConfig.APPLICATION_ID.startsWith("tv.eclipse.preview.sportshub.") &&
+                !receipt.getBoolean("reviewed26",false) && step.next!=null &&
+                before.local.any { !it.onlyGuide && it !in step.next.local }) {
+                offer(remote,merge=true)
+                recoveryReady=false
+                sourceMessage="The account list would remove playlists from this TV. Review both before syncing."
+                sourcePollMs=60_000L
+                return
+            }
             // Let QR edits upload while the session stays open. Do not replace
             // the list under an open editor or an in-flight playlist download.
             if(step.next!=null && step.next.local!=before.local && (editingSource || fetching)) {
@@ -771,16 +814,36 @@ internal class LiveStore(
                 sourceMessage="Waiting for the current source operation to finish…"
                 return
             }
+            if(repair) {
+                check(result.recoverable && update!=null && step.next?.local==before.local)
+                stage=SourceIssue.ARCHIVE
+                if(remote!=null)sourceRequest { cloud.archiveSources(style,remote.settingsJson) }
+                check(current() && !editingSource && !fetching)
+            }
             stage = SourceIssue.UPLOAD
             update?.let { sourceRequest { cloud.saveSources(style,it,remote?.updatedAt) } }
             check(current())
+            if(update!=null && result.recoverable && (repair || doc?.get("accountKey")==null)) {
+                // Exercise the fresh-install path using a new read, without this TV's key.
+                stage=SourceIssue.VERIFY
+                val uploaded=sourceRequest { cloud.sourceCopy(style) }?.settingsJson
+                check(uploaded!=null && uploaded==update)
+                val fresh=SignInSources.prepare(account,SourceBook(emptyList()),uploaded,::recover,true) {
+                    error("Expected sign-in recovery")
+                }
+                check(current() && fresh.recoverable && fresh.update==null && fresh.step.next?.local==step.next?.local)
+            }
             val done=step.next
             if(done==null) {
                 sourcePollMs=12000L
                 recoveryReady=false
-                sourceMessage="Older backup · Open the app with your channels once to finish upgrading."
+                // A newly posted request changes the revision. Wait for the next pull
+                // before offering repair against that exact snapshot.
+                if(update==null && SignInSources.canRepair(SourceIssue.LEGACY,doc))offer(remote) else sourceReview=null
+                sourceMessage=SourceIssue.LEGACY.note
                 return
             }
+            sourceReview=null
             stage = SourceIssue.STORAGE
             if(done!=before) {
                 if(done.local!=before.local){
@@ -794,7 +857,7 @@ internal class LiveStore(
             sourcePollMs=if(!result.recoverable && done.local.isNotEmpty())15000L else 45000L
             if(result.recoverable || (doc == null && done.local.isEmpty())) {
                 lastSourceSync=System.currentTimeMillis()
-                receipt.edit().putLong("time",lastSourceSync).apply()
+                receipt.edit().putLong("time",lastSourceSync).putBoolean("reviewed26",true).apply()
             }
             sourceMessage=when {
                 done.local.isEmpty() -> "No playlists or guides in this account’s backup. Check sync on the installation with your channels."
@@ -806,10 +869,13 @@ internal class LiveStore(
             currentCoroutineContext().ensureActive()
             retrySources(SourceIssue.TIMEOUT)
         } catch(e: SourceSyncFailure) {
+            if(stage!=SourceIssue.BACKUP)sourceReview=null
             retrySources(e.issue)
         } catch(_:SignInSources.Pending){
+            sourceReview=null
             retrySources(recoveryIssue ?: SourceIssue.UNAVAILABLE)
         } catch(_:Exception){
+            sourceReview=null
             retrySources(if (current()) stage else SourceIssue.CHANGED)
         } finally {linking=false}
     }

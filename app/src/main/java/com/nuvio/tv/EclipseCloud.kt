@@ -21,6 +21,8 @@ import javax.inject.Inject
 // The stock "tv" snapshot is replaced wholesale. Never write to it or fall back to it.
 // Older clients reject newer style fields. Only read their snapshot for migration.
 private const val SOURCES = "eclipse_tv_sources_1"
+private const val SOURCE_ARCHIVE = "eclipse_tv_hold_1"
+private fun accountSlot(platform:String)=platform==SOURCES || platform==SOURCE_ARCHIVE
 private const val PLATFORM = "eclipse_tv_2"
 private const val LEGACY_PLATFORM = "eclipse_tv"
 private const val FORMAT = "eclipse.styles.v1"
@@ -85,7 +87,7 @@ class EclipseCloud @Inject constructor(
     }
 
     private fun identity(style: EclipseStyle, platform: String) = buildJsonObject {
-        put("p_profile_id",if(platform==SOURCES) 1 else style.id)
+        put("p_profile_id",if(accountSlot(platform)) 1 else style.id)
         put("p_platform",platform)
     }
 
@@ -94,7 +96,7 @@ class EclipseCloud @Inject constructor(
             api.rpc("sync_pull_profile_settings_blob",identity(style,platform))
                 .decodeList<SupabaseProfileSettingsBlob>()
         }
-        if (rows.size > 1 || rows.any { it.profileId != (if(platform==SOURCES) 1 else style.id) || it.updatedAt.isNullOrBlank() }) throw InvalidStyles()
+        if (rows.size > 1 || rows.any { it.profileId != (if(accountSlot(platform)) 1 else style.id) || it.updatedAt.isNullOrBlank() }) throw InvalidStyles()
         return rows.firstOrNull()
     }
 
@@ -153,6 +155,14 @@ class EclipseCloud @Inject constructor(
     internal suspend fun saveSources(style:EclipseStyle,doc:JsonObject,expected:String?) {
         push(style,SOURCES,doc,expected)
         check(pull(style,SOURCES)?.settingsJson==doc)
+    }
+
+    // Only after explicit confirmation and a fresh owner-checked pull. Never
+    // replace an earlier safety copy, even when a prior attempt was interrupted.
+    internal suspend fun archiveSources(style:EclipseStyle,doc:JsonObject) {
+        val existing=pull(style,SOURCE_ARCHIVE)
+        if(existing==null)push(style,SOURCE_ARCHIVE,doc,null)
+        check((existing ?: pull(style,SOURCE_ARCHIVE))?.settingsJson==doc)
     }
 
     internal suspend fun syncSports(style:EclipseStyle, tv:com.nuvio.tv.live.LiveStore) = withContext(Dispatchers.IO) {
