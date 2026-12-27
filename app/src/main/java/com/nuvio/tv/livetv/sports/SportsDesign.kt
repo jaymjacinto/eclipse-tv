@@ -473,6 +473,7 @@ internal class GameCardFocus {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GameCard(
+    navigation: SportsNavigation,
     listState: androidx.compose.foundation.lazy.LazyListState,
     ev: SportsEvent,
     channel: String?,
@@ -488,8 +489,9 @@ internal fun GameCard(
     var focused by remember { mutableStateOf(false) }
     // Keep rapid D-pad moves on the cheap path. Only a settled card needs
     // marquee measurement for both team names and the network.
-    var settled by remember(ev.id, focused) { mutableStateOf(false) }
-    if (focused) LaunchedEffect(ev.id, listState) {
+    val highlighted = focused && !navigation.sliding
+    var settled by remember(ev.id, highlighted) { mutableStateOf(false) }
+    if (highlighted) LaunchedEffect(ev.id, listState) {
         delay(ROW_PREVIEW_DELAY_MS)
         androidx.compose.runtime.snapshotFlow { !listState.isScrollInProgress }.first { it }
         settled = true
@@ -500,7 +502,7 @@ internal fun GameCard(
     }
     val accent = NuvioTheme.colors.Secondary
     Box(modifier.fillMaxWidth().height(FIXTURE_HEIGHT)
-        .sportsFrame(focused, playing, accent, radius = 12.dp, scaleOnFocus = false)
+        .sportsFrame(highlighted, playing, accent, radius = 12.dp, scaleOnFocus = false)
         .onFocusChanged { focused = it.isFocused; GameFocus.changed(focusOwner, ev, it.isFocused) }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() },
             indication = null, onClick = onClick, onLongClick = onLongClick)) {

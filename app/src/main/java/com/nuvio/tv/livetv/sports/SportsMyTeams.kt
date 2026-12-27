@@ -183,6 +183,7 @@ internal fun MyTeamsRows(
     // A lazy row can be disposed while a vertical move is still animating.
     // Keep the last game ID for each row on the page, outside the recycled content.
     val lastOnRow = remember { HashMap<String, String>() }
+    val navigation = rememberSportsNavigation(columnState)
     var previewId by remember { mutableStateOf<String?>(null) }
     val showVideo = videoOn && windowInUse
     // No big card while the window is in use: the highlight starts on the first row instead.
@@ -296,7 +297,15 @@ internal fun MyTeamsRows(
         SportsEdgeScrolling(leading = ROW_TOP_INSET) {
             LazyColumn(
                 state = columnState,
-                modifier = Modifier.weight(1f).keepFocusWhileHeld(horizontal = false),
+                modifier = Modifier.weight(1f).sportsNavigation(navigation, 133.dp) { sign ->
+                    // Several followed teams may have no games. Skip their empty headings on release.
+                    val current = columnState.firstVisibleItemIndex
+                    val rows = page.rows
+                    val indices = if (sign > 0) rows.indices else rows.indices.reversed()
+                    val next = indices.firstOrNull { (it - current) * sign >= 0 && rows[it].events.isNotEmpty() }
+                        ?: indices.lastOrNull { rows[it].events.isNotEmpty() }
+                    if (next != null) columnState.scrollToItem(next)
+                }.keepFocusWhileHeld(horizontal = false),
                 contentPadding = PaddingValues(bottom = 6.dp)
             ) {
                 items(page.rows, key = { it.key }) { row ->
@@ -311,6 +320,16 @@ internal fun MyTeamsRows(
                             val start = remember(row, now) { row.startAt(now) }
                             val state = rowState(row.key, start)
                             val keyAt: (Int) -> String = { i -> "${row.key}|${row.events[i].id}" }
+                            fun landing(): FocusRequester? {
+                                val info = state.layoutInfo
+                                val visible = info.visibleItemsInfo
+                                val back = lastOnRow[row.key]?.let { id -> visible.firstOrNull { it.key == id } }
+                                val card = back ?: visible.firstOrNull { it.index == start }
+                                    ?: visible.firstOrNull { it.offset >= 0 && it.offset + it.size <= info.viewportEndOffset }
+                                    ?: visible.firstOrNull()
+                                return card?.index?.takeIf { it in row.events.indices }?.let { requesterFor(keyAt(it)) }
+                            }
+                            navigation.Register(row.key) { landing()?.tryRequestFocus() == true }
                             SportsEdgeScrolling {
                                 LazyRow(
                                     state = state,
@@ -318,12 +337,7 @@ internal fun MyTeamsRows(
                                     // time: the game on now or next (not whichever is under the row above).
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .focusRestorer {
-                                            val visible = state.layoutInfo.visibleItemsInfo
-                                            val back = lastOnRow[row.key]?.let { id -> visible.firstOrNull { it.key == id }?.index }
-                                            val idx = back ?: visible.firstOrNull { it.index == start }?.index ?: visible.firstOrNull()?.index
-                                            idx?.let { requesterFor(keyAt(it)) } ?: FocusRequester.Default
-                                        }
+                                        .focusRestorer { landing() ?: FocusRequester.Default }
                                         .focusGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card),
                                     contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 6.dp)
@@ -335,6 +349,7 @@ internal fun MyTeamsRows(
                                             onDispose { GameFocus.changed(focusOwner, ev, false) }
                                         }
                                         RowCard(
+                                            navigation = navigation,
                                             ev = ev,
                                             follows = follows,
                                             now = now,
@@ -413,6 +428,7 @@ private fun FollowingPanel(content: @Composable androidx.compose.foundation.layo
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun RowCard(
+    navigation: SportsNavigation,
     ev: SportsEvent,
     follows: SportsFollows,
     now: Long,
@@ -430,8 +446,9 @@ internal fun RowCard(
     var focused by remember { mutableStateOf(false) }
     // Moving focus still updates the highlight immediately. Only a card you stay on
     // updates the large preview and standings after both lists finish moving.
-    var settled by remember(ev.id, focused) { mutableStateOf(false) }
-    if (focused) {
+    val highlighted = focused && !navigation.sliding
+    var settled by remember(ev.id, highlighted) { mutableStateOf(false) }
+    if (highlighted) {
         LaunchedEffect(ev.id, columnState, rowState) {
             delay(ROW_PREVIEW_DELAY_MS)
             snapshotFlow { !columnState.isScrollInProgress && !rowState.isScrollInProgress }.first { it }
@@ -457,7 +474,7 @@ internal fun RowCard(
         modifier
             .width(226.dp)
             .height(94.dp)
-            .sportsFrame(focused, premium, accent, radius = 12.dp, scaleOnFocus = false)
+            .sportsFrame(highlighted, premium, accent, radius = 12.dp, scaleOnFocus = false)
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },

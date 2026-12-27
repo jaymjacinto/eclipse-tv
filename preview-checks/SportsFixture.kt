@@ -19,6 +19,7 @@ internal class RemoteFixture {
     val entry = FocusRequester()
     var following by mutableStateOf(false)
     var focused: String? = null
+    val focusedGames = mutableListOf<String>()
     lateinit var schedule: LazyListState
     lateinit var followingColumn: LazyListState
     val followingRows = mutableMapOf<String, LazyListState>()
@@ -87,7 +88,7 @@ internal class RemoteFixture {
 @Composable
 private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: Long) {
     val page = remember {
-        val rows = List(6) { r ->
+        val rows = List(14) { r ->
             SportsRow("row$r", "Row $r", SportsRow.Kind.WORD, events = List(14) { i ->
                 games[i % games.size].copy(id = "game$r-$i")
             })
@@ -105,7 +106,10 @@ private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: 
             columnState = rememberLazyListState(cacheWindow = vertical).also { remote.followingColumn = it },
             rowState = { key, index -> states.getOrPut(key) { LazyListState(window, index) } },
             requesterFor = { key -> focus.getOrPut(key) { FocusRequester() } },
-            lastFocus = null, onFocusKey = { remote.focused = it }, autoFocus = true,
+            lastFocus = null, onFocusKey = {
+                remote.focused = it
+                if (it != "hero") remote.focusedGames.add(it)
+            }, autoFocus = true,
             returning = false, onReturned = {}, onOpen = { remote.gamesOpened.add(it.id) },
             onQuickWatch = {}, onPick = {})
     }

@@ -169,12 +169,12 @@ android {
 
     defaultConfig {
         applicationId = if (uiPreview) previewId else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 26 Test" else "Eclipse TV"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 27 Test" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = if (uiPreview) 1190 else 1161
-        versionName = if (uiPreview) "1.3.1-sportshub.26" else "1.3.1-beta.5"
+        versionCode = if (uiPreview) 1191 else 1161
+        versionName = if (uiPreview) "1.3.1-sportshub.27" else "1.3.1-beta.5"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")

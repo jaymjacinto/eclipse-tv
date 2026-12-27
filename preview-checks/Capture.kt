@@ -105,6 +105,73 @@ class Capture{
  restore(1, "extra-17", "extra-17")
  restore(2, "extra-3", "extra-3")
  restore(2, "expired", "football/nfl:SEA")
+ // Advance vsync only with the virtual clock. Auto-vsync can spin in a TV spring
+ // before the next layout consumes a fractional scroll delta.
+ org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+ org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+ fun drag(key: Int, list: androidx.compose.foundation.lazy.LazyListState, steps: Int = 13, release: Boolean = true) {
+     val start = android.os.SystemClock.uptimeMillis()
+     fun send(action: Int, repeat: Int) {
+         a.dispatchKeyEvent(KeyEvent(start, android.os.SystemClock.uptimeMillis(), action, key, repeat))
+     }
+     fun position() = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+     send(KeyEvent.ACTION_DOWN, 0)
+     repeat(3) { frame() }
+     send(KeyEvent.ACTION_DOWN, 1)
+     val intermediate = mutableSetOf<Pair<Int, Int>>()
+     repeat(4) { frame(); intermediate += position() }
+     check(intermediate.size >= 3) { "No continuous movement between repeats: $intermediate" }
+     repeat(steps) {
+         send(KeyEvent.ACTION_DOWN, it + 2)
+         repeat(3) { frame() }
+     }
+     if (release) send(KeyEvent.ACTION_UP, 0)
+     repeat(28) { frame() }
+     check(!list.isScrollInProgress) { "Held direction did not stop" }
+     val stopped = position()
+     repeat(5) { frame() }
+     check(stopped == position())
+     println("Vertical $key release=$release intermediate=$intermediate stopped=$stopped")
+ }
+ repeat(20) { frame() }
+ press(KeyEvent.KEYCODE_DPAD_RIGHT)
+ drag(KeyEvent.KEYCODE_DPAD_DOWN, remote.schedule)
+ expectGame("extra-17")
+ drag(KeyEvent.KEYCODE_DPAD_UP, remote.schedule)
+ expectGame("basketball/nba:SAS")
+ restore(1, "football/nfl:SEA", "football/nfl:SEA")
+ drag(KeyEvent.KEYCODE_DPAD_DOWN, remote.schedule, steps = 1, release = false)
+ check(remote.schedule.canScrollForward && remote.schedule.canScrollBackward)
+ press(KeyEvent.KEYCODE_DPAD_CENTER)
+ val timeoutGame = remote.gamesOpened.single()
+ val visible = remote.schedule.layoutInfo
+ check(timeoutGame != "football/nfl:SEA" && visible.visibleItemsInfo.any {
+     it.key == "live_$timeoutGame" && it.offset >= visible.viewportStartOffset &&
+         it.offset + it.size <= visible.viewportEndOffset
+ }) { "Timeout landed on $timeoutGame with rows ${visible.visibleItemsInfo.map { it.key }}" }
+ remote.gamesOpened.clear()
+ // Reverse before the previous direction's Up arrives, then interrupt with OK.
+ val heldAt = android.os.SystemClock.uptimeMillis()
+ fun repeatKey(code: Int, action: Int = KeyEvent.ACTION_DOWN) {
+     a.dispatchKeyEvent(KeyEvent(heldAt, android.os.SystemClock.uptimeMillis(), action, code, 1))
+ }
+ repeat(3) {
+     repeatKey(KeyEvent.KEYCODE_DPAD_DOWN)
+     repeat(3) { frame() }
+ }
+ val turn = remote.schedule.firstVisibleItemIndex
+ repeatKey(KeyEvent.KEYCODE_DPAD_UP)
+ repeatKey(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.ACTION_UP)
+ repeat(5) { frame() }
+ check(remote.schedule.firstVisibleItemIndex < turn) { "Stale release cancelled the reversal" }
+ press(KeyEvent.KEYCODE_DPAD_CENTER)
+ repeatKey(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.ACTION_UP)
+ repeat(20) { frame() }
+ check(remote.gamesOpened.isEmpty()) { "OK opened a stale selection during a drag" }
+ check(!remote.schedule.isScrollInProgress)
+ press(KeyEvent.KEYCODE_DPAD_CENTER)
+ check(remote.gamesOpened.size == 1)
+ remote.gamesOpened.clear()
  check(entry.requestFocus())
  val routes=listOf("all","mine","tables","networks","live","multi","follow","more")
  visits.clear()
@@ -118,10 +185,6 @@ class Capture{
  }
  println("Sports toolbar routes $visits")
  check(visits==routes+routes.dropLast(1).reversed())
- // Advance vsync only with the virtual clock. Auto-vsync can spin in a TV spring
- // before the next layout consumes a fractional scroll delta.
- org.robolectric.shadows.ShadowChoreographer.setPaused(true)
- org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
  remote.following = true
  repeat(10) { frame(draw = true) }
  check(remote.focused == "hero") { "Expected hero, got ${remote.focused}" }
@@ -149,6 +212,15 @@ class Capture{
  check(remote.focused == "row0|game0-7") { "Expected game0-7, got ${remote.focused}" }
  expectGame("game0-7")
  println("Following returned to ${remote.focused}")
+ repeat(20) { frame() }
+ remote.focusedGames.clear()
+ drag(KeyEvent.KEYCODE_DPAD_DOWN, remote.followingColumn, steps = 16)
+ expectGame("game13-0")
+ check(remote.focusedGames == listOf("row1|game1-0", "row13|game13-0")) {
+     "Held Down selected intermediate games: ${remote.focusedGames}"
+ }
+ drag(KeyEvent.KEYCODE_DPAD_UP, remote.followingColumn, steps = 16)
+ expectGame("game0-7")
  // Start the reverse move with the preceding card completely off screen.
  repeat(32) { frame() }
  row.requestScrollToItem(7, 48)
@@ -167,7 +239,7 @@ class Capture{
          val reversing = key == KeyEvent.KEYCODE_DPAD_LEFT && n == 0 && index == 6
          if (reversing) check(position() == before) { "Jump from $before to ${position()} on key down" }
          var inBetween = false
-         repeat(3) {
+         repeat(4) {
              frame()
              if (reversing) {
                  println("Reverse frame at ${position()}")

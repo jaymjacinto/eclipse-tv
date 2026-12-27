@@ -1,6 +1,7 @@
 package com.nuvio.tv.ui.util
 
 import android.view.KeyEvent
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -41,6 +42,26 @@ private const val DEFAULT_END_TIMEOUT_MS = 160L
  * Roughly three frames at 60 Hz.
  */
 private const val DEFAULT_MAX_FRAME_DT_SEC = 0.048f
+
+/** Share Home's frame clock and long-frame clamp with lists that have their own focus rules. */
+internal suspend fun ScrollableState.scrollDpadFrames(
+    velocityPxPerSec: Float,
+    maxFrameDtSec: Float = DEFAULT_MAX_FRAME_DT_SEC,
+    priority: MutatePriority = MutatePriority.Default,
+    shouldStop: () -> Boolean
+) {
+    scroll(priority) {
+        var lastFrame = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dtSec = ((now - lastFrame) / 1_000_000_000f).coerceAtMost(maxFrameDtSec)
+            lastFrame = now
+            if (shouldStop()) break
+            val delta = velocityPxPerSec * dtSec
+            if (scrollBy(delta) == 0f && delta != 0f) break
+        }
+    }
+}
 
 private enum class FastScrollMode { None, Vertical }
 
@@ -207,20 +228,8 @@ fun Modifier.dpadVerticalFastScroll(
             jobRef.set(
                 scope.launch {
                     try {
-                        scrollableState.scroll {
-                            var lastFrame = withFrameNanos { it }
-                            while (true) {
-                                val now = withFrameNanos { it }
-                                val dtSec = ((now - lastFrame) / 1_000_000_000f)
-                                    .coerceAtMost(maxFrameDtSec)
-                                lastFrame = now
-
-                                if (sign > 0 && shouldHaltForward()) break
-
-                                val delta = sign * velocityPxPerSec * dtSec
-                                val consumed = scrollBy(delta)
-                                if (consumed == 0f && delta != 0f) break
-                            }
+                        scrollableState.scrollDpadFrames(sign * velocityPxPerSec, maxFrameDtSec) {
+                            sign > 0 && shouldHaltForward()
                         }
                         // Loop exited because the list can't move further
                         // (or the forward halt fired). Land focus immediately

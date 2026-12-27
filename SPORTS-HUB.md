@@ -1,6 +1,35 @@
-# Eclipse Sports Hub Preview 26 · Live TV recovery for Preview 23
+# Eclipse Sports Hub Preview 27 · Sports navigation
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 27
+
+**Eclipse Sports Hub 27 Test** (1.3.1-sportshub.27, build 1191) updates [Preview 26](https://github.com/jaymjacinto/eclipse-tv/commit/645d273800a3de3b169361a6d25010ef40343227) in place. The Android application ID stays `tv.eclipse.preview.sportshub.test23`. Choose **Update** so Android retains your local data. If the installer offers only **Install** or reports a conflict, cancel and keep the working app. Preview 25 and official releases remain separate.
+
+### Movement and focus
+
+* Tap to move one game. Games already in view stay in place. Holding Up or Down in Schedule or Following starts a continuous scroll using the same frame clock and long-frame limit as Modern Home. The speed scales with the height of a Sports row.
+* The focus outline hides during a vertical hold. Releasing the key selects a visible game in the direction of travel. Schedule remembers the column where available. Following remembers each row’s game. If the remote loses the release, the drag times out after 160 ms without another repeat.
+* Left and Right stay on individual games. Repeats are spaced by at least 80 ms, or 48 ms with fast horizontal navigation enabled. Fresh taps and reversals respond immediately.
+* Card sizes, live score updates, playback and playlist sync are unchanged. This preview uses the same debug signing certificate as Preview 26. Some third-party tracking integrations remain unavailable.
+
+### Simulated hold comparison
+
+The same 1920 × 1080 Following fixture ran against the Preview 26 controller and the Preview 27 changes. It starts on the first of 14 rows. After the initial Down press, it waits 300 ms, sends 16 repeats spaced 75 ms apart and releases. The position samples below cover the first 30 intervals of 25 ms after repeats begin, before either version reaches the end.
+
+| Measurement | Preview 26 | Preview 27 |
+| --- | ---: | ---: |
+| Movement per interval | 52–102 px | 93–94 px |
+| Games gaining focus during the hold, including the first step | 13 | 2 |
+| Game opened after release | Row 14, game 1 | Row 14, game 1 |
+
+This comparison measures list positions and focus on a simulated clock. It cannot measure dropped frames or rendering time on physical hardware. The `Capture` regression test also covers a missing key release, a reversal, OK during movement and the return to a saved game.
+
+### Test on a TV
+
+1. From the right column of Schedule, hold Down across several screens. Release, then press OK. Check that the selected game opens. Repeat with the video window open in the single-column layout.
+2. In Following, move right several games and hold Down. Release, then go back to the first row. Check the remembered game, the standings preview and immediate direction changes.
+3. Compare the same routes in **Quick settings → Frame check** with the same video settings and warmed artwork. Use the display’s refresh deadline. The simulated remote tests verify movement and selection. Frame rates require measurements on a TV.
 
 ## Preview 26
 

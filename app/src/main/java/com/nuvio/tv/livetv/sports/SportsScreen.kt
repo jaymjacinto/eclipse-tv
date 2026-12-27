@@ -197,7 +197,7 @@ object SportsLaunch {
     fun takeCatchup(): Catchup? = catchup.also { catchup = null }
 }
 
-private val gameSelectKeys = setOf(
+internal val gameSelectKeys = setOf(
     android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
     android.view.KeyEvent.KEYCODE_NUMPAD_ENTER, android.view.KeyEvent.KEYCODE_BUTTON_A,
 )
@@ -1620,12 +1620,14 @@ internal fun GameList(
         if (requestSportsFocus(cardFocus) || requestSportsFocus(fallback)) onFocused()
     }
     fun playing(ev: SportsEvent) = ev.id == playingId
+    val navigation = rememberSportsNavigation(listState)
     SportsEdgeScrolling(leading = SportsSpace.RowPad) {
         LazyColumn(
             state = listState,
             // Nothing to the right of the list (the video window isn't a button): Right stays put
             // instead of jumping up to the day tabs.
-            modifier = modifier.keepFocusWhileHeld(neverRight = true),
+            modifier = modifier.sportsNavigation(navigation, FIXTURE_HEIGHT + SportsSpace.Card)
+                .keepFocusWhileHeld(neverRight = true),
             // Leave the focus ring clear of the viewport edges.
             contentPadding = PaddingValues(start = 8.dp, end = 10.dp, top = SportsSpace.RowPad, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(SportsSpace.Card)
@@ -1651,10 +1653,16 @@ internal fun GameList(
                     key = { "${group.key}_${list[it * columns].id}" }, contentType = { "games" }) { ri ->
                     val start = ri * columns
                     val end = minOf(start + columns, list.size)
+                    val landings = remember(end - start) { List(end - start) { FocusRequester() } }
+                    navigation.Register("${group.key}_${list[start].id}") {
+                        landings[navigation.column.coerceAtMost(landings.lastIndex)].tryRequestFocus()
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card)) {
                         for (index in start until end) {
                             val ev = list[index]
+                            val column = index - start
                             GameCard(
+                                navigation = navigation,
                                 listState = listState,
                                 ev = ev,
                                 channel = fixtureNetwork(settings.hideScores, ev.broadcasts.firstOrNull(),
@@ -1664,7 +1672,8 @@ internal fun GameList(
                                 use24h = use24h,
                                 hideScores = settings.hideScores,
                                 playing = playing(ev),
-                                modifier = Modifier.weight(1f).then(
+                                modifier = Modifier.weight(1f).focusRequester(landings[column])
+                                    .onFocusChanged { if (it.isFocused) navigation.column = column }.then(
                                     if (ev.id == target?.id) Modifier.focusRequester(cardFocus) else Modifier
                                 ),
                                 onClick = { onOpen(ev) },
