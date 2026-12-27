@@ -152,6 +152,7 @@ internal fun GameTablePanel(
         if (!canHave || settings.hideScores || table != null) return@LaunchedEffect
         delay(350)
         com.nuvio.tv.livetv.data.BackgroundWork.awaitIdle()
+        com.nuvio.tv.livetv.data.BackgroundWork.awaitRemoteQuiet()
         failed = viewModel.repo.standings(ev.leagueId) == null
     }
     Column(modifier) {

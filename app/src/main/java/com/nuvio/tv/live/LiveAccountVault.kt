@@ -10,8 +10,10 @@ import javax.net.ssl.HttpsURLConnection
 // credentials so a metadata-only deployment can still use the TV exchange.
 internal object LiveAccountVault {
     private const val ORIGIN="https://eclipse-tmdb.jaymjmedia.workers.dev"
+    val configured get() = BuildConfig.ECLIPSE_WORKER.trimEnd('/') == ORIGIN
+
     suspend fun exchange(account:String,token:String,action:String,value:String):String? = withContext(Dispatchers.IO) {
-        if(BuildConfig.ECLIPSE_WORKER.trimEnd('/')!=ORIGIN)return@withContext null
+        if (!configured)return@withContext null
         require(action=="wrap" || action=="unwrap")
         val wrap=action=="wrap"
         require(value.matches(Regex(if(wrap)"[0-9a-f]{32}" else "[0-9a-f]{88}")))

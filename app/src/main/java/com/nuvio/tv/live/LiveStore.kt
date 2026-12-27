@@ -760,7 +760,9 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         catch(_:SignInSources.Pending){
             recoveryReady=false
             sourcePollMs=15000L
-            sourceMessage="Account recovery unavailable. Keeping local sources and retrying automatically."
+            sourceMessage = if (LiveAccountVault.configured)
+                "Account recovery unavailable. Keeping local sources and retrying automatically."
+            else "This build has no account recovery service. Your local sources are safe."
         }
         catch(_:Exception){
             recoveryReady=false

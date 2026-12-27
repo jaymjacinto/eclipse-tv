@@ -121,7 +121,7 @@ private fun splitSubtitle(ev: SportsEvent): Pair<String?, String?> {
 
 // ------------------------------------------------------------------ the page
 
-/** Where a highlighted row sits in the list: its heading just below the top, so two rows show whole. */
+/** Include the heading when bringing a clipped row back into view. */
 private val ROW_TOP_INSET = 33.dp
 
 /** The top half of My Sports: the big card (or the video window) and the table beside it. */
@@ -217,37 +217,6 @@ internal fun MyTeamsRows(
         }
     }
 
-    // Scrolling like Home's rows: the highlighted row's heading stays near the top (two rows show
-    // whole), and in a row the highlighted game sits at the left edge (earlier games off screen).
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val defaultSpec = androidx.compose.foundation.gestures.LocalBringIntoViewSpec.current
-    val verticalSpec = remember(density, defaultSpec, columnState) {
-        val inset = with(density) { ROW_TOP_INSET.toPx() }
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
-            override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> = defaultSpec.scrollAnimationSpec
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                val distance = offset - inset
-                if (kotlin.math.abs(distance) < 1f) return 0f
-                if (distance < 0f && !columnState.canScrollBackward) return 0f
-                return distance
-            }
-        }
-    }
-    val rowSpec = remember(density, defaultSpec) {
-        val start = with(density) { 6.dp.toPx() }
-        @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
-            override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> = defaultSpec.scrollAnimationSpec
-            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-                val child = kotlin.math.abs(size)
-                val leading = if (child <= containerSize && containerSize - start < child) containerSize - child else start
-                val distance = offset - leading
-                return if (kotlin.math.abs(distance) < 1f) 0f else distance
-            }
-        }
-    }
-
     // Stops above the hint line at the bottom, so it never sits over a row.
     Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 10.dp, bottom = SportsSpace.Bottom)) {
         header()
@@ -324,11 +293,11 @@ internal fun MyTeamsRows(
             }
         }
         Spacer(Modifier.height(6.dp))
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides verticalSpec) {
+        SportsEdgeScrolling(leading = ROW_TOP_INSET) {
             LazyColumn(
                 state = columnState,
                 modifier = Modifier.weight(1f).keepFocusWhileHeld(horizontal = false),
-                contentPadding = PaddingValues(bottom = 160.dp)
+                contentPadding = PaddingValues(bottom = 6.dp)
             ) {
                 items(page.rows, key = { it.key }) { row ->
                     Column {
@@ -342,7 +311,7 @@ internal fun MyTeamsRows(
                             val start = remember(row, now) { row.startAt(now) }
                             val state = rowState(row.key, start)
                             val keyAt: (Int) -> String = { i -> "${row.key}|${row.events[i].id}" }
-                            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) {
+                            SportsEdgeScrolling {
                                 LazyRow(
                                     state = state,
                                     // Coming back to a row: the exact game you left it on; the first
@@ -357,7 +326,7 @@ internal fun MyTeamsRows(
                                         }
                                         .focusGroup(),
                                     horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card),
-                                    contentPadding = PaddingValues(start = 6.dp, end = 640.dp, top = 3.dp, bottom = 6.dp)
+                                    contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 3.dp, bottom = 6.dp)
                                 ) {
                                     itemsIndexed(row.events, key = { _, ev -> ev.id }) { i, ev ->
                                         val key = keyAt(i)
@@ -486,9 +455,9 @@ internal fun RowCard(
     }
     Column(
         modifier
-            .width(254.dp)
-            .height(106.dp)
-            .sportsFrame(focused, premium, accent, radius = 12.dp)
+            .width(226.dp)
+            .height(94.dp)
+            .sportsFrame(focused, premium, accent, radius = 12.dp, scaleOnFocus = false)
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -497,14 +466,14 @@ internal fun RowCard(
                 onLongClick = onLongClick
             )
     ) {
-        Row(Modifier.fillMaxWidth().height(24.dp).padding(start = 8.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(21.dp).padding(start = 8.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             EventMark(ev, league, 14.dp)
             Spacer(Modifier.width(6.dp))
             OneLine(listOfNotNull(league?.name, roundText).joinToString(" · "), Color(0xFFB4B9C6), 9.sp, FontWeight.SemiBold, Modifier.weight(1f))
             CornerBadge(ev, now, playing)
         }
         if (sides.size == 2) {
-            FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().height(58.dp), follows, focused = settled)
+            FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().height(52.dp), follows, focused = settled)
         } else if (look != null) {
             val c = bandColor(look.color)
             Box(

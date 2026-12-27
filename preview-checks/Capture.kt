@@ -67,11 +67,14 @@ class Capture{
     check(remote.gamesOpened == listOf(id)) { "Expected $id, opened ${remote.gamesOpened}" }
     remote.gamesOpened.clear()
  }
+ fun androidx.compose.foundation.lazy.LazyListState.atStart() = firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0
  expectGame("football/nfl:SEA")
+ check(remote.schedule.atStart())
  press(KeyEvent.KEYCODE_DPAD_RIGHT)
  expectGame("basketball/nba:SAS")
  press(KeyEvent.KEYCODE_DPAD_DOWN)
  expectGame("football/nfl:BAL")
+ check(remote.schedule.atStart()) { "Schedule moved between fully visible games" }
  press(KeyEvent.KEYCODE_DPAD_LEFT)
  expectGame("hockey/nhl:SEA")
  // Traverse well beyond the viewport, then reverse without a focus reset.
@@ -125,9 +128,12 @@ class Capture{
  press(KeyEvent.KEYCODE_DPAD_DOWN)
  frame(draw = true)
  expectGame("game0-0")
- repeat(7) {
+ val row = remote.followingRows.getValue("row0")
+ File("build/Following.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
+ repeat(7) { i ->
      press(KeyEvent.KEYCODE_DPAD_RIGHT)
      frame(draw = true)
+     if (i < 2) check(row.atStart() && remote.followingColumn.atStart()) { "Visible card caused scrolling" }
      println("Following moved to ${remote.focused}")
  }
  expectGame("game0-7")
@@ -144,7 +150,6 @@ class Capture{
  expectGame("game0-7")
  println("Following returned to ${remote.focused}")
  // Start the reverse move with the preceding card completely off screen.
- val row = remote.followingRows.getValue("row0")
  repeat(32) { frame() }
  row.requestScrollToItem(7, 48)
  repeat(3) { frame(draw = true) }
@@ -176,12 +181,29 @@ class Capture{
      a.dispatchKeyEvent(KeyEvent(start, android.os.SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, key, 0))
  }
  hold(KeyEvent.KEYCODE_DPAD_LEFT, listOf(6, 5, 4, 3))
- hold(KeyEvent.KEYCODE_DPAD_RIGHT, listOf(4, 5, 6, 7, 8, 9, 9))
+ hold(KeyEvent.KEYCODE_DPAD_RIGHT, (4..13).toList() + 13)
  repeat(30) { frame() }
- expectGame("game0-9")
- hold(KeyEvent.KEYCODE_DPAD_LEFT, (8 downTo 0).toList() + 0)
+ expectGame("game0-13")
+ hold(KeyEvent.KEYCODE_DPAD_LEFT, (12 downTo 0).toList() + 0)
  repeat(30) { frame() }
  expectGame("game0-0")
+ // Compare the settled distance after seven taps out and seven back. These
+ // are list coordinates on the fixture, independent of host frame timing.
+ check(row.atStart())
+ val steps = (1..7).toList() + (6 downTo 0).toList()
+ var travel = 0
+ var moves = 0
+ for ((n, index) in steps.withIndex()) {
+     val origin = position()
+     press(if (n < 7) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
+     repeat(24) { frame(draw = it == 23) }
+     check(remote.focused == "row0|game0-$index")
+     val delta = kotlin.math.abs(position() - origin)
+     travel += delta
+     if (delta > 0) moves++
+ }
+ println("Following moved $travel pixels on $moves of ${steps.size} taps")
+ check(moves <= 10 && travel < 10 * stride && row.atStart())
  controller.pause().stop().destroy()
 
  }

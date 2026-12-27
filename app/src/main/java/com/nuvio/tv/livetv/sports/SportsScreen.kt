@@ -1620,61 +1620,64 @@ internal fun GameList(
         if (requestSportsFocus(cardFocus) || requestSportsFocus(fallback)) onFocused()
     }
     fun playing(ev: SportsEvent) = ev.id == playingId
-    LazyColumn(
-        state = listState,
-        // Nothing to the right of the list (the video window isn't a button): Right stays put
-        // instead of jumping up to the day tabs.
-        modifier = modifier.keepFocusWhileHeld(neverRight = true),
-        // Room for the highlight's glow and bigger size at the edges.
-        contentPadding = PaddingValues(start = 8.dp, end = 10.dp, top = SportsSpace.RowPad, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(SportsSpace.Card)
-    ) {
-        if (!hasChannels) item(key = "nochannels") {
-            LiveText(
-                stringResource(R.string.iptv_sports_no_playlist_list),
-                color = SportsLook.Dim, size = 12.sp, modifier = Modifier.padding(vertical = 4.dp)
-            )
-        }
-        if (notice != null && !loading) item(key = "next_day_note") { NextMatchDayNote(notice.first, notice.second) }
-        if (loading) {
-            item(key = "ph_label") { SectionHeader(stringResource(R.string.iptv_sports_live_now), live = true, bottom = 0.dp) }
-            items(3, key = { "ph_$it" }) { PlaceholderCard() }
-            return@LazyColumn
-        }
-        groups.forEach { group ->
-            val list = group.games
-            item(key = "heading_${group.key}", contentType = "heading") {
-                SectionHeader(group.label, live = group.key == "live", count = list.size, bottom = 0.dp)
+    SportsEdgeScrolling(leading = SportsSpace.RowPad) {
+        LazyColumn(
+            state = listState,
+            // Nothing to the right of the list (the video window isn't a button): Right stays put
+            // instead of jumping up to the day tabs.
+            modifier = modifier.keepFocusWhileHeld(neverRight = true),
+            // Leave the focus ring clear of the viewport edges.
+            contentPadding = PaddingValues(start = 8.dp, end = 10.dp, top = SportsSpace.RowPad, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(SportsSpace.Card)
+        ) {
+            if (!hasChannels) item(key = "nochannels") {
+                LiveText(
+                    stringResource(R.string.iptv_sports_no_playlist_list),
+                    color = SportsLook.Dim, size = 12.sp, modifier = Modifier.padding(vertical = 4.dp)
+                )
             }
-            items((list.size + columns - 1) / columns,
-                key = { "${group.key}_${list[it * columns].id}" }, contentType = { "games" }) { ri ->
-                val start = ri * columns
-                val end = minOf(start + columns, list.size)
-                Row(horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card)) {
-                    for (index in start until end) {
-                        val ev = list[index]
-                        GameCard(
-                            ev = ev,
-                            channel = fixtureNetwork(settings.hideScores, ev.broadcasts.firstOrNull(),
-                                matches[ev.id]?.firstOrNull()?.channel?.name),
-                            follows = follows,
-                            now = now,
-                            use24h = use24h,
-                            hideScores = settings.hideScores,
-                            playing = playing(ev),
-                            modifier = Modifier.weight(1f).then(
-                                if (ev.id == target?.id) Modifier.focusRequester(cardFocus) else Modifier
-                            ),
-                            onClick = { onOpen(ev) },
-                            onLongClick = { onQuickWatch(ev) }
-                        )
+            if (notice != null && !loading) item(key = "next_day_note") { NextMatchDayNote(notice.first, notice.second) }
+            if (loading) {
+                item(key = "ph_label") { SectionHeader(stringResource(R.string.iptv_sports_live_now), live = true, bottom = 0.dp) }
+                items(3, key = { "ph_$it" }) { PlaceholderCard(height = FIXTURE_HEIGHT) }
+                return@LazyColumn
+            }
+            groups.forEach { group ->
+                val list = group.games
+                item(key = "heading_${group.key}", contentType = "heading") {
+                    SectionHeader(group.label, live = group.key == "live", count = list.size, bottom = 0.dp)
+                }
+                items((list.size + columns - 1) / columns,
+                    key = { "${group.key}_${list[it * columns].id}" }, contentType = { "games" }) { ri ->
+                    val start = ri * columns
+                    val end = minOf(start + columns, list.size)
+                    Row(horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card)) {
+                        for (index in start until end) {
+                            val ev = list[index]
+                            GameCard(
+                                listState = listState,
+                                ev = ev,
+                                channel = fixtureNetwork(settings.hideScores, ev.broadcasts.firstOrNull(),
+                                    matches[ev.id]?.firstOrNull()?.channel?.name),
+                                follows = follows,
+                                now = now,
+                                use24h = use24h,
+                                hideScores = settings.hideScores,
+                                playing = playing(ev),
+                                modifier = Modifier.weight(1f).then(
+                                    if (ev.id == target?.id) Modifier.focusRequester(cardFocus) else Modifier
+                                ),
+                                onClick = { onOpen(ev) },
+                                onLongClick = { onQuickWatch(ev) }
+                            )
+                        }
+                        repeat(columns - (end - start)) { Spacer(Modifier.weight(1f)) }
                     }
-                    repeat(columns - (end - start)) { Spacer(Modifier.weight(1f)) }
                 }
             }
-        }
-        if (groups.isEmpty()) item(key = "empty") {
-            EmptyDay(chip = emptyChip, loading = false, anyToday = anyToday, followsEmpty = follows.isEmpty, onShowAll = onShowAll, onPick = onPick, text = emptyText)
+            if (groups.isEmpty()) item(key = "empty") {
+                EmptyDay(chip = emptyChip, loading = false, anyToday = anyToday, followsEmpty = follows.isEmpty, onShowAll = onShowAll, onPick = onPick, text = emptyText)
+            }
         }
     }
 }

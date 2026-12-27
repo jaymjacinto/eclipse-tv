@@ -29,6 +29,7 @@ class Navigation23Test {
         val requests = SportsLogoRequests(ContextThemeWrapper(app, 0), capacity = 2)
         val team = requests.get("team", 56)
         val small = requests.get("team", 28)
+        assertSame(small, requests.get("team", 26))
         assertNotSame(team, small)
         assertSame(app, team.context)
         assertSame(team, requests.get("team", 56))

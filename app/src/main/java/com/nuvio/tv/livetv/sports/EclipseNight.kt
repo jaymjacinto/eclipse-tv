@@ -113,7 +113,7 @@ internal fun FixtureBody(ev: SportsEvent, follows: SportsFollows, now: Long, use
     val sides = remember(ev, sport) { ev.ordered(sport) }
     val accent = NuvioTheme.colors.Secondary
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(29.dp).padding(horizontal = 12.dp),
+        Row(Modifier.fillMaxWidth().height(25.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             EventMark(ev, league, 16.dp)
             LiveText(league?.short.orEmpty(), color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold)

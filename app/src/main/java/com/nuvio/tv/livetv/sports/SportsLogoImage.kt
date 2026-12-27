@@ -36,9 +36,12 @@ internal object SportsImages {
     /** http:// is upgraded to https:// (the hosts all serve both, and a plain request is refused on newer Android). */
     fun secure(url: String): String = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
 
+    // Align nearby fixed-size slots (e.g. 26 and 28 px) with read-ahead requests.
+    internal fun decodeSize(px: Int) = (px + 7) / 8 * 8
+
     /** The image request a fixed [px] slot uses for [data] (see SportsLogoImage's exactSize); also used to read ahead. */
     fun request(ctx: android.content.Context, data: String, px: Int): coil3.request.ImageRequest =
-        coil3.request.ImageRequest.Builder(ctx).data(data).size(px, px).precision(coil3.size.Precision.INEXACT).build()
+        coil3.request.ImageRequest.Builder(ctx).data(data).size(decodeSize(px), decodeSize(px)).precision(coil3.size.Precision.INEXACT).build()
 
     // Reuse URL transforms across rows and prefetch. Never retain a Context or an image.
     private val resized = object : LinkedHashMap<Pair<String, Int>, String?>(128, 0.75f, true) {
@@ -84,7 +87,7 @@ internal class SportsLogoRequests(context: android.content.Context, capacity: In
     private val requests = android.util.LruCache<Pair<String, Int>, ImageRequest>(capacity)
 
     fun get(data: String, px: Int): ImageRequest {
-        val key = data to px
+        val key = data to SportsImages.decodeSize(px)
         return requests.get(key) ?: SportsImages.request(app, data, px).also { requests.put(key, it) }
     }
 }

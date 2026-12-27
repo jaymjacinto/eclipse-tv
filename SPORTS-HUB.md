@@ -1,6 +1,27 @@
-# Eclipse Sports Hub Preview 23 · Remote navigation on built-in TVs
+# Eclipse Sports Hub Preview 24 · Sports scrolling and Live TV sign-in
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 24
+
+Based on [Preview 23](https://github.com/jaymjacinto/eclipse-tv/commit/492b36d5736ef54e4c3417af34a58a30296e9d5b). **Eclipse Sports Hub 24 Test** uses package `tv.eclipse.preview.sportshub.test24` and version 1.3.1-sportshub.24 (1188). The test APK uses a debug key and installs beside older previews and Eclipse TV. Device settings and watch counts stay with each installation. The tracker integrations that require separate client IDs are unavailable in this test APK.
+
+### Sports
+
+* A move to a visible game keeps the row in place. Schedule and Following scroll only far enough to show the focused card, with room for the Following heading above it. The large empty space after each row has been removed.
+* Following cards now measure 226 × 94 dp. Schedule cards are 82 dp high. Both keep the focus outline and tint at a fixed size. The hero and game details retain their larger layout.
+* Long team names start scrolling after the list settles. The standings preview waits briefly for a pause in remote input. Live scores and manual refresh keep their existing timing.
+* Nearby logo sizes reuse the same image requests. The decoded size rounds up by at most seven pixels. Wrestling show marks use the same cache and fallback as other badges.
+
+### Live TV sign-in
+
+The distributed Preview 22 and 23 test APKs had an empty `ECLIPSE_WORKER` value. This disables the account recovery service for encrypted playlists. The preview script now supplies and verifies the public service address. The existing account checks and encryption remain in place. A build without the service now identifies the missing configuration when recovery is blocked.
+
+Keep the installation with working channels until the new copy is verified. Sign in with the same account and check **Settings → Live TV → Eclipse Sync**. If the app reports an older backup, reopen the signed-in installation that has the working sources once, then return to Preview 24. Sources saved only on another installation need to be synced from that installation or entered on the TV. Guest data stays local. Removing a synced source changes the account copy. See [sign-in recovery](worker/Setup-Sync.md) for details.
+
+### On-TV comparison
+
+Use the same account, leagues and video preview setting for both builds. In Following, press Right twice from the first game, then hold Right past the screen edge, reverse, move down several rows and return. Repeat in Schedule with and without video playing. Compare missed frames during sustained movement on the same TV. A 60 Hz UI can display at most 60 distinct frames per second.
 
 ## Preview 23
 
@@ -236,6 +257,8 @@ The Eclipse schedule, accent colors, scoreboard cards, follow actions, settings 
 
 ## Building
 
+For this signed test build, run `bash scripts/build-sports-preview.sh` from the project root. It supplies the public Eclipse service origin and allows missing tracker IDs. The server retains the private credentials. The standalone offline command in README does not configure account recovery by itself.
+
 Use the Android toolchain specified by the project and the checked-in Gradle wrapper. Set up local.properties using local.example.properties and your own service configuration. The local build configuration, signing keys and build outputs are excluded from the source archive.
 
 ```sh
@@ -259,7 +282,7 @@ Run the optional Robolectric fixture with JDK 21 and Android SDK 36. This uses t
 CI_USE_DEBUG_SIGNING=true ./gradlew -PeclipseUiPreview=true -PeclipseOfflinePreview=true -PeclipseUniversalOnly=true -PeclipseRemoteCheck=true :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.Capture'
 ```
 
-The fixture draws the real Schedule list with sample games at 1920 × 1080 and saves `app/build/Schedule.png`. It exercises the D-pad in both columns, restores offscreen and missing games, and walks the eight toolbar controls in both directions. It uses no provider credentials or live streams.
+The fixture draws Schedule and Following with sample games at 1920 × 1080 and saves `app/build/Schedule.png` and `app/build/Following.png`. It checks stationary visible cards, repeated remote input in both directions, restoration across rows, missing games, and every toolbar control. It uses no provider credentials or live streams.
 
 ## Checking the Live TV player
 

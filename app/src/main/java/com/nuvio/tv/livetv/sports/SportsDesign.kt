@@ -2,6 +2,7 @@
 package com.nuvio.tv.livetv.sports
 
 import com.nuvio.tv.livetv.ui.muiRowFocus
+import kotlinx.coroutines.flow.first
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -59,7 +60,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +71,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.Icon
-import coil3.compose.AsyncImage
 import com.nuvio.tv.R
 import com.nuvio.tv.livetv.ui.ChannelLogo
 import com.nuvio.tv.livetv.ui.LiveText
@@ -141,7 +140,8 @@ internal fun Modifier.sportsFrame(
     radius: Dp = 14.dp,
     background: Color = SportsLook.Card,
     clipContent: Boolean = true,
-    chosen: Boolean = false
+    chosen: Boolean = false,
+    scaleOnFocus: Boolean = true
 ): Modifier {
     val cardShape = remember(radius) { RoundedCornerShape(radius) }
     val fill = when {
@@ -152,13 +152,15 @@ internal fun Modifier.sportsFrame(
     val ring = if (focused) NuvioTheme.focusRing.brush() else null
     // Cached neighbors and non-interactive panels need neither an animator nor a coroutine.
     // The layer reads scale during drawing, leaving the card and artwork out of each tick.
-    val motion = remember {
-        lazy(LazyThreadSafetyMode.NONE) { androidx.compose.animation.core.Animatable(1f) }
-    }
-    val enlarge = focused && (!ModernLook.on || ModernPrefs.scaleOn)
-    val scale = if (enlarge || motion.isInitialized()) motion.value else null
+    val enlarge = scaleOnFocus && focused && (!ModernLook.on || ModernPrefs.scaleOn)
+    val scale = if (scaleOnFocus) {
+        val motion = remember {
+            lazy(LazyThreadSafetyMode.NONE) { androidx.compose.animation.core.Animatable(1f) }
+        }
+        if (enlarge || motion.isInitialized()) motion.value else null
+    } else null
     if (scale != null) {
-        val duration = com.nuvio.tv.ui.screens.home.Look.duration(110)
+        val duration = com.nuvio.tv.ui.screens.home.Look.duration(90)
         LaunchedEffect(scale, enlarge, duration) {
             scale.animateTo(if (enlarge) 1.012f else 1f, androidx.compose.animation.core.tween(duration))
         }
@@ -236,7 +238,7 @@ internal fun EventMark(ev: SportsEvent, league: League?, size: Dp) {
     if (league == null || league.sport != Sport.WRESTLING) { LeagueMark(league, size); return }
     val brand = remember(ev.title, league.id) { SportsFeeds.brandLogo(league.id, ev.title) }
     if (brand != null) {
-        AsyncImage(model = brand, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(size))
+        SportsLogoImage(brand, size, contentDescription = null)
         return
     }
     if (SportsCatalog.hasWord(SportsCatalog.norm(ev.title), "nxt")) {
@@ -443,11 +445,8 @@ internal fun StatusColumn(ev: SportsEvent, playing: Boolean, now: Long, use24h: 
 
 // ------------------------------------------------------------------ the game card
 
-/**
- * A game: the league logo on the left, each team on its own band with its score, the status
- * column on the right. Events without two teams (a race, a fight card, wrestling) get one band
- * with the sport's symbol and the event's name.
- */
+internal val FIXTURE_HEIGHT = 82.dp
+
 /** A game card got the highlight (the Sports page looks for a finished game's replays ahead of time). */
 internal object GameFocus {
     @Volatile var onGame: ((SportsEvent) -> Unit)? = null
@@ -474,6 +473,7 @@ internal class GameCardFocus {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GameCard(
+    listState: androidx.compose.foundation.lazy.LazyListState,
     ev: SportsEvent,
     channel: String?,
     follows: SportsFollows,
@@ -489,8 +489,9 @@ internal fun GameCard(
     // Keep rapid D-pad moves on the cheap path. Only a settled card needs
     // marquee measurement for both team names and the network.
     var settled by remember(ev.id, focused) { mutableStateOf(false) }
-    if (focused) LaunchedEffect(ev.id) {
+    if (focused) LaunchedEffect(ev.id, listState) {
         delay(ROW_PREVIEW_DELAY_MS)
+        androidx.compose.runtime.snapshotFlow { !listState.isScrollInProgress }.first { it }
         settled = true
     }
     val focusOwner = remember(ev.id) { Any() }
@@ -498,8 +499,8 @@ internal fun GameCard(
         onDispose { GameFocus.changed(focusOwner, ev, false) }
     }
     val accent = NuvioTheme.colors.Secondary
-    Box(modifier.fillMaxWidth().height(92.dp)
-        .sportsFrame(focused, playing, accent, radius = 12.dp)
+    Box(modifier.fillMaxWidth().height(FIXTURE_HEIGHT)
+        .sportsFrame(focused, playing, accent, radius = 12.dp, scaleOnFocus = false)
         .onFocusChanged { focused = it.isFocused; GameFocus.changed(focusOwner, ev, it.isFocused) }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() },
             indication = null, onClick = onClick, onLongClick = onLongClick)) {

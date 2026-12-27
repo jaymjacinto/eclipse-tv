@@ -19,6 +19,8 @@ internal class RemoteFixture {
     val entry = FocusRequester()
     var following by mutableStateOf(false)
     var focused: String? = null
+    lateinit var schedule: LazyListState
+    lateinit var followingColumn: LazyListState
     val followingRows = mutableMapOf<String, LazyListState>()
     var columns by mutableIntStateOf(2)
     var target by mutableStateOf<String?>("football/nfl:SEA")
@@ -72,7 +74,7 @@ internal class RemoteFixture {
      modifier = Modifier.weight(1f), sections = sections, columns = remote.columns, day = 0,
      matches = emptyMap(), follows = SportsFollows(), settings = SportsSettings(),
      now = now, use24h = false, loading = false, hasChannels = true, playingKey = null,
-     listState = rememberScheduleState(), focusGame = remote.target != null, returnTo = remote.target,
+     listState = rememberScheduleState().also { remote.schedule = it }, focusGame = remote.target != null, returnTo = remote.target,
      fallback = entry, onFocused = { remote.target = null }, emptyChip = CHIP_ALL,
      byDate = false, anyToday = true, onShowAll = {}, onPick = {},
      onOpen = { remote.gamesOpened.add(it.id) }, onQuickWatch = {}
@@ -86,7 +88,7 @@ internal class RemoteFixture {
 private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: Long) {
     val page = remember {
         val rows = List(6) { r ->
-            SportsRow("row$r", "Row $r", SportsRow.Kind.WORD, events = List(10) { i ->
+            SportsRow("row$r", "Row $r", SportsRow.Kind.WORD, events = List(14) { i ->
                 games[i % games.size].copy(id = "game$r-$i")
             })
         }
@@ -100,7 +102,7 @@ private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: 
         MyTeamsRows(page = page, sport = null, follows = SportsFollows(), settings = SportsSettings(),
             matches = emptyMap(), now = now, use24h = false, playingKey = null,
             videoOn = false, videoSlot = {}, header = { LiveText("Following") },
-            columnState = rememberLazyListState(cacheWindow = vertical),
+            columnState = rememberLazyListState(cacheWindow = vertical).also { remote.followingColumn = it },
             rowState = { key, index -> states.getOrPut(key) { LazyListState(window, index) } },
             requesterFor = { key -> focus.getOrPut(key) { FocusRequester() } },
             lastFocus = null, onFocusKey = { remote.focused = it }, autoFocus = true,
