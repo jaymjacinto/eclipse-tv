@@ -1,6 +1,35 @@
-# Eclipse Sports Hub Preview 29 · App performance and live replay
+# Eclipse Sports Hub Preview 30 · Live TV session replay
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 30
+
+**Eclipse Sports Hub 30 Test** (1.3.1-sportshub.30, build 1194) updates [Preview 29](https://github.com/jaymjacinto/eclipse-tv/commit/8fbfef51ea96b810a6bbcecd2cad42a16b561e57) in place. Choose **Update** to keep your channels, sign-in and settings. If Android only offers **Install** or rejects the update, cancel and keep the working app. This debug-signed preview uses `tv.eclipse.preview.sportshub.test23`. Some tracking integrations are unavailable.
+
+### Remote controls
+
+- In full screen, press **OK** and highlight **−10s** or **+10s**. Tap OK to skip once, or hold OK to scan. The dedicated rewind and fast-forward keys work too. Xtream archives with minute precision keep their one-minute steps.
+- After 400 ms the target starts moving. The longer you hold, the faster it moves. Release to jump once, or press **Back** to cancel. You can see the available time, direction and destination while you scan. A paused stream stays paused after an ordinary seek.
+- **Options → Jump to session start** goes directly to the beginning of the retained session. If only part of the stream is available, look for **Jump to start of replay**. **Go live** resumes playback near the live edge. Multiview stays on the controls row.
+
+### How far back can I go?
+
+**Since tune-in** means Eclipse has saved the start of this stream. On direct, open-ended MPEG-TS feeds without provider catch-up, the single player keeps a temporary file for the current channel. Recording starts when the player identifies the transport stream, including the opening bytes. The same connection continues while paused or rewound. Short jumps use the samples in memory when possible. The session file is private and is released on a channel change, reconnect or player release. Multiview tiles do not create files.
+
+The file grows on demand. Eclipse reserves 512 MiB, uses at most 75% of the remaining free space up to 8 GiB, and checks free space as it grows. At the limit, recent video replaces the oldest video. With less than 576 MiB free at tune-in or no writable cache, the player keeps its short in-memory replay. Higher bitrates consume space faster. Storage and decoder constraints can reduce the available time.
+
+HLS, DASH and provider archives use their own replay windows. If an Xtream source defaults to a short HLS window and the provider also offers direct transport streams, try **Settings → Live TV → Playback → Xtream format → MPEG-TS**. Changing this setting refreshes the playlist. Retune the channel to start a new session. The app cannot recover earlier unsaved video.
+
+### Performance and checks
+
+- Holding a key updates the destination without repeated player seeks. The track and thumb draw in one pass. Playback history is indexed on the stream reader thread. The player reuses recent bytes and evicts old samples in batches.
+- Live TV reuses channel models, avoids converting every number to text during search and stops collecting logos after three unique alternatives. Sync reuses the same validation pattern and field list. Account recovery, authentication and the server remain unchanged.
+- A desktop JVM comparison of the two builds used a 10,000-channel fixture. The median allocations per search over nine batches fell from 919,128 to 281,160 bytes for a text query and from 919,128 to 439,192 bytes for a number. The fixture contained no guide entries. These results do not measure TV frame rate.
+- The tests in `preview-checks` cover repeat events, release, cancellation, pause, Multiview, storage limits, rolling file contents and audio/video timestamps. Run `bash preview-checks/make-replay-fixture.sh` and pass the resulting path as `-Declipse.ts=/absolute/path/to/replay-fixture.ts`. To exercise the longer controller test, generate a 30-minute signal and add `-Declipse.longTs=/absolute/path/to/long.ts` to the test JVM.
+
+```sh
+ffmpeg -stream_loop 19 -i build/replay-fixture.ts -t 1800 -c copy -f mpegts build/long.ts
+```
 
 ## Preview 29
 

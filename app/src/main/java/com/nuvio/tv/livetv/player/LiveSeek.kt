@@ -60,3 +60,11 @@ internal fun localSeek(positionMs: Long, deltaMs: Long, window: LongRange?): Liv
     if (deltaMs > 0 && positionMs >= window.last - 100) return LiveSeek.AtLive
     return LiveSeek.Position((positionMs + deltaMs).coerceIn(window))
 }
+
+/** All three positions use the same clock. Local sessions use media time, catch-up uses UTC. */
+internal data class ReplayRange(
+    val start: Long, val position: Long, val end: Long,
+    val session: Boolean = false, val archive: Boolean = false
+) {
+    fun target(delta: Long) = (position + delta).coerceIn(start, end)
+}

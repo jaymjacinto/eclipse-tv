@@ -272,6 +272,7 @@ class LiveTvPlaybackController @Inject constructor(
     /** The app left the screen (Home button, another app): stop the sound. */
     fun onAppBackground() {
         background=true
+        localReplay?.background(true)
         stallJob?.cancel()
         reconnectJob?.cancel()
         val p = _player ?: return
@@ -284,6 +285,7 @@ class LiveTvPlaybackController @Inject constructor(
     /** Back in the app: carry on, jumping to the live edge for live channels. */
     fun onAppForeground() {
         background=false
+        localReplay?.background(false)
         if (!pausedForBackground) return
         pausedForBackground = false
         val p = _player ?: return
@@ -330,6 +332,27 @@ class LiveTvPlaybackController @Inject constructor(
         }
         return p.isCurrentMediaItemLive && (!p.playWhenReady || p.currentLiveOffset > 15_000 ||
             (p.liveEdgeMs() ?: 0) > p.currentPosition + 1_000)
+    }
+
+    internal fun replayRange(): ReplayRange? {
+        val p = _player ?: return null
+        val pos = p.currentPosition.coerceAtLeast(0L)
+        val buffered = localReplay
+        if (buffered?.active == true) {
+            val window = buffered.windowMs() ?: return null
+            return ReplayRange(window.first, pos, maxOf(window.last, pos, window.first),
+                session = window.first == 0L && buffered.hasSessionHistory)
+        }
+        val archive = _state.value.catchupTitle != null
+        if (p.hasSeekWindow() && !rewoundFromLive) {
+            val end = p.liveEdgeMs() ?: p.duration.takeIf { it > 0 } ?: return null
+            return ReplayRange(0, pos, maxOf(pos, end), archive = archive)
+        }
+        val provider = currentChannel?.catchup ?: return null
+        if (archive && !rewoundFromLive) return null
+        val now = System.currentTimeMillis()
+        val limit = now - provider.days.coerceAtLeast(1) * 86_400_000L
+        return ReplayRange(limit, replayStartMs?.let { it + pos } ?: now, now)
     }
 
     internal fun skipStepMs(): Long {
@@ -667,7 +690,7 @@ class LiveTvPlaybackController @Inject constructor(
                 .setUserAgent(agent)
                 .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent",true) })
         return (if (replay == null) DefaultMediaSourceFactory(dataSource)
-            else DefaultMediaSourceFactory(dataSource, replay)).apply {
+            else DefaultMediaSourceFactory(replay.dataSource(dataSource) { context.cacheDir }, replay)).apply {
             // Match catalog playback: exclude a broken rendition when possible
             // and return expired link errors to the add-on resolver promptly.
             if (addon) setLoadErrorHandlingPolicy(PlayerLoadErrorHandlingPolicy())

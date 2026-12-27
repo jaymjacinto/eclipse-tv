@@ -5,6 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
+internal val sourceEnvelopePattern = Regex("[0-9a-f]{88}")
+private val recoveryFields = setOf("format", "payload", "accountKey", "delivery")
+
 // A successful upload must be usable on a fresh install. Never publish a new
 // device-only backup if the account service cannot recover its key.
 internal object SignInSources {
@@ -14,7 +17,7 @@ internal object SignInSources {
     fun envelope(doc:JsonObject?):String? {
         val field=doc?.get("accountKey") ?: return null
         return (field as? JsonPrimitive)?.takeIf { it.isString }?.content
-            ?.takeIf { it.matches(Regex("[0-9a-f]{88}")) } ?: throw SourceSyncFailure(SourceIssue.ENVELOPE)
+            ?.takeIf { it.matches(sourceEnvelopePattern) } ?: throw SourceSyncFailure(SourceIssue.ENVELOPE)
     }
 
     // Never mistake a different settings namespace or a future format for a
@@ -23,7 +26,7 @@ internal object SignInSources {
         if(doc==null)return issue==SourceIssue.MISSING
         if(doc.isEmpty())return issue==SourceIssue.EMPTY
         if((doc["format"] as? JsonPrimitive)?.intOrNull!=1 ||
-            doc.keys.any { it !in setOf("format","payload","accountKey","delivery") })return false
+            doc.keys.any { it !in recoveryFields })return false
         return when(issue) {
             SourceIssue.ENVELOPE, SourceIssue.PAYLOAD, SourceIssue.UNLOCK, SourceIssue.DEVICE,
             SourceIssue.MAILBOX, SourceIssue.PAIRING, SourceIssue.LEGACY -> true

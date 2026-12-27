@@ -58,7 +58,7 @@ internal object SourceExchange {
 
     fun attachKey(step:Step,remote:JsonObject?,wrapped:String?):JsonObject? {
         if(wrapped==null)return step.write
-        require(wrapped.matches(Regex("[0-9a-f]{88}")))
+        require(wrapped.matches(sourceEnvelopePattern))
         if(step.write==null && remote?.get("accountKey")==JsonPrimitive(wrapped) && "delivery" !in remote)return null
         val doc=requireNotNull(step.write ?: remote)
         return JsonObject((doc-"delivery")+("accountKey" to JsonPrimitive(wrapped))).also {

@@ -37,8 +37,17 @@ internal fun Channel.toLive(index:Int, cfg:Choices):LiveChannel {
     val id="list:"+main.group
     return LiveChannel(key,"local","Live TV",cfg.channelNames[key] ?: cfg.directory.channel(main.name),main.id,main.alias,
         logo,id,cfg.groupLabel(id),numberAt(index,cfg),
-        main.url,main.headers,sources.drop(1).map { it.url to it.headers },
-        catchup=main.archive,logoBackups=sources.mapNotNull { it.logo }.filter { it!=logo }.distinct().take(3),
+        main.url, main.headers, if (sources.size <= 1) emptyList() else List(sources.size - 1) { i ->
+            val alternate = sources[i + 1]
+            alternate.url to alternate.headers
+        },
+        catchup=main.archive, logoBackups=buildList {
+            for (source in sources) {
+                val art = source.logo ?: continue
+                if (art != this@toLive.logo && art !in this) add(art)
+                if (size == 3) break
+            }
+        },
         stationId=station?.id,guideName=station?.name)
 }
 internal fun Channel.numberAt(index:Int, cfg:Choices) =
@@ -90,12 +99,14 @@ internal class SearchRows(private val rows:ChannelRows, private val hits:IntArra
 
 internal fun searchRows(group:Group, prefs:Choices, term:String, offset:Int, checkActive:()->Unit):List<LiveChannel> {
     if(term.isBlank()) return emptyList()
+    // Parse once per query. A text search never needs to format every channel number.
+    val number = term.toIntOrNull()?.takeIf { it.toString() == term }
     val hits=IntArray(group.rows.size)
     var count=0
     group.rows.forEachIndexed { i,c ->
         if(i%64==0) checkActive()
         if((prefs.channelNames[c.key] ?: c.main.name).contains(term,true) ||
-            c.numberAt(i+offset,prefs).toString()==term ||
+            (number != null && c.numberAt(i+offset,prefs) == number) ||
             c.shows.any { it.title.contains(term,true) }) hits[count++]=i
     }
     return SearchRows(ChannelRows(group,prefs,offset),hits,count)
@@ -186,12 +197,13 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     val settings=observe { LiveTvSettings(showGroupCounts=cfg.directory.counts,showChannelNumbers=cfg.numbers,showChannelLogos=cfg.logos,
         showPreview=cfg.preview,showProgramDetails=cfg.details,compactRows=cfg.density==0,
         rowDensity=cfg.density,guideText=cfg.textSize,logoSize=cfg.logoSize,pinned=cfg.pinned,autoPlayLastChannel=cfg.startup==1,openFullscreenOnSelect=true,
-        infoBannerSeconds=listOf(3,4,8)[cfg.duration],autoReconnect=cfg.retry,solidHighlight=false,
+        infoBannerSeconds=when (cfg.duration) { 0 -> 3; 2 -> 8; else -> 4 },autoReconnect=cfg.retry,solidHighlight=false,
         resumeLastInPreview=cfg.startup==0 && cfg.preview,rememberLastGroup=cfg.rememberGroup) }
+    private val assignments by derivedStateOf { cfg.matches.mapValues { EpgAssignment("guide",it.value) } }
     val userState=observe { LiveUserState(hiddenChannels=cfg.hidden,hiddenGroups=cfg.hiddenGroups,
         favorites=cfg.favorites,recent=store.recent,lastChannelKey=store.recent.firstOrNull(),
         previousChannelKey=store.recent.getOrNull(1),lastGroupId=selected,
-        epgOverrides=cfg.matches.mapValues { EpgAssignment("guide",it.value) }) }
+        epgOverrides=assignments) }
     val status=observe { LiveTvStatus((store.busy || store.addonLoading) && store.directory.isEmpty(),store.status.ifBlank{null}) }
     val programs=snapshotFlow{all}.map{Listings(it)}.stateIn(scope,SharingStarted.Eagerly,Listings(all))
     val epgSources=snapshotFlow { store.stations }.mapLatest { stations ->
@@ -367,6 +379,8 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         }
         val g=all ?: return null
         val i=g.index(key)
+        if (i < 0) return null
+        if ((store.opening?.offset ?: 0) == 0) return allRows?.getOrNull(i)
         return g.rows.getOrNull(i)?.toLive(i,cfg)
     }
     fun currentProgram(key:String)=programs.value[key]?.atTime(now.value)

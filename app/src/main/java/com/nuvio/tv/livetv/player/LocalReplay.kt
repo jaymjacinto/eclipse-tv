@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.*
 import androidx.media3.exoplayer.trackselection.ExoTrackSelection
@@ -13,14 +14,21 @@ import androidx.media3.extractor.*
 import androidx.media3.extractor.ts.TsExtractor
 
 /**
- * A progressive live TS has no byte-range seek. Media3 would reopen the socket at zero
- * even for samples it still holds. Keep a short tail of the original encoded queues and
- * move their read cursors together on the playback thread. No copy, disk or second tune.
- * Scoped to one media source. Native windows, guide archives and tiles bypass this.
+ * Short skips move the original sample queue cursors. A longer seek reloads from
+ * the private session file via Media3's normal progressive seek mechanism.
+ * Native windows, guide archives and Multiview tiles bypass this.
  */
 @OptIn(UnstableApi::class)
 internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtractorsFactory()) :
     ExtractorsFactory by defaults {
+    @Volatile private var relay: SessionReplay? = null
+
+    fun dataSource(factory: DataSource.Factory, directory: () -> java.io.File) = DataSource.Factory {
+        SessionReplay(factory.createDataSource(), directory).also { relay = it }
+    }
+    val hasSessionHistory get() = relay?.cache?.windowUs() != null
+    fun background(value: Boolean) { relay?.background(value) }
+
     @Volatile private var tracks = emptyList<SampleQueue>()
     @Volatile private var selected = emptyList<SampleQueue>()
     @Volatile var active = false
@@ -36,8 +44,19 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
             if (ts.underlyingImplementation !is TsExtractor) continue
             items[i] = object : ForwardingExtractor(ts) {
                 override fun init(output: ExtractorOutput) {
+                    relay?.start()
                     val queues = linkedSetOf<SampleQueue>()
                     super.init(object : ExtractorOutput by output {
+                        override fun seekMap(map: SeekMap) {
+                            val file = relay?.cache
+                            if (file == null || map.isSeekable) return output.seekMap(map)
+                            output.seekMap(object : ForwardingSeekMap(map) {
+                                override fun isSeekable() = true
+                                override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints =
+                                    SeekMap.SeekPoints(SeekPoint(timeUs, file.index.offset(timeUs)))
+                            })
+                        }
+
                         override fun track(id: Int, type: Int): TrackOutput =
                             output.track(id, type).also { if (it is SampleQueue) queues.add(it) }
                         override fun endTracks() {
@@ -54,7 +73,7 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
     fun wrap(source: MediaSource): MediaSource = object : WrappingMediaSource(source) {
         override fun onChildSourceInfoRefreshed(newTimeline: Timeline) {
             val info = newTimeline.getWindow(0, Timeline.Window())
-            active = tracks.isNotEmpty() && info.isLive && !info.isPlaceholder && !info.isSeekable
+            active = tracks.isNotEmpty() && info.isLive && !info.isPlaceholder && (!info.isSeekable || relay?.cache != null)
             if (!active) return super.onChildSourceInfoRefreshed(newTimeline)
             super.onChildSourceInfoRefreshed(object : ForwardingTimeline(newTimeline) {
                 override fun getWindow(index: Int, window: Window, projectionUs: Long): Window =
@@ -69,6 +88,8 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
             active = false
             selected = emptyList()
             tracks = emptyList()
+            relay?.release()
+            relay = null
             super.releasePeriod((mediaPeriod as BufferedPeriod).child)
         }
     }
@@ -89,7 +110,14 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
         return first..last
     }
 
-    fun windowMs(): LongRange? = boundsUs()?.let {
+    private fun availableUs(): LongRange? {
+        val ram = boundsUs()
+        val saved = relay?.cache?.windowUs() ?: return ram
+        if (ram == null || ram.last < saved.first) return saved
+        return minOf(saved.first, ram.first)..maxOf(saved.last, ram.last)
+    }
+
+    fun windowMs(): LongRange? = availableUs()?.let {
         // Leave decoder headroom at the leading edge to avoid a rebuffer on +10.
         val start = (it.first + 999) / 1000
         start..maxOf(start, it.last / 1000 - 1_500)
@@ -118,7 +146,11 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
             return result
         }
 
+        private var discardedAt = C.TIME_UNSET
         override fun discardBuffer(positionUs: Long, toKeyframe: Boolean) {
+            // Batch small evictions instead of locking every queue at every renderer tick.
+            if (active && discardedAt != C.TIME_UNSET && positionUs >= discardedAt && positionUs - discardedAt < 150_000L) return
+            discardedAt = positionUs
             // Forward buffering wins on high bitrate feeds. Respect the normal player budget.
             if (active && selected.isNotEmpty() && allocator.totalBytesAllocated < 32 * 1024 * 1024)
                 child.discardBuffer(positionUs - 24_000_000L, true)
@@ -127,13 +159,19 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
 
         override fun getAdjustedSeekPositionUs(positionUs: Long, seekParameters: SeekParameters): Long {
             if (!active) return child.getAdjustedSeekPositionUs(positionUs, seekParameters)
-            return boundsUs()?.let { positionUs.coerceIn(it) } ?: positionUs
+            return availableUs()?.let { positionUs.coerceIn(it) } ?: positionUs
         }
 
         override fun seekToUs(positionUs: Long): Long {
             if (!active) return child.seekToUs(positionUs)
-            val window = boundsUs() ?: return child.seekToUs(positionUs)
-            val target = positionUs.coerceIn(window)
+            discardedAt = C.TIME_UNSET
+            val ram = boundsUs()
+            val disk = relay?.cache?.windowUs()
+            if ((ram == null || positionUs !in ram) && disk != null) {
+                return child.seekToUs(positionUs.coerceIn(disk))
+            }
+            if (ram == null) return child.seekToUs(positionUs)
+            val target = positionUs.coerceIn(ram)
             for (queue in tracks) queue.seekTo(target, true)
             return target
         }

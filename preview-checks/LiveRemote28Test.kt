@@ -83,6 +83,29 @@ class LiveRemote28Test {
             advance(80)
             check(handled) { "Player missed key $key with focus on ${activity.currentFocus}" }
         }
+        fun held(key: Int, ms: Int, before: Long, cancel: Boolean = false) {
+            val down = SystemClock.uptimeMillis()
+            fun send(action: Int, code: Int, repeat: Int = 0) =
+                activity.dispatchKeyEvent(KeyEvent(down, SystemClock.uptimeMillis(), action, code, repeat))
+            check(send(KeyEvent.ACTION_DOWN, key))
+            repeat(ms / 100) { n ->
+                advance(100)
+                check(send(KeyEvent.ACTION_DOWN, key, n + 1))
+                check(player.currentPosition == before) { "Seek during hold at ${player.currentPosition}" }
+            }
+            if (cancel) {
+                val bitmap = Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(bitmap))
+                File("build/Hold.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG,100,it) }
+                send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
+                advance(16)
+                send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)
+                advance(16)
+            }
+            send(KeyEvent.ACTION_UP, key)
+            advance(80)
+            check(!player.playWhenReady)
+        }
         try {
             // Bind a channel label without tuning an external source. The player is
             // a real ExoPlayer with a local two-minute, seekable timeline.
@@ -117,8 +140,24 @@ class LiveRemote28Test {
             check(player.currentPosition == 35_000L) { "Remote rewind at ${player.currentPosition}" }
             press(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
             check(player.currentPosition == 45_000L)
+            held(KeyEvent.KEYCODE_MEDIA_REWIND, 700, 45_000)
+            check(player.currentPosition == 15_000L) { "Hardware hold ${player.currentPosition}" }
+            held(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, 700, 15_000)
+            check(player.currentPosition == 45_000L)
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            held(KeyEvent.KEYCODE_DPAD_CENTER, 700, 45_000, cancel = true)
+            check(player.currentPosition == 45_000L)
+            held(KeyEvent.KEYCODE_DPAD_CENTER, 700, 45_000)
+            check(player.currentPosition == 15_000L) { "Button hold ${player.currentPosition}" }
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            held(KeyEvent.KEYCODE_DPAD_CENTER, 700, 15_000)
+            check(player.currentPosition == 45_000L)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            held(KeyEvent.KEYCODE_DPAD_CENTER, 3400, 45_000)
+            check(player.currentPosition == 0L)
+            player.seekTo(45_000)
+            advance(200)
             press(KeyEvent.KEYCODE_DPAD_CENTER)
             check(player.currentPosition == 35_000L) {
                 "On-screen rewind at ${player.currentPosition}, playing=${player.playWhenReady}"

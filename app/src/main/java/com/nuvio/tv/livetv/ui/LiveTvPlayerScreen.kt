@@ -115,6 +115,16 @@ internal fun LiveTvPlayerScreen(
     val resizeIndex=viewModel.pictureMode
     var numberBuffer by remember { mutableStateOf("") }
     val press=rememberPress()
+    val controls = viewModel.playback
+    val seek = remember(controls, playback.channelKey, playback.catchupTitle) { SeekGesture(scope) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(seek, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { seek.cancel(); press.cancel() }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); seek.cancel(); press.cancel() }
+    }
     var toast by remember { mutableStateOf<String?>(null) }
 
     val current: LiveChannel? = viewModel.channelByKey(playback.channelKey) ?: viewModel.playback.tuned
@@ -125,8 +135,8 @@ internal fun LiveTvPlayerScreen(
     fun openGuide() { dismiss();listVisible=true }
     fun openDialog(value:PlayerDialog) {dismiss();dialog=value}
 
-    LaunchedEffect(bannerToken, settings.infoBannerSeconds) {
-        if (!bannerVisible) return@LaunchedEffect
+    LaunchedEffect(bannerToken, settings.infoBannerSeconds, seek.active) {
+        if (!bannerVisible || seek.active) return@LaunchedEffect
         delay(settings.infoBannerSeconds.coerceAtLeast(2) * 1000L)
         dismiss()
     }
@@ -155,10 +165,11 @@ internal fun LiveTvPlayerScreen(
         viewModel.zap(playback.channelKey, direction)?.let { viewModel.preview(it) }
     }
 
-    val nowProgram=current?.let { ch -> programs[ch.key]?.atTime(now) }
+    val nowProgram=remember(programs,current?.key,now) {
+        current?.let { ch -> programs[ch.key]?.atTime(now) }
+    }
     val watchingTitle=playback.catchupTitle ?: nowProgram?.title
     val archive=playback.catchupTitle!=null
-    val controls=viewModel.playback
     val player=controls.player
     val step = controls.skipStepMs()
     val unit = if (step == MINUTE_MS) "1m" else "10s"
@@ -176,6 +187,9 @@ internal fun LiveTvPlayerScreen(
             is LiveSeek.Replay -> "Channel replay"
             is LiveSeek.Position -> null
         }
+    }
+    val hasRecent = bannerVisible && current != null && remember(viewModel, ui, user.recent, current.key) {
+        user.recent.any { it != current.key && viewModel.channelByKey(it) != null }
     }
     val actions=buildList<Transport> {
         if(current!=null && bannerVisible) {
@@ -202,7 +216,7 @@ internal fun LiveTvPlayerScreen(
             add(Transport("favorite",if(favorite)"Saved" else "Favorite",
                 if(favorite)Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder){viewModel.toggleFavorite(current)})
             add(Transport("aspect","Picture",Icons.Rounded.AspectRatio){openDialog(PlayerDialog.PICTURE)})
-            if(user.recent.any { it!=current.key && viewModel.channelByKey(it)!=null })
+            if(hasRecent)
                 add(Transport("recent","Recent",Icons.Rounded.History){openDialog(PlayerDialog.RECENT)})
             add(Transport("options","Options",Icons.Rounded.Settings){openDialog(PlayerDialog.OPTIONS)})
         }
@@ -214,7 +228,9 @@ internal fun LiveTvPlayerScreen(
         controlKey=actions[target].key
         showBanner()
     }
-    BackHandler(enabled = dialog==PlayerDialog.NONE && !listVisible) { if(bannerVisible)dismiss() else onBack() }
+    BackHandler(enabled = dialog==PlayerDialog.NONE && !listVisible) {
+        if (seek.active) seek.cancel() else if (bannerVisible) dismiss() else onBack()
+    }
     BackHandler(enabled = listVisible) { listVisible = false }
 
     CompositionLocalProvider(LocalLiveSolidHighlight provides settings.solidHighlight) {
@@ -225,9 +241,38 @@ internal fun LiveTvPlayerScreen(
             .focusRequester(rootFocus)
             .onPreviewKeyEvent { e ->
                 if (listVisible || dialog != PlayerDialog.NONE) return@onPreviewKeyEvent false
-                val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter
+                val isOk = e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.ButtonA
+                val native = e.nativeKeyEvent
+                val code = native.keyCode
+                if (seek.owns(code)) {
+                    if (e.type == KeyEventType.KeyUp) {
+                        val jump = seek.release(native.isCanceled || playback.error != null, controls.replayRange())
+                        if (jump != null && jump != 0L) skip(jump)
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                if (e.type == KeyEventType.KeyDown && seek.active) {
+                    seek.cancel()
+                    if (e.key == Key.Back) return@onPreviewKeyEvent true
+                }
+                val signedStep = when {
+                    e.key == Key.MediaRewind -> -step
+                    e.key == Key.MediaFastForward -> step
+                    isOk && cursor >= 0 && playback.error == null && controlKey == "rewind" -> -step
+                    isOk && cursor >= 0 && playback.error == null && controlKey == "forward" -> step
+                    else -> 0L
+                }
+                if (signedStep != 0L) {
+                    if (e.type == KeyEventType.KeyDown && native.repeatCount == 0) {
+                        press.cancel()
+                        toast = null
+                        showBanner()
+                        seek.start(code, signedStep, controls.replayRange())
+                    }
+                    return@onPreviewKeyEvent true
+                }
 
-                if(isOk || e.key==Key.ButtonA) return@onPreviewKeyEvent press.accept(e,
+                if(isOk) return@onPreviewKeyEvent press.accept(e,
                     { openDialog(PlayerDialog.OPTIONS) },
                     { when {
                         playback.error!=null -> viewModel.playback.retry()
@@ -236,13 +281,7 @@ internal fun LiveTvPlayerScreen(
                     } })
                 press.cancel()
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val code = e.nativeKeyEvent.keyCode
                 when {
-                    e.key == Key.MediaRewind || e.key == Key.MediaFastForward -> {
-                        if (e.nativeKeyEvent.repeatCount == 0)
-                            skip(if (e.key == Key.MediaRewind) -step else step)
-                        true
-                    }
                     cursor>=0 && e.key==Key.DirectionLeft -> {stepControl(-1);true}
                     cursor>=0 && e.key==Key.DirectionRight -> {stepControl(1);true}
                     cursor>=0 && e.key==Key.DirectionUp -> {openGuide();true}
@@ -329,7 +368,7 @@ internal fun LiveTvPlayerScreen(
                 resolution=playback.videoHeight.takeIf{it>0}?.let{height->
                     "${height}p"+(player?.videoFormat?.frameRate?.takeIf{it>0}?.let{"   ${Math.round(it)} fps"} ?: "")
                 },
-                actions=actions,cursor=cursor
+                actions=actions,cursor=cursor,controls=controls,seek=seek,refresh=bannerToken
             )
         }
 
@@ -498,8 +537,10 @@ internal fun LiveTvPlayerScreen(
 private fun InfoBanner(
     modifier:Modifier,channel:LiveChannel,showNumber:Boolean,title:String,
     program:EpgProgram?,nextLine:String?,archive:Boolean,clock:String,now:Long,time24:Boolean,
-    resolution:String?,actions:List<Transport>,cursor:Int
+    resolution:String?,actions:List<Transport>,cursor:Int,
+    controls:com.nuvio.tv.livetv.player.LiveTvPlaybackController, seek:SeekGesture, refresh:Int
 ) {
+    val seeking = seek.active || actions.getOrNull(cursor)?.let { it.key=="rewind" || it.key=="forward" } == true
     Column(modifier.fillMaxWidth().background(Brush.verticalGradient(
         0f to Color.Transparent,.35f to Color(0xb00C0C0F),1f to Color(0xfa0C0C0F)))
         .padding(start=36.dp,end=36.dp,top=54.dp,bottom=22.dp)) {
@@ -526,11 +567,12 @@ private fun InfoBanner(
           if(program!=null) ProgramCover(program,channel,compact=true)
         }
         Spacer(Modifier.height(12.dp))
-        if(program!=null)ProgressBar(program.progress(now),Modifier.fillMaxWidth())
+        if (seeking) ReplayTimeline(controls,seek,refresh)
+        else if(program!=null)ProgressBar(program.progress(now),Modifier.fillMaxWidth())
         else Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha=.25f)))
         Spacer(Modifier.height(12.dp))
         if(cursor<0) {
-            KeyHint("OK","Show controls")
+            if (seeking) KeyHint("Release","Jump to position") else KeyHint("OK","Show controls")
         } else {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -549,11 +591,11 @@ private fun InfoBanner(
             }
             Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(21.dp)){
                 KeyHint("← →","Move")
-                KeyHint("OK","Select")
-                KeyHint("↑","Channels")
-                KeyHint("Back","Close")
+                KeyHint("OK",if (seeking) "Skip" else "Select")
+                if (seeking) KeyHint("Hold OK","Scan") else KeyHint("↑","Channels")
+                KeyHint("Back", if (seek.active) "Cancel" else "Close")
                 Spacer(Modifier.weight(1f))
-                LiveText("Audio & subtitles in Options",color=slate,size=13.sp)
+                LiveText(if (seeking) "Release to jump" else "Audio & subtitles in Options",color=slate,size=13.sp)
             }
         }
     }
@@ -594,6 +636,12 @@ private fun PlayerOptionsDialog(
                 val jump=if(step==MINUTE_MS)"1 minute" else "10 seconds"
                 MenuItem("Rewind $jump",onClick={onDismiss();onSkip(-step)})
                 MenuItem("Fast-forward $jump",onClick={onDismiss();onSkip(step)})
+                val range = controls.replayRange()
+                if (range != null && range.position > range.start && p.isCurrentMediaItemSeekable && !controls.rewoundFromLive)
+                    MenuItem(if (range.session) "Jump to session start" else "Jump to start of replay", onClick = {
+                        onDismiss()
+                        controls.replayRange()?.let { onSkip(it.start - it.position) }
+                    })
                 if(!archive && controls.canReturnLive())
                     MenuItem("Return to live",onClick={controls.goLive();onDismiss()})
             }

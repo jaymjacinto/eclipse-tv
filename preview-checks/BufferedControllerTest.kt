@@ -44,7 +44,8 @@ class BufferedControllerTest {
         server.start(InetAddress.getByName("127.0.0.1"), 0)
         val controller = LiveTvPlaybackController(RuntimeEnvironment.getApplication())
         try {
-            val bytes = File(checkNotNull(System.getProperty("eclipse.ts"))).readBytes()
+            val longFeed = System.getProperty("eclipse.longTs")
+            val bytes = File(longFeed ?: checkNotNull(System.getProperty("eclipse.ts"))).readBytes()
             server.enqueue(MockResponse().setChunkedBody(Buffer().write(bytes), 16384))
             val channel = LiveChannel("mock", "test", "Local TV", "Sports", null, null, null,
                 "all", "All", 1, server.url("/live/123.ts").toString())
@@ -69,6 +70,29 @@ class BufferedControllerTest {
             check(!p.playWhenReady)
             check(controller.seekBy(SKIP_MS) == LiveSeek.Position(30_000))
             waitUntil { p.currentPosition == 30_000L && p.playbackState == Player.STATE_READY }
+            waitUntil { (controller.replayRange()?.end ?: 0) >= 76_000L }
+            check(controller.replayRange()?.session == true)
+            // The older memory-only implementation discarded everything before 52 s here.
+            check(controller.seekBy(46_000L) == LiveSeek.Position(76_000L))
+            waitUntil { p.currentPosition == 76_000L && p.playbackState == Player.STATE_READY }
+            check(controller.seekBy(-600_000L) == LiveSeek.Position(0L))
+            waitUntil { p.currentPosition == 0L && p.playbackState == Player.STATE_READY }
+            check(!p.playWhenReady)
+            check(controller.seekBy(68_000L) == LiveSeek.Position(68_000L))
+            waitUntil { p.currentPosition == 68_000L && p.playbackState == Player.STATE_READY }
+            check(controller.seekBy(-55_000L) == LiveSeek.Position(13_000L))
+            waitUntil { p.currentPosition == 13_000L && p.playbackState == Player.STATE_READY }
+            check(!p.playWhenReady)
+            if (longFeed != null) {
+                waitUntil { (controller.replayRange()?.end ?: 0) > 1_750_000L }
+                check(controller.seekBy(1_727_000) == LiveSeek.Position(1_740_000))
+                waitUntil { p.currentPosition == 1_740_000L && p.playbackState == Player.STATE_READY }
+                check(controller.seekBy(-3_600_000) == LiveSeek.Position(0))
+                waitUntil { p.currentPosition == 0L && p.playbackState == Player.STATE_READY }
+                check(controller.seekBy(1_230_000) == LiveSeek.Position(1_230_000))
+                waitUntil { p.currentPosition == 1_230_000L && p.playbackState == Player.STATE_READY }
+                check(!p.playWhenReady)
+            }
             check(server.requestCount == 1)
         } finally {
             controller.close()
