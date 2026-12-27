@@ -29,6 +29,7 @@ internal object FrameCheck {
 internal class FrameBudget {
     private var count = 0
     private var onTime = 0
+    private var within80 = 0
     private var missedSamples = 0
     private val ms = IntArray(101)
 
@@ -37,10 +38,11 @@ internal class FrameBudget {
         if (ns <= 0L) return
         count++
         if (ns <= 16_666_667L) onTime++
+        if (ns <= 12_500_000L) within80++
         ms[((ns - 1L) / 1_000_000L).coerceAtMost(100L).toInt()]++
     }
 
-    @Synchronized fun report(): String {
+    @Synchronized fun report(show80: Boolean = false): String {
         if (count == 0) return "Scroll to measure"
         var rank = (count * 95 + 99) / 100
         var i = 0
@@ -48,7 +50,8 @@ internal class FrameBudget {
         val p95 = if (i == 100) ">100" else (i + 1).toString()
         val missing = if (missedSamples > 0) " · $missedSamples samples lost" else ""
         val percent = 100 * onTime / count
-        return "$count frames · $percent% within 16.7 ms · p95 $p95 ms$missing"
+        val fast = if (show80) " · ${100 * within80 / count}% within 12.5 ms" else ""
+        return "$count frames · $percent% within 16.7 ms$fast · p95 $p95 ms$missing"
     }
 }
 
@@ -59,10 +62,13 @@ internal fun BrowseFramePolicy(window: Window, browsing: Boolean) {
         DisposableEffect(view) {
             val original = view.requestedFrameRate
             // A hint only. Never select a physical mode or cap faster panels.
-            val request = original == 0f && (view.display?.refreshRate ?: 60f) <= 60.5f
-            if (request) view.requestedFrameRate = 60f
+            val hint = android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+            if (original == android.view.View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) {
+                view.requestedFrameRate = hint
+            }
             onDispose {
-                if (request && view.requestedFrameRate == 60f) view.requestedFrameRate = original
+                if (original == android.view.View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT &&
+                    view.requestedFrameRate == hint) view.requestedFrameRate = original
             }
         }
     }
@@ -96,7 +102,7 @@ private fun FrameReadout(window: Window) {
             repeat(30) {
                 delay(1000)
                 val hz = view.display?.refreshRate?.roundToInt()?.let { "$it Hz · " }.orEmpty()
-                label = "UI · " + hz + stats.report()
+                label = "UI · " + hz + stats.report(show80 = true)
             }
         } else label = "Frame metrics unavailable on this TV"
         delay(3500)

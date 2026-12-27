@@ -1,6 +1,26 @@
-# Eclipse Sports Hub Preview 20 · Schedule navigation
+# Eclipse Sports Hub Preview 21 · Scrolling and Most Watched
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 21
+
+Based on [Preview 20](https://github.com/jaymjacinto/eclipse-tv/commit/40901eaeeb7c5ca9a68077bd42c4fa502bf69903). This separate test app uses `tv.eclipse.preview.sportshub.test21`, version 1.3.1-sportshub.21.1 (1185). It can coexist with Preview 20 and the official app. The offline APK uses debug signing and omits private service configuration needed for some metadata and tracker integrations.
+
+### Most Watched
+
+Open **Live TV → Show shortcuts → Most Watched**. Each visit counts after 10 continuous seconds of live playback, including a playing preview. Moving the highlight, failed streams and archive playback add nothing. Pausing and resuming the same qualifying tune does not add another visit. Counts start fresh on this installation and stay on this device for each account and profile. Recent keeps its existing chronological order.
+
+* To rank all channels, open **Settings → Live TV → Groups → Channel order → Most Watched**. Favorites, provider groups and custom groups follow this order. Ties keep the underlying order and unwatched channels stay at the end. The shortcut itself contains only watched channels.
+* To rank just Favorites, leave Channel order on its usual setting and enable **Favorites by Most Watched** in Groups. You can also hold OK on a favorite in Favorites and choose **Sort Favorites by Most Watched**. Use **Restore Favorites order** to undo it.
+* Choosing Most Watched preserves manual moves. Select Custom to return to them. You can hide the shortcut in Groups or clear its counts separately from Recent under Manage changes.
+
+### Appearance and scrolling
+
+Home defaults to Banners, with Standard banner and poster sizes. Collections starts with Automatic format, both sizes Medium and the first preview row selected. Navigation stays Transparent by default. Saved settings and existing per-row preferences take priority.
+
+Schedule prepares nearby rows and Following keeps a small buffer of adjacent cards. Following also remembers the last game selected in each row, even after scrolling it offscreen. Focus moves immediately while scrolling text waits for the selection to settle. Live scores start flash timers only on a change. Browsing requests a high frame rate on Android 15 and later and releases the hint for fullscreen playback.
+
+For a device check, choose **Quick settings → Frame check** and scroll for 30 seconds. Compare the same route on both builds, including rapid direction reversals. Check display Hz, the percentage of UI frames completed within 16.7 ms and 12.5 ms, and the 95th percentile duration. A 12.5 ms budget corresponds to 80 fps. The percentages describe rendering time, and visible frames also depend on the display mode, TV hardware and system scheduling.
 
 ## Preview 20
 

@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import androidx.lifecycle.repeatOnLifecycle
+import com.nuvio.tv.live.MOST_WATCHED
 import com.nuvio.tv.live.guideSlots
 import com.nuvio.tv.live.guideMinHeight
 import androidx.compose.foundation.clickable
@@ -735,6 +736,11 @@ internal fun LiveTvGuideScreen(
                                 body = "Check your playlists and TV add-ons in Settings › Live TV › Sources.",
                                 action = "Press OK to open Live TV settings"
                             )
+                            channels.isEmpty() && ui.selectedGroupId == MOST_WATCHED && !status.loading && !hideUnlisted && !epgUnassignedOnly -> EmptyGuideMessage(
+                                title = "Most Watched",
+                                body = "Watch a live channel for 10 seconds to count a visit. Your most frequent channels appear here.",
+                                action = "Press left to pick a group."
+                            )
                             channels.isEmpty() && hideUnlisted && ui.selectedGroupId!=ChannelGroup.SEARCH && !epgUnassignedOnly -> EmptyGuideMessage(
                                 title=if(status.loading || liveStore.guideBusy) "Checking guide listings…" else "No current listings here",
                                 body="Press OK to show unlisted channels or Up to change the filter.",
@@ -908,7 +914,13 @@ internal fun LiveTvGuideScreen(
                 target = target,
                 isFavorite = target.channel.key in user.favorites,
                 inFavoritesGroup = ui.selectedGroupId == ChannelGroup.FAVORITES,
-                moveAll=if(ui.selectedGroupId==ChannelGroup.ALL || ui.selectedGroupId.startsWith("list:")) { d -> viewModel.moveChannel(target.channel,d);menuTarget=null } else null,
+                order = liveStore.options.directory,
+                toggleFavoriteOrder = {
+                    val opt = liveStore.options
+                    liveStore.change(opt.copy(directory=opt.directory.copy(watchFavorites=!opt.directory.watchFavorites)))
+                    menuTarget = null
+                },
+                moveAll=if(!liveStore.options.directory.watchOrder && (ui.selectedGroupId==ChannelGroup.ALL || ui.selectedGroupId.startsWith("list:"))) { d -> viewModel.moveChannel(target.channel,d);menuTarget=null } else null,
                 now = now,
                 onDismiss = { menuTarget = null },
                 onWatch = { menuTarget = null; viewModel.preview(target.channel); goFullscreen() },
@@ -1625,6 +1637,7 @@ private fun GroupItem(
         Spacer(Modifier.width(9.dp))
         val glyph=when {
             group.id==ChannelGroup.FAVORITES -> Icons.Outlined.FavoriteBorder
+            group.id==MOST_WATCHED -> Icons.Outlined.Leaderboard
             group.id==ChannelGroup.RECENT -> Icons.Outlined.History
             group.id==ChannelGroup.ALL -> Icons.Outlined.Tv
             group.id=="sports" -> Icons.Outlined.Event
@@ -1660,6 +1673,8 @@ private fun ChannelContextMenu(
     target: MenuTarget,
     isFavorite: Boolean,
     inFavoritesGroup: Boolean,
+    order: com.nuvio.tv.live.DirectoryOptions,
+    toggleFavoriteOrder: () -> Unit,
     moveAll: ((Int)->Unit)?,
     now: Long,
     onDismiss: () -> Unit,
@@ -1701,7 +1716,10 @@ private fun ChannelContextMenu(
             }
             if (program != null) item { MenuItem("Program info", onClick = onProgramInfo) }
             item { MenuItem(if (isFavorite) "Remove from favorites" else "Add to favorites", onClick = onToggleFavorite) }
-            if (isFavorite && inFavoritesGroup) {
+            if (isFavorite && inFavoritesGroup && !order.watchOrder) {
+                item { MenuItem(if (order.watchFavorites) "Restore Favorites order" else "Sort Favorites by Most Watched", onClick = toggleFavoriteOrder) }
+            }
+            if (isFavorite && inFavoritesGroup && !order.watchOrder && !order.watchFavorites) {
                 item { MenuItem("Move up in favorites", onClick = { onMoveFavorite(-1) }) }
                 item { MenuItem("Move down in favorites", onClick = { onMoveFavorite(1) }) }
             }
@@ -1710,7 +1728,7 @@ private fun ChannelContextMenu(
                 item { MenuItem("Move down",onClick={moveAll(1)}) }
             }
             item { MenuItem("Add to group…", onClick = onAddToGroup) }
-            if (customGroupId != null && customGroupId.startsWith(ChannelGroup.CUSTOM_PREFIX)) {
+            if (!order.watchOrder && customGroupId != null && customGroupId.startsWith(ChannelGroup.CUSTOM_PREFIX)) {
                 item { MenuItem("Move up in this group", onClick = { onMoveInGroup(customGroupId, -1) }) }
                 item { MenuItem("Move down in this group", onClick = { onMoveInGroup(customGroupId, 1) }) }
             }

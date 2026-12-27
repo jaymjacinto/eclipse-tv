@@ -181,7 +181,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     private var returning=false
     val menuStyle=MutableStateFlow(LiveMenuStyle.CLASSIC)
     private val cfg get()=store.options
-    private val all get()=store.directory.firstOrNull{it.key=="all"}
+    private val all by derivedStateOf(referentialEqualityPolicy()) { store.directory.firstOrNull{it.key=="all"} }
     private fun <T> observe(read:()->T)=snapshotFlow(read).stateIn(scope,SharingStarted.Eagerly,read())
     val settings=observe { LiveTvSettings(showGroupCounts=cfg.directory.counts,showChannelNumbers=cfg.numbers,showChannelLogos=cfg.logos,
         showPreview=cfg.preview,showProgramDetails=cfg.details,compactRows=cfg.density==0,
@@ -206,7 +206,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     }
     private val menu by derivedStateOf {
         val groups=store.directory
-        val builtIns=listOf("favorites" to "Favorites","recent" to "Recent","all" to "All channels","sports" to "Live & upcoming")
+        val builtIns=listOf("favorites" to "Favorites","recent" to "Recent",MOST_WATCHED to "Most Watched","all" to "All channels","sports" to "Live & upcoming")
         val shortcuts=builtIns.filter { cfg.directory.visible(it.first) }.map { (id,name) ->
             val count=if(store.opening?.groupKey==id)store.opening?.total else groups.firstOrNull { it.key==id }?.rows?.size
             ChannelGroup(id,name,count ?: 0,true)
@@ -218,23 +218,33 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
             items.filterNot{it.special}.map{it.id},items.filter{it.id.startsWith("custom:")})
     }
     private val allRows by derivedStateOf { all?.let {ChannelRows(it,cfg,store.opening?.offset ?: 0)} }
-    val uiState=observe {
+    private val selectedRows by derivedStateOf(structuralEqualityPolicy()) {
         val groups=store.directory
-        val offset=store.opening?.offset ?: 0
         val fallback=if(cfg.directory.all) "all" else groups.firstOrNull { it.key.startsWith("list:") && it.rows.isNotEmpty() }?.key
             ?: groups.firstOrNull { cfg.directory.visible(it.key) && it.rows.isNotEmpty() }?.key ?: "sports"
         val group=groups.firstOrNull { it.key==selected && cfg.directory.visible(it.key) }
             ?: groups.firstOrNull { it.key==fallback } ?: all
+        group to fallback
+    }
+    // Updates to Recent and Most Watched must not reset the active guide's scroll animation.
+    private val currentGroup by derivedStateOf(referentialEqualityPolicy()) { selectedRows.first }
+    private val currentRows by derivedStateOf {
+        currentGroup?.let { if (it === all) allRows else ChannelRows(it, cfg, store.opening?.offset ?: 0) }
+    }
+    val uiState=observe {
+        val group = currentGroup
+        val fallback = selectedRows.second
         val isSearch=selected==ChannelGroup.SEARCH
         val (items,order,custom)=menu
         val full=allRows ?: emptyList()
         LiveTvUiState(items,
             if(isSearch) selected else group?.key ?: "all",
-            if(isSearch) search else if(group===all) full else group?.let {ChannelRows(it,cfg,offset)} ?: emptyList(),
+            if(isSearch) search else currentRows ?: emptyList(),
             full,!store.ready || store.hasChannels || store.addonLoading,query,
             order,custom,fallback)
     }
     init {
+        scope.launch { playbackState.trackVisits(store::recordVisit) }
         scope.launch { while(isActive){now.value=System.currentTimeMillis();store.checkListingChanges(now.value);delay(60_000L - Math.floorMod(now.value,60_000L))} }
         scope.launch {settings.collect { playback.autoReconnect=it.autoReconnect }}
         scope.launch { snapshotFlow{all}.collect { if(selected==ChannelGroup.SEARCH) setSearchQuery(query) } }

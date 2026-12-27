@@ -74,6 +74,17 @@ class Capture{
  expectGame("football/nfl:BAL")
  press(KeyEvent.KEYCODE_DPAD_LEFT)
  expectGame("hockey/nhl:SEA")
+ // Traverse well beyond the viewport, then reverse without a focus reset.
+ repeat(10) {
+    press(KeyEvent.KEYCODE_DPAD_DOWN)
+    frame(draw = true)
+ }
+ expectGame("extra-16")
+ repeat(11) {
+    press(KeyEvent.KEYCODE_DPAD_UP)
+    frame(draw = true)
+ }
+ expectGame("football/nfl:SEA")
  fun restore(columns: Int, target: String, expected: String) {
     remote.columns = columns
     remote.target = target
@@ -104,6 +115,34 @@ class Capture{
  }
  println("Sports toolbar routes $visits")
  check(visits==routes+routes.dropLast(1).reversed())
+ // Advance vsync only with the virtual clock. Auto-vsync can spin in a TV spring
+ // before the next layout consumes a fractional scroll delta.
+ org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+ org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+ remote.following = true
+ repeat(10) { frame(draw = true) }
+ check(remote.focused == "hero") { "Expected hero, got ${remote.focused}" }
+ press(KeyEvent.KEYCODE_DPAD_DOWN)
+ frame(draw = true)
+ expectGame("game0-0")
+ repeat(7) {
+     press(KeyEvent.KEYCODE_DPAD_RIGHT)
+     frame(draw = true)
+     println("Following moved to ${remote.focused}")
+ }
+ expectGame("game0-7")
+ repeat(4) {
+     press(KeyEvent.KEYCODE_DPAD_DOWN)
+     frame(draw = true)
+ }
+ check(remote.focused?.startsWith("row4|") == true) { "Expected row4, got ${remote.focused}" }
+ repeat(4) {
+     press(KeyEvent.KEYCODE_DPAD_UP)
+     frame(draw = true)
+ }
+ check(remote.focused == "row0|game0-7") { "Expected game0-7, got ${remote.focused}" }
+ expectGame("game0-7")
+ println("Following returned to ${remote.focused}")
  controller.pause().stop().destroy()
 
  }

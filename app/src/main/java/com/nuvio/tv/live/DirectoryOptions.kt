@@ -14,7 +14,8 @@ internal data class DirectoryOptions(
     val byPlaylist:Boolean=false, val counts:Boolean=true, val icons:Boolean=true,
     val sequential:Boolean=false, val checks:Int=0,
     val copies:Map<String,List<String>> = emptyMap(),
-    val order:Map<String,List<String>> = emptyMap()
+    val order:Map<String,List<String>> = emptyMap(),
+    val mostWatched:Boolean=true, val watchOrder:Boolean=false, val watchFavorites:Boolean=false
 ) {
     fun valid()=checks in 0..2 && words.length<=512 && words.count { it==',' }<48 &&
         listOf(copies,order).all { map ->
@@ -50,12 +51,14 @@ internal data class DirectoryOptions(
     }
     // Display toggles and metadata checks never require sorting or walking the lineup.
     fun requiresIndex(previous:DirectoryOptions):Boolean =
+        watchOrder!=previous.watchOrder || watchFavorites!=previous.watchFavorites ||
         copies!=previous.copies || order!=previous.order || hideStrays!=previous.hideStrays ||
         words!=previous.words || cleanChannels!=previous.cleanChannels ||
         cleanGroups!=previous.cleanGroups || cleanVod!=previous.cleanVod
     fun visible(id:String)=when(id) {
         "favorites"->favorites
         "recent"->recent
+        MOST_WATCHED->mostWatched
         "all"->all
         else->true
     }

@@ -10,7 +10,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.nuvio.tv.R
@@ -131,7 +130,7 @@ internal fun FixtureBody(ev: SportsEvent, follows: SportsFollows, now: Long, use
                         size = 10.sp, weight = FontWeight.Black)
                 }
             }
-            LiveText(whenLabel(LocalContext.current, ev, now, use24h, hide), color = accent,
+            LiveText(cardTime(ev, now, use24h, hide), color = accent,
                 size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.widthIn(max = 134.dp))
         }
         if (sides.size == 2) FaceOff(ev, sides, sport, hide, Modifier.fillMaxWidth().weight(1f), follows, focused = focused)

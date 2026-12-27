@@ -310,7 +310,8 @@ fun SportsScreen(
     fun requesterFor(id: String) = requesters.getOrPut(id) { FocusRequester() }
     var returnTo by remember { mutableStateOf<String?>(null) }
     // Kept while a game is open, so the list is where you left it when you come back.
-    val listState = rememberLazyListState()
+    val listState = rememberScheduleState()
+    val cardWindow = remember { LazyLayoutCacheWindow(aheadFraction = .40f, behindFraction = .32f) }
     // My Sports shows about two rows. Keep nearby rows ready when focus scrolls back to them.
     val rowsCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
     val rowsState = rememberLazyListState(cacheWindow = rowsCacheWindow)
@@ -754,7 +755,7 @@ fun SportsScreen(
                 events = events,
                 known = known,
                 rowsState = rowsState,
-                rowState = { key, start -> rowStates.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState(start) } },
+                rowState = { key, start -> rowStates.getOrPut(key) { androidx.compose.foundation.lazy.LazyListState(cardWindow, start) } },
                 lastRowFocus = rowFocus[0],
                 onRowFocus = { rowFocus[0] = it },
                 rowsReturning = rowsReturning,
@@ -1517,6 +1518,13 @@ internal fun SportsHubHeader(
     filters(Modifier.fillMaxWidth())
 }
 
+// Prepare the next couple of rows in spare frame time and keep a short reverse buffer.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberScheduleState() = rememberLazyListState(
+    cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = .65f, behindFraction = .45f) }
+)
+
 @Composable
 internal fun GameList(
     modifier: Modifier,
@@ -1623,9 +1631,10 @@ internal fun GameList(
             items((list.size + columns - 1) / columns,
                 key = { "${group.key}_${list[it * columns].id}" }, contentType = { "games" }) { ri ->
                 val start = ri * columns
-                val row = list.subList(start, minOf(start + columns, list.size))
+                val end = minOf(start + columns, list.size)
                 Row(horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card)) {
-                    row.forEach { ev ->
+                    for (index in start until end) {
+                        val ev = list[index]
                         GameCard(
                             ev = ev,
                             channel = fixtureNetwork(settings.hideScores, ev.broadcasts.firstOrNull(),
@@ -1642,7 +1651,7 @@ internal fun GameList(
                             onLongClick = { onQuickWatch(ev) }
                         )
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(columns - (end - start)) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

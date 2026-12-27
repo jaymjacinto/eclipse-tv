@@ -42,6 +42,17 @@ internal data class HomeArt(val mode:ArtStyle,val banner:Int,val poster:Int) {
     val changed get() = mode!=ArtStyle.ROWS || banner!=0 || poster!=0
 }
 
+// Older profiles may only have per-row preferences. Keep those overrides visible.
+internal fun homeArt(values: Map<String, *>): HomeArt {
+    val hasShapes = values.keys.any { it.startsWith("shape_") }
+    val hasSizes = values.keys.any { it.startsWith("home_") || it == FILMS || it == SHOWS }
+    val style = if (hasShapes) ArtStyle.ROWS else ArtStyle.BANNERS
+    val size = if (hasSizes) 0 else CinemaSize.Standard.ordinal + 1
+    fun read(key: String, default: Int) = values[key]?.toString()?.toIntOrNull() ?: default
+    return HomeArt(ArtStyle.entries.getOrElse(read("art_style", style.ordinal)) { style },
+        read("art_banner", size), read("art_poster", size))
+}
+
 internal const val ALL_HOME = "@all" // Editor target only. Never persisted.
 
 internal data class CinemaRow(

@@ -145,10 +145,11 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
     var chosen by remember { mutableStateOf("") }
     val actions=linkedMapOf<String,()->Unit>(
         "Clear favorites" to {tv.change(opt.copy(favorites=emptyList()))},
+        "Clear Most Watched" to {tv.clearMostWatched()},
         "Clear recently watched" to {tv.clearRecent()},
         "Reset channel names & numbers" to {tv.change(opt.copy(channelNames=emptyMap(),channelNumbers=emptyMap()))},
         "Reset group names & order" to {tv.change(opt.copy(groupNames=emptyMap(),categoryOrder=emptyList(),groupSort=0))},
-        "Reset channel order" to {tv.change(opt.copy(order=emptyList(),sort=0,directory=dir.copy(order=emptyMap())))},
+        "Reset channel order" to {tv.change(opt.copy(order=emptyList(),sort=0,directory=dir.copy(order=emptyMap(),watchOrder=false,watchFavorites=false)))},
         "Remove copied channels" to {tv.change(opt.copy(directory=dir.copy(copies=emptyMap())))},
         "Reset EPG assignments" to {tv.change(opt.copy(matches=emptyMap()))}
     )
@@ -170,6 +171,7 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
     Line("Manage provider groups","Edit  ›", action=manage)
     LiveSwitch("Show Favorites",dir.favorites){save(dir.copy(favorites=it))}
     LiveSwitch("Show Recently watched",dir.recent){save(dir.copy(recent=it))}
+    LiveSwitch("Show Most Watched",dir.mostWatched){save(dir.copy(mostWatched=it))}
     LiveSwitch("Show All channels",dir.all){save(dir.copy(all=it))}
     LiveSwitch("Group by playlist",dir.byPlaylist){save(dir.copy(byPlaylist=it))}
     LiveSwitch("Show channel counts",dir.counts){save(dir.copy(counts=it))}
@@ -185,9 +187,17 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
     if(opt.merge)ChoiceLine("Channel checks",listOf("Off","Only when idle","While watching"),dir.checks,
         "Check alternate streams for the highlighted station. While watching can use a second provider connection. Use Off for single-stream plans."){save(dir.copy(checks=it))}
     val moved=opt.order.isNotEmpty() || dir.order.isNotEmpty()
-    ChoiceLine("Channel order",if(moved)listOf("Playlist","Name","Number","Custom") else listOf("Playlist","Name","Number"),
-        if(moved)3 else opt.sort, if(moved)"Choosing a sort clears manual channel moves." else ""){
-        if(it<3)tv.change(opt.copy(sort=it,order=emptyList(),directory=dir.copy(order=emptyMap())))
+    val orders = listOf("Playlist","Name","Number","Most Watched")
+    ChoiceLine("Channel order", if (moved) orders + "Custom" else orders,
+        if (dir.watchOrder) 3 else if (moved) 4 else opt.sort,
+        "Most Watched ranks channels by visits, including Favorites. " +
+            if (moved) "Custom restores your moves. Playlist, Name and Number clear them." else "Unwatched channels stay at the end.") {
+        when (it) {
+            3 -> save(dir.copy(watchOrder=true))
+            4 -> save(dir.copy(watchOrder=false))
+            else -> tv.change(opt.copy(sort=it, order=emptyList(), directory=dir.copy(order=emptyMap(), watchOrder=false)))
+        }
     }
+    if (!dir.watchOrder) LiveSwitch("Favorites by Most Watched",dir.watchFavorites){save(dir.copy(watchFavorites=it))}
     LiveSwitch("Number from 1 in each group",dir.sequential){save(dir.copy(sequential=it))}
 }

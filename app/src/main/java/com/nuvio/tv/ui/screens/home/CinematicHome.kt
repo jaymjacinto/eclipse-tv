@@ -56,13 +56,11 @@ internal object CinemaHome {
         return listOf(CinemaRow(ALL_HOME, "All Home cards", ALL_HOME, groups.first().images, true)) + groups + catalogs
     }
 
-    fun read(prefs: android.content.SharedPreferences) = prefs.all.filterKeys { it.startsWith("home_") || it.startsWith("@") }.mapNotNull { (key,value) ->
+    fun read(prefs: android.content.SharedPreferences) = readRows(prefs.all)
+    private fun readRows(values: Map<String, *>) = values.filterKeys { it.startsWith("home_") || it.startsWith("@") }.mapNotNull { (key,value) ->
         CinemaSize.entries.find { it.name == value }?.let { key to it }
     }.toMap()
-    fun load(prefs: SharedPreferences) = HomeSizes(
-        HomeArt(ArtStyle.entries.getOrElse(prefs.getInt("art_style", 0)) { ArtStyle.ROWS },
-            prefs.getInt("art_banner", 0), prefs.getInt("art_poster", 0)), read(prefs)
-    )
+    fun load(prefs: SharedPreferences) = prefs.all.let { HomeSizes(homeArt(it), readRows(it)) }
 
     fun save(prefs: SharedPreferences, plan: HomeSizes) {
         val values = plan.rows

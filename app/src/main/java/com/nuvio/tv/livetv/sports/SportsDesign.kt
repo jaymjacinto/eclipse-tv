@@ -143,7 +143,7 @@ internal fun Modifier.sportsFrame(
     clipContent: Boolean = true,
     chosen: Boolean = false
 ): Modifier {
-    val cardShape = RoundedCornerShape(radius)
+    val cardShape = remember(radius) { RoundedCornerShape(radius) }
     val fill = when {
         focused -> lerp(SportsLook.CardRaised, NuvioTheme.colors.Secondary, .17f)
         chosen -> lerp(background, NuvioTheme.colors.Secondary, .15f)
@@ -292,15 +292,12 @@ internal fun PlayingBadge(color: Color = NuvioTheme.colors.Secondary, text: Stri
 /** A score that flashes briefly when the same game or team's score changes. */
 @Composable
 internal fun ScoreLabel(eventId: String, score: String, dim: Boolean, size: TextUnit, teamId: String? = null) {
+    // An unchanged score needs no coroutine when the row enters the viewport.
     var last by remember(eventId, teamId) { mutableStateOf(score) }
-    var flash by remember(eventId, teamId) { mutableStateOf(false) }
-    LaunchedEffect(eventId, teamId, score) {
-        if (score != last) {
-            last = score
-            flash = true
-            delay(2_500)
-            flash = false
-        }
+    val flash = last != score
+    if (flash) LaunchedEffect(eventId, teamId, score) {
+        delay(2_500)
+        last = score
     }
     val shape = RoundedCornerShape(6.dp)
     androidx.compose.material3.Text(
@@ -469,6 +466,13 @@ internal fun GameCard(
     onLongClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
+    // Keep rapid D-pad moves on the cheap path. Only a settled card needs
+    // marquee measurement for both team names and the network.
+    var settled by remember(ev.id, focused) { mutableStateOf(false) }
+    if (focused) LaunchedEffect(ev.id) {
+        delay(ROW_PREVIEW_DELAY_MS)
+        settled = true
+    }
     val focusOwner = remember(ev.id) { Any() }
     androidx.compose.runtime.DisposableEffect(focusOwner) {
         onDispose { GameFocus.changed(focusOwner, ev, false) }
@@ -479,7 +483,7 @@ internal fun GameCard(
         .onFocusChanged { focused = it.isFocused; GameFocus.changed(focusOwner, ev, it.isFocused) }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() },
             indication = null, onClick = onClick, onLongClick = onLongClick)) {
-        FixtureBody(ev, follows, now, use24h, hideScores, playing, channel, focused)
+        FixtureBody(ev, follows, now, use24h, hideScores, playing, channel, settled)
         if (ev.state == GameState.LIVE && !hideScores) {
             GameProgress(progressOf(ev, now), Modifier.align(Alignment.BottomCenter))
         }
@@ -529,7 +533,7 @@ internal fun eventLook(ev: SportsEvent, league: League?): EventLook {
 @Composable
 internal fun EventBand(ev: SportsEvent, league: League?, sport: Sport, modifier: Modifier = Modifier, big: Boolean = false, scroll: Boolean = big) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val look = eventLook(ev, league)
+    val look = remember(ev, league) { eventLook(ev, league) }
     val c = bandColor(look.color)
     val gold = Color(0xFFFFCE54)
     Row(

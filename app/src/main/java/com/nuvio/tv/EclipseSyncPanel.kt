@@ -210,10 +210,10 @@ private fun SyncPart.preview(data: StyleValues): String {
     if (data.isEmpty()) return "Defaults"
     return when (this) {
         SyncPart.COLORS -> accentNames[read("accent")] + " · " + sceneName(read("gradient_collections",5))
-        SyncPart.HOME -> com.nuvio.tv.ui.screens.home.ArtStyle.entries[read("art_style")].label +
-            " · " + listOf("art_banner","art_poster").joinToString("/") { key ->
-                listOf("Row","S","M","L","C","XL")[read(key)]
-            }
+        SyncPart.HOME -> com.nuvio.tv.ui.screens.home.homeArt(data).let { art ->
+            val sizes = listOf("Row","S","M","L","C","XL")
+            "${art.mode.label} · ${sizes[art.banner]}/${sizes[art.poster]}"
+        }
         SyncPart.COLLECTIONS -> (data["layout"] ?: "AUTO").lowercase().replaceFirstChar { it.uppercase() } +
             " · " + listOf("Small","Medium","Large")[read("collection_banner",read("collection_scale",1))]
         SyncPart.MOTION -> {

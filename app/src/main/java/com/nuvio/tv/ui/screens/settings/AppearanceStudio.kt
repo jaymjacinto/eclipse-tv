@@ -125,9 +125,9 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
                 Column(Modifier.weight(.44f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(9.dp)){
                     when(section) {
                         0 -> {
-                            Picker("Artwork Style",art.mode.label,start){ rotate("art_style",0,ArtStyle.entries.size,it) }
-                            Picker("Banner Size",art.size(true)?.label ?: "Row settings"){ rotate("art_banner",0,6,it) }
-                            Picker("Poster Size",art.size(false)?.label ?: "Row settings"){ rotate("art_poster",0,6,it) }
+                            Picker("Artwork Style",art.mode.label,start){ rotate("art_style",art.mode.ordinal,ArtStyle.entries.size,it) }
+                            Picker("Banner Size",art.size(true)?.label ?: "Row settings"){ rotate("art_banner",art.banner,6,it) }
+                            Picker("Poster Size",art.size(false)?.label ?: "Row settings"){ rotate("art_poster",art.poster,6,it) }
                             StudioButton("Cinematic Home", Modifier.fillMaxWidth().focusRequester(cinemaLink)) { cinema = true }
                             Hint(when(art.mode) {
                                 ArtStyle.ROWS -> "Use existing row settings. Choose a style to apply it to all movie and series catalogs."

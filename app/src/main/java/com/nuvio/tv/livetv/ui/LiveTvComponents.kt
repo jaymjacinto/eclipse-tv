@@ -378,6 +378,7 @@ private class TimeFormats(val locale:Locale,val zone:java.util.TimeZone) {
     val clock=SimpleDateFormat("h:mm a",locale)
     val military=SimpleDateFormat("HH:mm",locale)
     val day=SimpleDateFormat("yyyyMMdd",Locale.US)
+    val sportsDay by lazy(LazyThreadSafetyMode.NONE) { SimpleDateFormat("EEE d MMM",locale) }
     val weekday=SimpleDateFormat("EEE ",locale)
 }
 private val formats=ThreadLocal<TimeFormats>()
@@ -387,6 +388,8 @@ private fun timeFormats():TimeFormats {
     return formats.get()?.takeIf{it.locale==locale && it.zone.id==zone.id}
         ?: TimeFormats(locale,zone).also { formats.set(it) }
 }
+internal fun formatSportsDay(ms: Long) = timeFormats().sportsDay.format(Date(ms))
+
 internal fun formatClock(ms: Long, use24h: Boolean): String = with(timeFormats()){
     (if(use24h)military else clock).format(Date(ms))
 }

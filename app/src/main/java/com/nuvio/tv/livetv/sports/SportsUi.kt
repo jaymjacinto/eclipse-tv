@@ -53,8 +53,8 @@ internal fun untilLabel(context: Context, startMs: Long, now: Long, dayEnd: Long
 
 /** What the corner of a card says: the game clock, "Started 1:00", "Final", or the start time. */
 internal fun cornerStatus(context: Context, ev: SportsEvent, use24h: Boolean, hideScores: Boolean): String = when (ev.state) {
-    GameState.LIVE -> if (!hideScores && displayStatus(context, ev) != null && ev.source != EventSource.GUIDE && ev.hasScore) displayStatus(context, ev)!!
-    else context.getString(R.string.iptv_sports_started_at, formatClock(ev.startMs, use24h))
+    GameState.LIVE -> (if (!hideScores && ev.source != EventSource.GUIDE && ev.hasScore) displayStatus(context, ev) else null)
+        ?: context.getString(R.string.iptv_sports_started_at, formatClock(ev.startMs, use24h))
     GameState.POST -> if (ev.source == EventSource.GUIDE) context.getString(R.string.iptv_sports_status_ended) else (displayStatus(context, ev, hideScores) ?: context.getString(R.string.iptv_sports_status_final))
     GameState.OFF -> displayStatus(context, ev) ?: context.getString(R.string.iptv_sports_postponed)
     GameState.PRE -> startLabel(context, ev, use24h)
@@ -100,7 +100,7 @@ internal fun statusTellsScore(ev: SportsEvent): Boolean {
 internal fun displayNote(context: Context, ev: SportsEvent): String? = when (ev.noteCode) {
     "tbc" -> context.getString(R.string.iptv_sports_time_to_be_confirmed)
     "starts_today" -> context.getString(R.string.iptv_sports_starts_today)
-    "until" -> ev.endMs?.let { context.getString(R.string.iptv_sports_until_date, SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(it))) } ?: ev.note
+    "until" -> ev.endMs?.let { context.getString(R.string.iptv_sports_until_date, com.nuvio.tv.livetv.ui.formatSportsDay(it)) } ?: ev.note
     "race" -> context.getString(R.string.iptv_sports_race)
     "race_live" -> context.getString(R.string.iptv_sports_race_live)
     "race_session_live" -> ev.noteArg?.let { context.getString(R.string.iptv_sports_session_live, it) } ?: ev.note

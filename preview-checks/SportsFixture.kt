@@ -17,6 +17,8 @@ internal class RemoteFixture {
     val visits = mutableListOf<String>()
     val gamesOpened = mutableListOf<String>()
     val entry = FocusRequester()
+    var following by mutableStateOf(false)
+    var focused: String? = null
     var columns by mutableIntStateOf(2)
     var target by mutableStateOf<String?>("football/nfl:SEA")
 }
@@ -35,6 +37,10 @@ internal class RemoteFixture {
  game("football/nfl","Ravens","Bengals","BAL","CIN","7","14","2nd · 3:00",.45f,0xff613daf,0xffdf4c19),
  game("basketball/nba","Celtics","Bulls","BOS","CHI","38","31","2nd · 8:41",.33f,0xff0d8147,0xffbd2449),
  game("hockey/nhl","Kings","Sharks","LA","SJS","1","0","1st · 6:08",.23f,0xff34383e,0xff00888a))
+ }
+ if (remote.following) {
+     FollowingDemo(remote, games, now)
+     return
  }
  val sections = remember {
      DaySections(emptyList(), games + List(18) { i -> games[i % games.size].copy(id = "extra-$i") },
@@ -65,11 +71,39 @@ internal class RemoteFixture {
      modifier = Modifier.weight(1f), sections = sections, columns = remote.columns, day = 0,
      matches = emptyMap(), follows = SportsFollows(), settings = SportsSettings(),
      now = now, use24h = false, loading = false, hasChannels = true, playingKey = null,
-     listState = rememberLazyListState(), focusGame = remote.target != null, returnTo = remote.target,
+     listState = rememberScheduleState(), focusGame = remote.target != null, returnTo = remote.target,
      fallback = entry, onFocused = { remote.target = null }, emptyChip = CHIP_ALL,
      byDate = false, anyToday = true, onShowAll = {}, onPick = {},
      onOpen = { remote.gamesOpened.add(it.id) }, onQuickWatch = {}
  )
  LiveText("OK to choose a channel",Modifier.height(25.dp).padding(start=22.dp),color=NuvioTheme.colors.TextTertiary,size=10.sp)
  }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: Long) {
+    val page = remember {
+        val rows = List(6) { r ->
+            SportsRow("row$r", "Row $r", SportsRow.Kind.WORD, events = List(10) { i ->
+                games[i % games.size].copy(id = "game$r-$i")
+            })
+        }
+        MyTeamsPage(games, rows)
+    }
+    val states = remember { mutableMapOf<String, LazyListState>() }
+    val focus = remember { mutableMapOf<String, FocusRequester>() }
+    val window = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(.40f, .32f) }
+    val vertical = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(1f, 1f) }
+    Box(Modifier.fillMaxSize().padding(top=55.dp).nightField()) {
+        MyTeamsRows(page = page, sport = null, follows = SportsFollows(), settings = SportsSettings(),
+            matches = emptyMap(), now = now, use24h = false, playingKey = null,
+            videoOn = false, videoSlot = {}, header = { LiveText("Following") },
+            columnState = rememberLazyListState(cacheWindow = vertical),
+            rowState = { key, index -> states.getOrPut(key) { LazyListState(window, index) } },
+            requesterFor = { key -> focus.getOrPut(key) { FocusRequester() } },
+            lastFocus = null, onFocusKey = { remote.focused = it }, autoFocus = true,
+            returning = false, onReturned = {}, onOpen = { remote.gamesOpened.add(it.id) },
+            onQuickWatch = {}, onPick = {})
+    }
 }

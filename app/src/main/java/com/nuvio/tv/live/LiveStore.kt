@@ -136,6 +136,18 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private val prefs = context.getSharedPreferences("live_${owner}_${style.id}",0)
     private val vault by lazy { ProtectedProfilePreferences(context,"tv_sources_$owner","eclipse.live.$owner") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Local per-viewer counters never enter Choices, sync payloads or the Recent list.
+    private val visits = context.getSharedPreferences("visits_${owner}_${style.id}", 0)
+    private var counts: Map<String, Int>? = null
+    private suspend fun watchCounts(): Map<String, Int> {
+        counts?.let { return it }
+        val loaded = withContext(Dispatchers.IO) {
+            visits.all.mapNotNull { (key, count) ->
+                if (count is Int && count > 0 && channelKeyPattern.matches(key)) key to count else null
+            }.toMap()
+        }
+        return counts ?: loaded.also { counts = it }
+    }
     var shortcutsCollapsed by mutableStateOf(prefs.getBoolean("shortcutsCollapsed", false))
         private set
     fun toggleShortcuts() {
@@ -762,7 +774,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private suspend fun restorePage(){
         if(!enabled || sources.none { !it.onlyGuide }) return
         val page=cache.loadOpening(identity()) ?: return
-        if(!enabled || directory.isNotEmpty() || page.rows.any { it.key in options.hidden } ||
+        if(!enabled || page.groupKey == MOST_WATCHED || directory.isNotEmpty() || page.rows.any { it.key in options.hidden } ||
             page.groupKey in options.hiddenGroups || (!options.rememberGroup && page.groupKey!="all") ||
             page.groupKey != (if(options.rememberGroup) lastGroup else "all") ||
             (options.startup==2 && page.offset!=0)) return
@@ -776,6 +788,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         lastSelection=row.key
         if(opening!=null || lineup.isEmpty()) return
         pageJob?.cancel()
+        if(group.key == MOST_WATCHED) return
         pageJob=scope.launch {
             delay(300)
             val id=identity()
@@ -813,6 +826,33 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             updateAddons(null,TvCatalogResult(emptyList(),0))
             lists=emptyMap();epgs=emptyMap();failedFeeds=emptySet();posterHealth.clear();indexPosters();stations=emptyList();lineup=emptyList();extraSports=emptyList();directory=emptyList()
         } else ensure(true)
+    }
+    fun recordVisit(key: String) {
+        if (!enabled || !channelKeyPattern.matches(key)) return
+        scope.launch {
+            val previous = watchCounts()
+            val all = directory.firstOrNull { it.key == "all" } ?: return@launch
+            if (all.index(key) < 0) return@launch
+            val total = (previous[key] ?: 0).coerceAtMost(Int.MAX_VALUE - 1) + 1
+            val next = previous + (key to total)
+            counts = next
+            visits.edit().putInt(key, total).apply()
+            val cfg = options.directory
+            if (cfg.watchOrder || cfg.watchFavorites) {
+                reindex()
+            } else {
+                val updated = withContext(Dispatchers.Default) { all.mostWatched(next) }
+                if (counts === next && directory.any { it === all }) {
+                    directory = directory.map { if (it.key == MOST_WATCHED) updated else it }
+                }
+            }
+        }
+    }
+    fun clearMostWatched() {
+        counts = emptyMap()
+        visits.edit().clear().apply()
+        if (opening?.groupKey == MOST_WATCHED) { opening = null; directory = emptyList() }
+        reindex()
     }
     fun clearRecent(){
         recent=emptyList()
@@ -863,13 +903,14 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         indexedMinute=now/MINUTE
         indexing=scope.launch {
             try {
+                val frequency=watchCounts()
                 val bindings=addonBindings.values
                 val native=addonStations
                 val layer=publicLayer
                 val (index,coverage,provider)=withContext(Dispatchers.Default) {
-                    Triple(groups(rows,cfg,rec,now),guideCoverage(rows,now) to layer.addedNow(now),penguCoverage(bindings,native,now))
+                    Triple(groups(rows,cfg,rec,now).withWatchOrder(cfg.directory,frequency),guideCoverage(rows,now) to layer.addedNow(now),penguCoverage(bindings,native,now))
                 }
-                if(rec==recent) {
+                if(rec==recent && counts === frequency) {
                     opening=null
                     directory=index
                     addonGuideCoverage=coverage.first

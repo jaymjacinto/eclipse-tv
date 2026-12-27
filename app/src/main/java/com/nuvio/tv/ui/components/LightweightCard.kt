@@ -130,7 +130,7 @@ fun LightweightCard(
                 }
                 .then(if (cinemaScale == null) Modifier else Modifier.graphicsLayer { scaleX = cinemaScale.value; scaleY = scaleX })
                 .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    if (glow != Glow.None && glowBlurRadiusPx > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                         CardGlowElement(shape, glowBlurRadiusPx, glowColor)
                     } else {
                         Modifier

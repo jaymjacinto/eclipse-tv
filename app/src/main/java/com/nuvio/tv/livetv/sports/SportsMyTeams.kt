@@ -63,10 +63,7 @@ import com.nuvio.tv.livetv.ui.formatClock
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import java.util.TimeZone
 
 /*
  * My Teams as rows, like a TV app's home: the next big game (with the video window beside it),
@@ -77,10 +74,14 @@ import java.util.Locale
 
 /** Days from today to [ms]: 0 today, 1 tomorrow, -1 yesterday. CornerBadge compares this, never the translated word. */
 internal fun dayDiff(ms: Long, now: Long): Int {
-    fun day(t: Long) = Calendar.getInstance().apply {
-        timeInMillis = t; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    return Math.round((day(ms) - day(now)) / 86_400_000.0).toInt()
+    val zone = TimeZone.getDefault()
+    return localDayDiff(ms, now, zone)
+}
+
+internal fun localDayDiff(ms: Long, now: Long, zone: TimeZone): Int {
+    // Apply each instant’s own UTC offset before flooring, even on 23/25-hour days.
+    fun day(t: Long) = Math.floorDiv(t + zone.getOffset(t), 86_400_000L)
+    return (day(ms) - day(now)).toInt()
 }
 
 /** "Today", "Tomorrow", "Yesterday", or "Sat 24 Oct". */
@@ -89,7 +90,7 @@ internal fun dayWord(context: Context, ms: Long, now: Long): String {
         0 -> context.getString(R.string.calendar_today)
         1 -> context.getString(R.string.calendar_tomorrow)
         -1 -> context.getString(R.string.calendar_yesterday)
-        else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(ms))
+        else -> com.nuvio.tv.livetv.ui.formatSportsDay(ms)
     }
 }
 
@@ -99,6 +100,15 @@ internal fun whenLabel(context: Context, ev: SportsEvent, now: Long, use24h: Boo
     GameState.POST -> (displayStatus(context, ev, hideScores)?.takeIf { it.length <= 6 } ?: context.getString(R.string.iptv_sports_status_final)) + " · " + dayWord(context, ev.startMs, now)
     GameState.OFF -> (displayStatus(context, ev) ?: context.getString(R.string.iptv_sports_postponed)) + " · " + dayWord(context, ev.startMs, now)
     GameState.PRE -> dayWord(context, ev.startMs, now) + if (ev.hasTime) " " + formatClock(ev.startMs, use24h) else ""
+}
+
+@Composable
+internal fun cardTime(ev: SportsEvent, now: Long, use24h: Boolean, hideScores: Boolean): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    return remember(context, locale, ev, now, use24h, hideScores) {
+        whenLabel(context, ev, now, use24h, hideScores)
+    }
 }
 
 /** The round or week from a game's subtitle ("Round 12", "Week 8"), and the rest (the ground). */
@@ -157,7 +167,8 @@ internal fun MyTeamsRows(
 ) {
     val playingId = playingKey?.let { key ->
         val games = remember(page) { page.heroes + page.rows.flatMap { it.events } }
-        playingEventId(key, games, matches, now)
+        val picked = SportsLaunch.pickedGame(key)
+        remember(key, games, matches, now, picked) { playingEventId(key, games, matches, now, picked) }
     }
     fun playing(ev: SportsEvent) = ev.id == playingId
     fun channelOf(ev: SportsEvent) = matches[ev.id]?.firstOrNull()?.channel?.name ?: ev.broadcasts.firstOrNull()
@@ -169,6 +180,9 @@ internal fun MyTeamsRows(
     val heroReq = requesterFor("hero")
     // The top half follows the card you're on: the big card shows the highlighted row game (the
     // next big game again when the highlight goes back up to it), the table beside it its league.
+    // A lazy row can be disposed while a vertical move is still animating.
+    // Keep the last game ID for each row on the page, outside the recycled content.
+    val lastOnRow = remember { HashMap<String, String>() }
     var previewId by remember { mutableStateOf<String?>(null) }
     val preview = previewId?.let { page.byId[it] }
     val shownEv: SportsEvent? = preview ?: hero
@@ -324,10 +338,9 @@ internal fun MyTeamsRows(
                                 color = SportsLook.Dim, size = 12.sp, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
                             )
                         } else {
-                            val state = rowState(row.key, row.startAt(now))
+                            val start = remember(row, now) { row.startAt(now) }
+                            val state = rowState(row.key, start)
                             val keyAt: (Int) -> String = { i -> "${row.key}|${row.events[i].id}" }
-                            // The card you left this row on, by game (not by position, which shifts).
-                            val lastOnRow = remember(row.key) { arrayOfNulls<String>(1) }
                             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides rowSpec) {
                                 LazyRow(
                                     state = state,
@@ -336,9 +349,9 @@ internal fun MyTeamsRows(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .focusRestorer {
-                                            val visible = state.layoutInfo.visibleItemsInfo.map { it.index }
-                                            val back = lastOnRow[0]?.let { id -> row.events.indexOfFirst { it.id == id } }?.takeIf { it >= 0 && it in visible }
-                                            val idx = back ?: row.startAt(now).takeIf { it in visible } ?: visible.firstOrNull()
+                                            val visible = state.layoutInfo.visibleItemsInfo
+                                            val back = lastOnRow[row.key]?.let { id -> visible.firstOrNull { it.key == id }?.index }
+                                            val idx = back ?: visible.firstOrNull { it.index == start }?.index ?: visible.firstOrNull()?.index
                                             idx?.let { requesterFor(keyAt(it)) } ?: FocusRequester.Default
                                         }
                                         .focusGroup(),
@@ -365,7 +378,7 @@ internal fun MyTeamsRows(
                                             modifier = Modifier
                                                 .focusRequester(requesterFor(key))
                                                 .onFocusChanged {
-                                                    if (it.isFocused) { lastOnRow[0] = ev.id; onFocusKey(key) }
+                                                    if (it.isFocused) { lastOnRow[row.key] = ev.id; onFocusKey(key) }
                                                     GameFocus.changed(focusOwner, ev, it.isFocused)
                                                 }
                                                 .steadyRowKeys(state, i, row.events.size) { j -> requesterFor(keyAt(j)) },
@@ -438,19 +451,20 @@ internal fun RowCard(
     var focused by remember { mutableStateOf(false) }
     // Moving focus still updates the highlight immediately. Only a card you stay on
     // updates the large preview and standings after both lists finish moving.
+    var settled by remember(ev.id, focused) { mutableStateOf(false) }
     if (focused) {
         LaunchedEffect(ev.id, columnState, rowState) {
             delay(ROW_PREVIEW_DELAY_MS)
             snapshotFlow { !columnState.isScrollInProgress && !rowState.isScrollInProgress }.first { it }
-            if (focused) onPreview()
+            if (focused) { settled = true; onPreview() }
         }
     }
     val accent = NuvioTheme.colors.Secondary
     val context = androidx.compose.ui.platform.LocalContext.current
     val league = SportsCatalog.league(ev.leagueId)
     val sport = league?.sport ?: Sport.OTHER
-    val sides = ev.ordered(sport)
-    val look = if (sides.size != 2) eventLook(ev, league) else null
+    val sides = remember(ev, sport) { ev.ordered(sport) }
+    val look = remember(ev, league) { if (sides.size != 2) eventLook(ev, league) else null }
     val premium = look?.premium == true
     val (round, place) = remember(ev.subtitle) { splitSubtitle(ev) }
     // The round or week in the language on screen, from the event's own number when the feed gave
@@ -480,7 +494,7 @@ internal fun RowCard(
             CornerBadge(ev, now, playing)
         }
         if (sides.size == 2) {
-            FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().height(58.dp), follows, focused = focused)
+            FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().height(58.dp), follows, focused = settled)
         } else if (look != null) {
             val c = bandColor(look.color)
             Box(
@@ -491,12 +505,12 @@ internal fun RowCard(
             ) {
                 Column {
                     look.label?.let { LiveText(it, color = if (premium) Color(0xFFFFCE54) else Color.White.copy(alpha = 0.7f), size = 7.sp, weight = FontWeight.Black) }
-                    LiveText(look.headline, color = look.text, size = 15.sp, weight = FontWeight.Black, maxLines = 1, marquee = focused)
+                    LiveText(look.headline, color = look.text, size = 15.sp, weight = FontWeight.Black, maxLines = 1, marquee = settled)
                 }
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            LiveText(whenLabel(context, ev, now, use24h, hideScores), color = Color.White, size = 9.sp, weight = FontWeight.Black)
+            LiveText(cardTime(ev, now, use24h, hideScores), color = Color.White, size = 9.sp, weight = FontWeight.Black)
             Box(Modifier.weight(1f)) {
                 (place ?: displayNote(context, ev))?.let { OneLine(" · $it", SportsLook.Dim, 9.sp) }
             }
