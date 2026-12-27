@@ -18,6 +18,9 @@ import okhttp3.OkHttpClient
 import com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactory
 import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.upstream.DefaultAllocator
+import com.nuvio.tv.ui.screens.player.PlayerLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -95,6 +98,10 @@ class LiveTvPlaybackController @Inject constructor(
     private val recovery=LiveRecovery()
     private var steadyJob:Job?=null
     private var played=false
+    private var addonActive=false
+    @Volatile private var segmentedAddon=false
+    private var previousBitrateLimit:Int?=null
+    private var suppressStepDownUntil=0L
     private var activeUrl:String?=null
     private var background=false
     var autoReconnect: Boolean = true
@@ -132,8 +139,18 @@ class LiveTvPlaybackController @Inject constructor(
 
     fun play(channel: LiveChannel, overrideUrl: String? = null, catchupTitle: String? = null) {
         if(overrideUrl==null && channel.url.startsWith(com.nuvio.tv.live.ADDON_REF)) {
-            if(addonRequest?.key==channel.key && _state.value.error==null &&
-                (resolving?.isActive==true || _state.value.isPlaying))return
+            // The second OK opens full screen. Preserve a partially loaded source
+            // (including an active backup) instead of stopping and resolving again.
+            val state = _state.value
+            val player = _player
+            if (AddonPlaybackPolicy.keepTune(
+                    addonRequest?.key == channel.key && addonRequest?.url == channel.url,
+                    state.error != null, resolving?.isActive == true,
+                    state.isBuffering || player?.playbackState == Player.STATE_BUFFERING,
+                    state.isPlaying, player?.playbackState == Player.STATE_READY)) {
+                if (!background && player != null && !player.playWhenReady && activeUrl != null) player.play()
+                return
+            }
             stop()
             addonRequest=channel
             currentChannel=channel
@@ -179,7 +196,35 @@ class LiveTvPlaybackController @Inject constructor(
         p.playWhenReady = !background
     }
 
+    private fun restoreBitrate() {
+        val original = previousBitrateLimit ?: return
+        previousBitrateLimit = null
+        val player = _player ?: return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setMaxVideoBitrate(original).build()
+    }
+
+    private fun reduceBitrate(player: ExoPlayer) {
+        if (!segmentedAddon || tileMode) return
+        val params = player.trackSelectionParameters
+        if (params.forceHighestSupportedBitrate || params.forceLowestBitrate) return
+        val group = player.currentTracks.groups.firstOrNull {
+            it.type == C.TRACK_TYPE_VIDEO && it.isSelected && it.isAdaptiveSupported
+        } ?: return
+        val current = player.videoFormat?.bitrate ?: return
+        val rates = (0 until group.length).filter { group.isTrackSupported(it) }
+            .map { group.getTrackFormat(it).bitrate }
+        val lower = AddonPlaybackPolicy.lowerRate(current, params.maxVideoBitrate,
+            params.minVideoBitrate, rates) ?: return
+        if (previousBitrateLimit == null) previousBitrateLimit = params.maxVideoBitrate
+        player.trackSelectionParameters = params.buildUpon().setMaxVideoBitrate(lower).build()
+    }
+
     private fun clearAddon() {
+        addonActive=false
+        segmentedAddon=false
+        suppressStepDownUntil=0L
+        restoreBitrate()
         resolving?.cancel()
         resolving=null
         addonRequest=null
@@ -246,6 +291,7 @@ class LiveTvPlaybackController @Inject constructor(
 
     fun seekBy(ms: Long) {
         val p = _player ?: return
+        suppressStepDownUntil=android.os.SystemClock.elapsedRealtime()+5_000L
         p.seekTo((p.currentPosition + ms).coerceAtLeast(0))
     }
 
@@ -289,13 +335,18 @@ class LiveTvPlaybackController @Inject constructor(
         val renderers = DefaultRenderersFactory(context)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
-        val loadControl = DefaultLoadControl.Builder()
-            .apply {
-                if(tileMode) setBufferDurationsMs(8000, 16000, 1000, 2500).setTargetBufferBytes(12 * 1024 * 1024)
-                else setBufferDurationsMs(25_000, 48_000, 1_250, 4_500)
-            }
-            .setPrioritizeTimeOverSizeThresholds(false)
-            .build()
+        val loadControl = if (tileMode) DefaultLoadControl.Builder()
+            .setBufferDurationsMs(8000, 16000, 1000, 2500)
+            .setTargetBufferBytes(12 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false).build()
+        else object : DefaultLoadControl(
+            DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
+            25_000, 48_000, 1_250, 4_500, C.LENGTH_UNSET, false, 0, false
+        ) {
+            override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean =
+                AddonPlaybackPolicy.fastStart(segmentedAddon, parameters.rebuffering,
+                    parameters.bufferedDurationUs) || super.shouldStartPlayback(parameters)
+        }
         return ExoPlayer.Builder(context, renderers)
             .setLoadControl(loadControl)
             .setLivePlaybackSpeedControl(DefaultLivePlaybackSpeedControl.Builder()
@@ -318,12 +369,29 @@ class LiveTvPlaybackController @Inject constructor(
         if(background)return
         val url=activeUrl
         stallJob=scope.launch {
-            val switchFeed=played && autoReconnect && _state.value.catchupTitle==null &&
-                currentChannel?.alternates?.isNotEmpty()==true &&
-                recovery.stalled(android.os.SystemClock.elapsedRealtime())
-            delay(if(switchFeed)3500L else 20_000L)
             val player=_player ?: return@launch
-            if(!background && activeUrl==url && player.playbackState==Player.STATE_BUFFERING && player.playWhenReady){
+            val start=android.os.SystemClock.elapsedRealtime()
+            val live=_state.value.catchupTitle==null
+            val backup=live && autoReconnect && currentChannel?.alternates?.any { it.first !in tried }==true
+            val interrupted=played && live && start >= suppressStepDownUntil
+            val repeated=interrupted && (addonActive || backup) && recovery.stalled(start)
+            fun stillWaiting() = !background && _player===player && activeUrl==url &&
+                player.playbackState==Player.STATE_BUFFERING && player.playWhenReady
+            if (addonActive) {
+                val watch = AddonBufferWatch(start, player.totalBufferedDuration, backup, repeated)
+                var adjusted = false
+                while (true) {
+                    delay(500L)
+                    if (!stillWaiting()) return@launch
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (watch.stalled(now, player.totalBufferedDuration)) break
+                    if (interrupted && !adjusted && now-start >= (if(repeated) 1000L else 2000L)) {
+                        adjusted = true
+                        reduceBitrate(player)
+                    }
+                }
+            } else delay(if(backup && repeated)3500L else 20_000L)
+            if (stillWaiting()) {
                 player.stop()
                 scheduleReconnect("Stream stalled")
             }
@@ -349,7 +417,15 @@ class LiveTvPlaybackController @Inject constructor(
             steadyJob?.cancel()
             if(isPlaying){
                 played=true
-                steadyJob=scope.launch { delay(45_000); recovery.reset(); tried.clear();activeUrl?.let {tried.add(it)} }
+                steadyJob=scope.launch {
+                    delay(45_000)
+                    recovery.reset()
+                    refreshedAddon=false
+                    tried.clear()
+                    activeUrl?.let { tried.add(it) }
+                    addonRequest?.let { tried.add(it.url) }
+                    restoreBitrate()
+                }
             }
         }
 
@@ -411,13 +487,15 @@ class LiveTvPlaybackController @Inject constructor(
         }
         if(background)return
         reconnectJob = scope.launch {
-            delay(recovery.delayMs(attempt))
+            val backup = addonActive && currentChannel?.alternates?.any { it.first !in tried } == true
+            delay(AddonPlaybackPolicy.retryWait(attempt,backup,recovery.delayMs(attempt)))
             if(background || !autoReconnect)return@launch
             val ch = currentChannel ?: return@launch
             val url = currentUrl ?: return@launch
             val p = _player ?: return@launch
             val live=_state.value.catchupTitle==null
             val request=addonRequest
+            restoreBitrate()
             if (live && request!=null && !refreshedAddon && ch.alternates.none { it.first !in tried }) {
                 refreshedAddon=true
                 val fresh=try {
@@ -483,7 +561,10 @@ class LiveTvPlaybackController @Inject constructor(
         val forceHls=if(addon && !url.substringBefore('?').endsWith(".mpd",true))
             com.nuvio.tv.live.addonHls(url,url in channel?.addonHlsUrls.orEmpty()) xor (url in switchedFormat)
             else null
-        return sourceFactory(headers,if(addon) url else null).createMediaSource(buildMediaItem(url,isLive,forceHls))
+        addonActive = addon
+        segmentedAddon = addon && (forceHls == true || url.substringBefore('?').endsWith(".mpd",true))
+        return sourceFactory(headers,if(addon) url else null)
+            .createMediaSource(buildMediaItem(url,isLive,forceHls,segmentedAddon))
     }
 
     private fun sourceFactory(headers:Map<String,String>, addonUrl:String?=null):DefaultMediaSourceFactory {
@@ -499,7 +580,11 @@ class LiveTvPlaybackController @Inject constructor(
             OkHttpDataSource.Factory(transport)
                 .setUserAgent(agent)
                 .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent",true) })
-        )
+        ).apply {
+            // Match catalog playback: exclude a broken rendition when possible
+            // and return expired link errors to the add-on resolver promptly.
+            if (addon) setLoadErrorHandlingPolicy(PlayerLoadErrorHandlingPolicy())
+        }
     }
 
     // Metadata only. A single short-lived request at a time, never a second decoder.
@@ -535,7 +620,8 @@ class LiveTvPlaybackController @Inject constructor(
         (if(f.height>0)"${f.height}p" else "Available")+
             (if(f.frameRate>0)" · ${kotlin.math.round(f.frameRate).toInt()} fps" else "")
 
-    private fun buildMediaItem(url: String, isLive: Boolean, forceHls:Boolean?=null): MediaItem {
+    private fun buildMediaItem(url: String, isLive: Boolean, forceHls:Boolean?=null,
+                               segmented:Boolean=false): MediaItem {
         val builder = MediaItem.Builder().setUri(Uri.parse(url))
         val lower = url.lowercase().substringBefore('?')
         when {
@@ -547,7 +633,13 @@ class LiveTvPlaybackController @Inject constructor(
         }
         if (isLive) {
             builder.setLiveConfiguration(
-                MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(14_000).build()
+                MediaItem.LiveConfiguration.Builder().apply {
+                    // Leave more headroom for delayed segments without waiting for
+                    // that much buffered video before the first frame.
+                    if (segmented && !tileMode) setTargetOffsetMs(16_000)
+                        .setMinPlaybackSpeed(0.98f).setMaxPlaybackSpeed(1.0f)
+                    else setTargetOffsetMs(14_000)
+                }.build()
             )
         }
         return builder.build()
@@ -556,6 +648,7 @@ class LiveTvPlaybackController @Inject constructor(
     fun close() { scope.cancel(); release() }
 
     private fun release() {
+        previousBitrateLimit=null
         clearAddon()
         steadyJob?.cancel()
         stallJob?.cancel()

@@ -15,7 +15,11 @@ import kotlinx.coroutines.sync.withPermit
 // Opaque, stable channel references. Never store expiring media links, provider
 // configuration or request headers in the guide or in favorites.
 internal const val ADDON_REF="eclipse-addon:"
-internal class TvBinding(val addon:Addon,val type:String,val id:String,val row:Stream,val defaultVideo:String?=null)
+internal class TvBinding(val addon:Addon,val type:String,val id:String,val row:Stream,val defaultVideo:String?=null) {
+    // Remember only the working metadata ID for this catalog instance. Always get
+    // fresh media URLs and headers, even if the user returns to the same channel.
+    @Volatile var preferVideoId = false
+}
 internal class TvCatalogResult(val entries:List<TvBinding>,val failures:Int)
 internal fun Addon.isPengu():Boolean = id.equals("com.penguplay",true) ||
     (baseUrl.contains("pengu.uk",true) && baseUrl.toHttpUrlOrNull()?.host?.let { it=="pengu.uk" || it.endsWith(".pengu.uk") }==true)
@@ -123,7 +127,9 @@ internal object LiveAddons {
     }
     suspend fun resolve(api:AddonApi,binding:TvBinding,ch:LiveChannel):LiveChannel?=withContext(Dispatchers.IO) {
         if(ch.url!=binding.row.url)return@withContext null
-        for(id in listOfNotNull(binding.id,binding.defaultVideo).distinct()) {
+        val ids=listOfNotNull(binding.id,binding.defaultVideo).distinct()
+        for(id in if(binding.preferVideoId) ids.asReversed() else ids) {
+            ensureActive()
             val response=api.getStreams(endpoint(binding.addon,"stream",binding.type,id))
             if(!response.isSuccessful) {
                 response.errorBody()?.close()
@@ -133,6 +139,7 @@ internal object LiveAddons {
             val links=response.body()?.streams.orEmpty().filterNotNull().mapNotNull(::addonLink)
                 .distinctBy { it.url }.take(8)
             val first=links.firstOrNull() ?: continue
+            binding.preferVideoId = id != binding.id
             return@withContext ch.copy(url=first.url,headers=first.headers,
                 alternates=links.drop(1).map { it.url to it.headers },
                 addonHlsUrls=links.filter { it.hls }.map { it.url }.toSet())

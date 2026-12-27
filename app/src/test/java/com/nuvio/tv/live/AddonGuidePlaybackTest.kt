@@ -106,6 +106,10 @@ class AddonGuidePlaybackTest {
         assertNotNull(LiveAddons.resolve(api,binding,ch))
         assertTrue(api.calls.last().contains("alternate%3A123"))
         assertEquals(2,api.calls.count { "/stream/" in it })
+        // Re-tuning should issue a single fresh request using the ID that worked.
+        assertNotNull(LiveAddons.resolve(api,binding,ch))
+        assertTrue(api.calls.last().contains("alternate%3A123"))
+        assertEquals(3,api.calls.count { "/stream/" in it })
     }
     @Test fun mediaHintsDoNotOverrideKnownTsAndDashPaths() {
         assertTrue(addonHls("https://example.invalid/live?format=hls",false))

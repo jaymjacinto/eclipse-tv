@@ -1,11 +1,15 @@
 package com.nuvio.tv.livetv.player
 
 import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.core.network.PlaybackSocketFactory
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import java.util.concurrent.TimeUnit
 
+// OkHttp includes the DNS and socket factory instances in its connection identity.
+// Share only transport configuration. Per-stream headers stay on their own requests.
+private val addonDns = IPv4FirstDns()
 private val mediaHeaders = setOf("host", "connection", "user-agent", "accept", "accept-encoding",
     "accept-language", "range", "if-range", "if-none-match", "if-modified-since", "cache-control")
 
@@ -14,9 +18,10 @@ private val mediaHeaders = setOf("host", "connection", "user-agent", "accept", "
 internal fun addonTransport(base: OkHttpClient, stream: String? = null): OkHttpClient {
     val origin = stream?.toHttpUrlOrNull()
     return base.newBuilder()
-        .dns(IPv4FirstDns())
+        .dns(addonDns)
+        .socketFactory(PlaybackSocketFactory)
         .protocols(listOf(Protocol.HTTP_1_1))
-        .connectTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)

@@ -13,6 +13,27 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.*
 
 class AddonTransportTest {
+    @Test fun pooledConnectionsCanBeReusedAcrossChannelChanges() {
+        val server=MockWebServer()
+        server.start(InetAddress.getByName("127.0.0.1"),0)
+        val base=OkHttpClient()
+        try {
+            for (i in 0..1) {
+                server.enqueue(MockResponse().setBody("segment"))
+                val url=server.url("/channel/$i").toString()
+                val client=addonTransport(base,url)
+                val req=Request.Builder().url(url).header("Authorization","Bearer test$i").build()
+                client.newCall(req).execute().use { assertEquals("segment",it.body.string()) }
+                val received=server.takeRequest()
+                assertEquals(i,received.sequenceNumber)
+                assertEquals("Bearer test$i",received.getHeader("Authorization"))
+            }
+        } finally {
+            base.connectionPool.evictAll()
+            server.shutdown()
+        }
+    }
+
     @Test fun crossProtocolRedirectsPreserveMediaButIsolateCredentials() {
         // Real TLS on loopback. Trust only the ephemeral server certificate for this client.
         val dir=java.nio.file.Files.createTempDirectory("guide-test").toFile()

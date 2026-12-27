@@ -355,10 +355,12 @@ internal fun LiveTvGuideScreen(
     }
 
     val focusedChannel = channels.getOrNull(row)
+    // Cancel visible-row metadata lookups while tuning or recovering video.
+    // Give the first segments a head start before resuming background work.
     LaunchedEffect(focusedChannel?.url, sidebarExpanded, liveStore.addonLoading, liveStore,
-        ui.selectedGroupId, now/120000L) {
-        if(!sidebarExpanded && !liveStore.addonLoading && liveStore.addonCount>0) {
-            delay(400)
+        ui.selectedGroupId, now/120000L, playback.isBuffering, playback.channelKey) {
+        if(!playback.isBuffering && !sidebarExpanded && !liveStore.addonLoading && liveStore.addonCount>0) {
+            delay(if (playback.channelKey == null) 400L else 2500L)
             val visible=listState.layoutInfo.visibleItemsInfo.map { it.index }
             val priority=listOf(row)+visible.sortedBy { kotlin.math.abs(it-row) }
             liveStore.checkVisibleGuide(priority.distinct().mapNotNull { channels.getOrNull(it)?.url })
