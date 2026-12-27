@@ -15,6 +15,12 @@ This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](http
 5. If **Keep both lists** appears, the first sync would remove local playlists. **Combine lists** keeps the two sets, including any playlists previously removed elsewhere. Cancel leaves them unchanged.
 6. If a service, sign-in, safety copy or storage check fails, keep the working installation. Share only the exact status text. Never send URLs, sign-ins or keys.
 
+### Pairing error with no Repair button
+
+Check **Settings → Live TV → Sources → Playlists** in Preview 26. An empty installation cannot replace the account list. The verified times for profile preferences are independent of playlist recovery. An old pairing error can occur before any request to the recovery service.
+
+If you cleared the app’s data or uninstalled it, first look for a working copy on another installation. If none remains, use **Add a source** in Preview 26 to save the complete list again, including any separate guides. Confirm playback, then choose **Eclipse Sync → Check now**. If repair appears, follow step 4 above. If the status already says **Ready for sign-in**, skip repair. Leave Preview 25 empty until you can use it to confirm automatic restoration on the same account.
+
 ### What the earlier messages meant
 
 In the distributed Preview 23 APK, the recovery service address was blank. Preview 24 and 25 had the address but ran in the separate `test24` sandbox. Neither could use Preview 23’s private copy to establish or repair the account backup. A missing service address alone would show “Account recovery unavailable” on a first upload with no record. The old “Sync pending” and “Couldn’t open this backup” messages covered multiple failures.

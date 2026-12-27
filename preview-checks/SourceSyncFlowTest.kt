@@ -164,6 +164,17 @@ class SourceSyncFlowTest {
     }
 
     @Test fun repairNeedsWorkingPlaylistsMatchingRevisionAndVerifiedArchive() {
+        val broken=Json.parseToJsonElement("""{"format":1,"payload":"-"}""").jsonObject
+        checkRepair(broken,SourceIssue.PAYLOAD)
+    }
+
+    @Test fun readdingPlaylistsAfterAResetRestoresRepairForInvalidPairing() {
+        val sealed=AccountSources.seal("recovery-test",AccountSources.generate(),saved)
+        val broken=JsonObject(sealed + ("delivery" to Json.parseToJsonElement("[{}]")))
+        checkRepair(broken,SourceIssue.MAILBOX,resetAfterRejection=true)
+    }
+
+    private fun checkRepair(broken:JsonObject,issue:SourceIssue,resetAfterRejection:Boolean=false) {
         Dispatchers.setMain(Dispatchers.Unconfined)
         val stores=mutableListOf<LiveStore>()
         try {
@@ -176,7 +187,6 @@ class SourceSyncFlowTest {
                     return store
                 }
                 val cloud=mockk<EclipseCloud>()
-                val broken=Json.parseToJsonElement("""{"format":1,"payload":"-"}""").jsonObject
                 var remote=SupabaseProfileSettingsBlob(1,broken,"one")
                 var backup:JsonObject?=null
                 var archiveBlocked=true
@@ -210,13 +220,14 @@ class SourceSyncFlowTest {
                 }
                 val other=open(Storage(emptyList()))
                 other.syncSources(cloud)
-                assertEquals(SourceIssue.PAYLOAD.note,other.sourceMessage)
+                assertEquals(issue.note,other.sourceMessage)
                 assertNull(other.sourceReview)
-                val storage=Storage(saved)
-                val working=open(storage)
+                var storage=Storage(saved)
+                var working=open(storage)
                 working.syncSources(cloud)
                 assertEquals(saved,working.sources)
-                assertEquals(SourceIssue.PAYLOAD.note,working.sourceMessage)
+                assertEquals(issue.note,working.sourceMessage)
+                coVerify(exactly=0){cloud.sourceVault(any(),any(),any())}
                 val stale=working.sourceReview!!
                 working.requestSources()
                 working.syncSources(cloud)
@@ -230,9 +241,29 @@ class SourceSyncFlowTest {
                 outage=true
                 working.syncSources(cloud,working.sourceReview!!)
                 assertEquals(SourceIssue.REJECTED.note,working.sourceMessage)
+                assertEquals(saved,working.sources)
                 assertNull(backup)
                 assertEquals(0,writes)
                 outage=false
+                if(resetAfterRejection) {
+                    // A rejected repair leaves the list intact. A fresh install starts empty.
+                    working.close()
+                    assertEquals(saved,open(storage).sources)
+                    storage=Storage(emptyList())
+                    working=open(storage)
+                    working.requestSources()
+                    working.syncSources(cloud)
+                    assertEquals(issue.note,working.sourceMessage)
+                    assertNull(working.sourceReview)
+                    assertEquals(0,writes)
+                    assertNull(backup)
+                    working.replace(saved)!!.join()
+                    working.syncSources(cloud)
+                    assertEquals(saved,working.sourceReview!!.local.local)
+                    assertEquals(0,writes)
+                    working.close()
+                    working=open(storage)
+                }
                 working.syncSources(cloud)
                 working.syncSources(cloud,working.sourceReview!!)
                 assertEquals(SourceIssue.ARCHIVE.note,working.sourceMessage)
