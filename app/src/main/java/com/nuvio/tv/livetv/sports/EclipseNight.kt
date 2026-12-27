@@ -1,0 +1,126 @@
+package com.nuvio.tv.livetv.sports
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import com.nuvio.tv.livetv.ui.LiveText
+import com.nuvio.tv.ui.theme.NuvioTheme
+
+/** Eclipse sports background. Cache the brushes and keep the light outside the reading area. */
+@Composable
+internal fun Modifier.nightField(): Modifier {
+    val accent = NuvioTheme.colors.Secondary
+    return clipToBounds().drawWithCache {
+        val center = Offset(size.width * .87f, -size.height * .47f)
+        val r = size.minDimension * .93f
+        val sky = Brush.verticalGradient(listOf(Color(0xff11172a), Color(0xff080c17), Color(0xff070914)))
+        val glow = Brush.radialGradient(listOf(accent.copy(.22f), Color.Transparent), center, r * 1.52f)
+        onDrawBehind {
+            drawRect(sky)
+            drawRect(glow)
+            drawCircle(accent.copy(.085f), r, center, style = Stroke(1.dp.toPx()))
+            drawCircle(accent.copy(.04f), r + 8.dp.toPx(), center, style = Stroke(3.dp.toPx()))
+        }
+    }
+}
+
+@Composable
+internal fun NightHeading(title: String, detail: String? = null) {
+    val tint = NuvioTheme.colors.Secondary
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(23.dp)) {
+            drawArc(tint, 45f, 270f, false, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(Color.White, 2.dp.toPx(), Offset(size.width * .91f, size.height * .46f))
+        }
+        Spacer(Modifier.width(11.dp))
+        LiveText(title, Modifier.weight(1f), Color.White, 21.sp, FontWeight.ExtraBold)
+        if (detail != null) LiveText(detail, color = tint, size = 13.sp, weight = FontWeight.Bold)
+    }
+}
+
+/** A mirrored matchup reads in the same order on Schedule, Following and the game page. */
+@Composable
+internal fun FaceOff(
+    ev: SportsEvent, sides: List<Side>, sport: Sport, hide: Boolean, modifier: Modifier,
+    follows: SportsFollows? = null, large: Boolean = false, onTeam: ((Side) -> Unit)? = null,
+    preGame: Map<String, PreGameTeam>? = null, focused: Boolean = false
+) {
+    val tint = NuvioTheme.colors.Secondary
+    val scores = ev.hasScore && !hide
+    val longest = if (scores) sides.maxOf { it.score.orEmpty().length } else 0
+    val digits = when {
+        longest > 4 -> if (large) 18.sp else 14.sp
+        large -> if (longest > 2) 27.sp else 34.sp
+        else -> if (longest > 2) 18.sp else 22.sp
+    }
+    Row(modifier.background(Brush.horizontalGradient(listOf(
+        teamColor(sides.first().team).copy(if (large) .29f else .14f),
+        Color.Transparent, teamColor(sides.last().team).copy(if (large) .29f else .14f)
+    ))), verticalAlignment = Alignment.CenterVertically) {
+        sides.forEachIndexed { i, side ->
+            if (i == 1) {
+                Row(Modifier.widthIn(max = if (large) 150.dp else 108.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    if (scores) {
+                        ScoreLabel(ev.id, sides[0].score.orEmpty(), false, digits, sides[0].team.id)
+                        LiveText("–", color = SportsLook.Dim, size = digits)
+                        ScoreLabel(ev.id, side.score.orEmpty(), false, digits, side.team.id)
+                    } else LiveText("VS", Modifier.padding(horizontal = 9.dp), tint, if (large) 19.sp else 13.sp, FontWeight.Black)
+                }
+            }
+            val team = side.team
+            val mine = follows?.followsTeam(ev.leagueId, team.id) == true
+            val pick = if (onTeam != null) Modifier.teamSelectable { onTeam(side) } else Modifier
+            Column(Modifier.weight(1f).fillMaxHeight().then(pick).padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TeamLogo(team, if (large) 42.dp else 28.dp)
+                    if (side.onOffense && ev.state == GameState.LIVE && !hide) OffensiveMarker(sport, side, 13.sp)
+                }
+                LiveText((if (mine) "★ " else "") + side.rankedName(), color = Color.White,
+                    size = if (large) 17.sp else 14.sp, weight = FontWeight.ExtraBold,
+                    align = TextAlign.Center, marquee = focused)
+                if (large && !hide) {
+                    val stats = preGame?.get(team.id)
+                    if (stats != null) PreGameTeamStats(stats, false)
+                    else side.record?.let { LiveText(it, color = SportsLook.Dim, size = 11.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FixtureBody(ev: SportsEvent, follows: SportsFollows, now: Long, use24h: Boolean,
+                         hide: Boolean, playing: Boolean, channel: String?, focused: Boolean) {
+    val league = SportsCatalog.league(ev.leagueId)
+    val sport = league?.sport ?: Sport.OTHER
+    val sides = ev.ordered(sport)
+    val accent = NuvioTheme.colors.Secondary
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().height(29.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            EventMark(ev, league, 16.dp)
+            LiveText(league?.short.orEmpty(), color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold)
+            if (playing) PlayingBadge()
+            if (follows.reminders.any { it.eventId == ev.id }) LiveText("🔔", size = 11.sp)
+            LiveText(channel.orEmpty(), Modifier.weight(1f), SportsLook.Dim, 11.sp, marquee = focused)
+            if (ev.state == GameState.LIVE) LiveText("● LIVE", color = SportsLook.Live, size = 11.sp, weight = FontWeight.Black)
+            LiveText(whenLabel(LocalContext.current, ev, now, use24h, hide), color = accent,
+                size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.widthIn(max = 134.dp))
+        }
+        if (sides.size == 2) FaceOff(ev, sides, sport, hide, Modifier.fillMaxWidth().weight(1f), follows, focused = focused)
+        else EventBand(ev, league, sport, Modifier.fillMaxSize(), scroll = focused)
+    }
+}

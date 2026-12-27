@@ -171,8 +171,8 @@ private fun StripCard(ev: SportsEvent, open: Boolean, hideScores: Boolean, use24
     val showScore = ev.hasScore && !hideScores && ev.state != GameState.PRE
     Column(
         modifier
-            .width(164.dp)
-            .height(50.dp)
+            .width(177.dp)
+            .height(48.dp).sportsPulse(focused)
             .clip(shape)
             .background(if (open) accent.copy(alpha = 0.16f) else SportsLook.Card)
             .border(
@@ -223,11 +223,11 @@ private fun teamShort(t: TeamInfo): String = t.abbr.takeIf { it.isNotBlank() && 
 @Composable
 internal fun GameTabButton(text: String, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(7.dp)
     LiveText(
         text,
         modifier = modifier
-            .height(SportsSpace.Control)
+            .height(SportsSpace.Control).sportsPulse(focused)
             .clip(shape)
             .background(
                 when {

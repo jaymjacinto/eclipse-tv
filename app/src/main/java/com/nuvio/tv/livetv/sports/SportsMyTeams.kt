@@ -115,7 +115,7 @@ private fun splitSubtitle(ev: SportsEvent): Pair<String?, String?> {
 private val ROW_TOP_INSET = 33.dp
 
 /** The top half of My Sports: the big card (or the video window) and the table beside it. */
-private val TOP_HEIGHT = 186.dp
+private val TOP_HEIGHT = 172.dp
 internal const val ROW_PREVIEW_DELAY_MS = 160L
 
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
@@ -236,11 +236,11 @@ internal fun MyTeamsRows(
     }
 
     // Stops above the hint line at the bottom, so it never sits over a row.
-    Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 20.dp, bottom = SportsSpace.Bottom)) {
+    Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 10.dp, bottom = SportsSpace.Bottom)) {
         header()
         // 12dp under the top bar, the same as every Sports page (the bar keeps 2dp of its own).
         Spacer(Modifier.height(SportsSpace.RowGap + SportsSpace.RowPad))
-        Row(Modifier.fillMaxWidth().height(TOP_HEIGHT)) {
+        Row(Modifier.fillMaxWidth().height(TOP_HEIGHT).background(SportsLook.Card.copy(.64f), SportsLook.Shape)) {
             if (loading) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     com.nuvio.tv.livetv.ui.LoadingSpinner()
@@ -276,7 +276,7 @@ internal fun MyTeamsRows(
                     channel = channelOf(shownEv),
                     playing = playing(shownEv),
                     reminded = follows.reminders.any { it.eventId == shownEv.id },
-                    modifier = Modifier.weight(1.25f).fillMaxHeight().focusRequester(heroReq)
+                    modifier = Modifier.weight(1.42f).fillMaxHeight().focusRequester(heroReq)
                         .onFocusChanged { heroFocused = it.isFocused; if (it.isFocused) { previewId = null; onFocusKey("hero") } },
                     // Round and round: past the last game back to the first (and left from the first to the last).
                     onStep = { d -> heroIndex = Math.floorMod(heroAt + d, heroes.size) },
@@ -305,10 +305,6 @@ internal fun MyTeamsRows(
                     )
                     Spacer(Modifier.height(10.dp))
                     SportsAction(stringResource(R.string.iptv_sports_follow_teams_leagues_action), modifier = Modifier.focusRequester(heroReq), onClick = onPick)
-                }
-                if (videoOn) {
-                    Spacer(Modifier.width(16.dp))
-                    videoSlot(Modifier.fillMaxHeight().aspectRatio(16f / 9f))
                 }
             }
         }
@@ -466,8 +462,8 @@ internal fun RowCard(
     }
     Column(
         modifier
-            .width(222.dp)
-            .height(96.dp)
+            .width(254.dp)
+            .height(106.dp)
             .sportsFrame(focused, premium, accent, radius = 12.dp)
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(
@@ -484,22 +480,7 @@ internal fun RowCard(
             CornerBadge(ev, now, playing)
         }
         if (sides.size == 2) {
-            val showScore = ev.hasScore && !hideScores
-            val lead = if (showScore) sides.maxByOrNull { it.score?.toDoubleOrNull() ?: 0.0 } else null
-            val tied = showScore && sides[0].score == sides[1].score
-            sides.forEach { side ->
-                TeamBand(
-                    eventId = ev.id,
-                    side = side,
-                    showScore = showScore,
-                    dim = showScore && !tied && side != lead,
-                    followed = follows.followsTeam(ev.leagueId, side.team.id),
-                    modifier = Modifier.height(24.dp),
-                    logo = 18.dp, name = 11.sp, score = 14.sp, extra = null,
-                    offenseSport = sport.takeIf { ev.state == GameState.LIVE && !hideScores },
-                    inlineRecord = sport == Sport.AMERICAN_FOOTBALL && !hideScores
-                )
-            }
+            FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().height(58.dp), follows, focused = focused)
         } else if (look != null) {
             val c = bandColor(look.color)
             Box(
@@ -519,7 +500,7 @@ internal fun RowCard(
             Box(Modifier.weight(1f)) {
                 (place ?: displayNote(context, ev))?.let { OneLine(" · $it", SportsLook.Dim, 9.sp) }
             }
-            channel?.let {
+            if (!hideScores) channel?.let {
                 LiveText(
                     it,
                     modifier = Modifier.widthIn(max = 72.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 5.dp, vertical = 1.dp),
@@ -584,7 +565,6 @@ internal fun HeroCard(
     val sport = league?.sport ?: Sport.OTHER
     val sides = ev.ordered(sport)
     val mine = sides.firstOrNull { follows.followsTeam(ev.leagueId, it.team.id) }
-    val look = if (sides.size != 2) eventLook(ev, league) else null
     val label = when {
         ev.state == GameState.LIVE -> stringResource(R.string.iptv_sports_hero_live_now)
         ev.state == GameState.POST -> stringResource(R.string.iptv_sports_final_on_day, dayWord(context, ev.startMs, now).uppercase())
@@ -618,48 +598,33 @@ internal fun HeroCard(
                 onLongClick = onLongClick
             )
     ) {
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(
-            Color(0xff101322), accent.copy(alpha = .17f), Color.Black.copy(alpha = .30f)))))
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LiveText(label, Modifier.weight(1f, fill = false),
-                    color = if (ev.state == GameState.LIVE) Color(0xffff8999) else accent,
-                    size = 11.sp, weight = FontWeight.Black)
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(33.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                EventMark(ev, league, 19.dp)
+                Spacer(Modifier.width(7.dp))
+                LiveText(label, Modifier.weight(1f),
+                    color = if (ev.state == GameState.LIVE) SportsLook.Live else accent,
+                    size = 12.sp, weight = FontWeight.Black)
                 if (playing) PlayingBadge()
                 if (reminded) LiveText("  🔔", size = 11.sp)
-                Spacer(Modifier.weight(1f))
-                if (count > 1) LiveText("◀   ${index+1} / $count   ▶", color = Color.White,
-                    size = 11.sp, weight = FontWeight.Bold)
+                if (count > 1) LiveText("    ◀    ${index+1} / $count    ▶", color = Color.White,
+                    size = 12.sp, weight = FontWeight.Bold)
             }
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).padding(end = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (sides.size == 2) {
-                        sides.forEach { side ->
-                            Row(Modifier.fillMaxWidth().height(43.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.width(3.dp).height(29.dp).background(teamColor(side.team), RoundedCornerShape(50)))
-                                Spacer(Modifier.width(9.dp))
-                                TeamLogo(side.team, 37.dp)
-                                Spacer(Modifier.width(10.dp))
-                                HeroTeamName(side, sport, ev.state == GameState.LIVE, hideScores, Alignment.Start, Modifier.weight(1f))
-                                if (ev.hasScore && !hideScores)
-                                    ScoreLabel(ev.id, side.score.orEmpty(), false, 25.sp, teamId = side.team.id)
-                            }
-                        }
-                    } else if (look != null) {
-                        look.label?.let { LiveText(it, color = accent, size = 11.sp, weight = FontWeight.Bold) }
-                        LiveText(look.headline, color = Color.White, size = 23.sp, weight = FontWeight.Black, maxLines = 2, marquee = focused)
-                    }
-                }
-                Box(Modifier.width(1.dp).height(83.dp).background(Color.White.copy(.15f)))
-                Column(Modifier.width(132.dp).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EventMark(ev, league, 23.dp)
-                    LiveText(whenLabel(context, ev, now, use24h, hideScores), color = Color.White,
-                        size = 14.sp, weight = FontWeight.Bold, maxLines = 2)
-                    channel?.let { LiveText(it, color = accent, size = 12.sp, weight = FontWeight.Bold, marquee = focused) }
+            if (sides.size == 2) {
+                FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().weight(1f), follows,
+                    large = true, focused = focused)
+            } else EventBand(ev, league, sport, Modifier.fillMaxWidth().weight(1f), big = true, scroll = focused)
+            Row(Modifier.fillMaxWidth().height(35.dp).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LiveText(whenLabel(context, ev, now, use24h, hideScores), color = Color.White,
+                    size = 13.sp, weight = FontWeight.Bold)
+                OneLine(listOfNotNull(league?.name, roundText, place).joinToString("  ·  "),
+                    SportsLook.Dim, 11.sp, FontWeight.Medium, Modifier.weight(1f))
+                if (!hideScores) channel?.let {
+                    LiveText(it, Modifier.widthIn(max = 128.dp), accent, 12.sp, FontWeight.Bold, marquee = focused)
                 }
             }
-            OneLine(listOfNotNull(league?.name, roundText, place).joinToString("  ·  "),
-                Color.White.copy(.78f), 12.sp, FontWeight.SemiBold, Modifier.fillMaxWidth())
         }
     }
 }

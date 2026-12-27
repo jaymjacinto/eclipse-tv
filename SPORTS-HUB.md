@@ -1,6 +1,12 @@
-# Eclipse Sports Hub preview 18 · Live TV playback test
+# Eclipse Sports Hub preview 19 · Sports redesign
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Sports on TV
+
+Use the icon bar to open Schedule, Following, Standings or Networks. The active page keeps a tinted background while the remote highlight moves. More opens recent channels, spoiler protection and Sports settings. The Schedule switches to a single column when a video window is in use. Following highlights your teams and keeps the league table alongside the matchup. Standings tracks the selected team. Networks displays current and next programs where available. Press OK to preview a channel with the video window enabled, then OK again for full screen. Hold OK for sources.
+
+For remote testing, change dates, return from a game to the same card, switch standings conferences and toggle spoiler protection. Check a network with and without guide information. Try a two-channel Multiview session, switch audio and return to single playback. Check a live game, a pre-game and an event without two teams.
 
 ## Live TV add-on playback
 
@@ -10,7 +16,7 @@ For a TV comparison use the same channel at similar times on Preview 17 and 18, 
 
 ## Public guide for Live TV add-ons
 
-This CI test build is version 1.3.1-sportshub.18 (1181) and uses a separate application ID, `tv.eclipse.preview.sportshub.test18`. Keep Preview 17 installed. CI signs this build with a disposable debug key. Rebuilds with another key require a separate install or removal of just the test app. The workflow uses the project's test configuration without private service settings or release signing keys. Integrations requiring the custom metadata relay and optional tracker client IDs may be unavailable.
+This CI test build is version 1.3.1-sportshub.19 (1182) and uses a separate application ID, `tv.eclipse.preview.sportshub.test19`. Keep Preview 18 installed. CI signs this build with a disposable debug key. Rebuilds with another key require a separate install or removal of just the test app. The workflow uses the project's test configuration without private service settings or release signing keys. Integrations requiring the custom metadata relay and optional tracker client IDs may be unavailable.
 
 Open **Settings → Live TV → Sources → Public guide**. Automatic uses up to two supported regions with the most add-on channels. Eclipse checks channel and catalog labels first and uses the TV country for unmarked channels. A specific region restricts the lookup and supplies the default for unmarked channels. Off stops these downloads and removes the automatic layer. The choice is local to this profile on this TV.
 

@@ -132,9 +132,9 @@ private fun MultiPicker(available:List<LiveChannel>, initial:LiveChannel?, games
     }
     BackHandler(enabled=!adding) { if(watching) edit() else close(null) }
     if(adding) com.nuvio.tv.live.LiveSettings(adding={adding=false})
-    Column(Modifier.fillMaxSize().background(com.nuvio.tv.ui.components.browseCanvas()).padding(horizontal=32.dp,vertical=20.dp)) {
+    Column(Modifier.fillMaxSize().nightField().padding(horizontal=32.dp,vertical=20.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            LiveText("Multiview",size=24.sp,weight=FontWeight.Bold)
+            LiveText("Multiview",size=24.sp,weight=FontWeight.Black)
             val hint=when {
                 watching -> "OK for audio   ·   Back to edit"
                 selected.isEmpty() -> if(maxTiles==2) "Pick two channels" else "Pick 2–4 channels"
@@ -182,7 +182,23 @@ private fun MultiPicker(available:List<LiveChannel>, initial:LiveChannel?, games
                     SportsTab("Channels",browse,if (browse) Modifier.focusRequester(first) else Modifier) { manual=true }
                     if(options.isNotEmpty()) SportsTab("Games",!browse,if (!browse) Modifier.focusRequester(first) else Modifier) { manual=false }
                     if(selected.isNotEmpty()) SportsAction("Clear"){ selected.clear();choices.clear();events.clear();notice="" }
-                    LiveText(selected.mapNotNull {choices[it]?.name}.joinToString("   +   "),Modifier.weight(1f),color=accent,size=14.sp)
+                    Spacer(Modifier.weight(1f))
+                    LiveText("${selected.size} / $maxTiles",color=accent,size=15.sp,weight=FontWeight.Bold)
+                }
+                Spacer(Modifier.height(9.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    repeat(maxTiles) { i ->
+                        val key = selected.getOrNull(i)
+                        val name = key?.let { choices[it]?.name }
+                        Row(Modifier.weight(1f).height(50.dp)
+                            .sportsFrame(false, accent=accent, chosen=name!=null).padding(horizontal=12.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            LiveText((i+1).toString(),color=accent,size=17.sp,weight=FontWeight.Black)
+                            Spacer(Modifier.width(10.dp))
+                            LiveText(name ?: "Open slot",Modifier.weight(1f),
+                                color=if(name==null) SportsLook.Dim else Color.White,size=13.sp,maxLines=2)
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 LiveText(notice.ifBlank { "OK to select or remove. Each channel uses one provider connection." },
@@ -288,17 +304,20 @@ internal fun BoxScope.GameDrawer(vm:SportsViewModel, game:SportsEvent,close:()->
     BackHandler(onBack=close)
     LaunchedEffect(Unit){requestSportsFocus(focus)}
     Column(Modifier.align(Alignment.CenterEnd).padding(18.dp).fillMaxHeight().width(390.dp)
-        .clip(RoundedCornerShape(20.dp)).eclipseGlass(RoundedCornerShape(20.dp),opacity=.97f).padding(17.dp)
+        .clip(RoundedCornerShape(20.dp)).nightField().padding(17.dp)
         .focusProperties { onExit = { cancelFocusChange() } }.focusGroup()) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             LiveText("Game center",Modifier.weight(1f),color=accent,size=18.sp,weight=FontWeight.Bold)
             SportsAction("Close",Modifier.focusRequester(focus),onClick=close)
         }
         Spacer(Modifier.height(12.dp))
-        LiveText(ev.title,size=20.sp,weight=FontWeight.Bold,maxLines=2)
+        val sport = SportsCatalog.league(ev.leagueId)?.sport ?: Sport.OTHER
+        val sides = ev.ordered(sport)
+        if (sides.size == 2) FaceOff(ev,sides,sport,settings.hideScores,
+            Modifier.fillMaxWidth().height(74.dp).clip(SportsLook.Shape))
+        else LiveText(ev.title,size=20.sp,weight=FontWeight.Bold,maxLines=2)
         if(!settings.hideScores) {
-            val score=listOfNotNull(ev.away?.score,ev.home?.score).joinToString(" – ")
-            LiveText(listOfNotNull(score.takeIf { it.isNotEmpty() },ev.status).joinToString("    "),size=19.sp,color=accent)
+            ev.status?.let { LiveText(it,size=14.sp,color=accent) }
             if(settings.pinnedScores) SportsAction(if(ev.id in pins)"Unpin score" else "Pin score") { SportsLive.togglePin(ev.id) }
         }
         Spacer(Modifier.height(10.dp))
@@ -313,8 +332,9 @@ internal fun BoxScope.GameDrawer(vm:SportsViewModel, game:SportsEvent,close:()->
             }
             Spacer(Modifier.height(12.dp))
             key(current.second.key) {
+                val panel = current.second
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(6.dp)) {
-                    current.second.content()
+                    panel.content()
                 }
             }
         }
@@ -352,11 +372,11 @@ internal fun SportsQuickList(recent:Boolean, events:List<SportsEvent>, settings:
         events.filter { it.state==GameState.LIVE && it.leagueId !in settings.hiddenLeagues }
             .distinctBy { it.id }.sortedByDescending { SportsTune.favorite(it,follows) }
     }
-    LiveDialog(onDismiss=dismiss,width=540.dp) {
+    SportsDialog(onDismiss=dismiss,width=590.dp) {
         val first=remember { FocusRequester() }
         val empty=if(recent) channels.isNullOrEmpty() else live.isEmpty()
-        LiveText(if(recent)"Recent channels" else "Live now",size=21.sp,weight=FontWeight.Bold)
-        Spacer(Modifier.height(12.dp))
+        NightHeading(if(recent)"Recent channels" else "Live now",
+            if (empty) null else (if (recent) channels.orEmpty().size else live.size).toString())
         if(empty) {
             LiveText(when {
                 !recent -> "No games are live in your visible leagues right now."
@@ -370,8 +390,17 @@ internal fun SportsQuickList(recent:Boolean, events:List<SportsEvent>, settings:
                         if(watch.mayPlay(ch)) tune(ch) else dismiss()
                     }
                 } else itemsIndexed(live,key={_,ev -> ev.id}) { i,ev ->
-                    val league=SportsCatalog.league(ev.leagueId)?.short.orEmpty()
-                    SportsAction(league+"   ·   "+ev.title,if(i==0) Modifier.fillMaxWidth().focusRequester(first) else Modifier.fillMaxWidth()) { open(ev) }
+                    val league = SportsCatalog.league(ev.leagueId)
+                    var focused by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().height(54.dp).then(if(i==0) Modifier.focusRequester(first) else Modifier)
+                        .sportsFrame(focused, accent=NuvioTheme.colors.Secondary)
+                        .onFocusChanged { focused=it.isFocused }.clickable { open(ev) }.padding(horizontal=14.dp),
+                        verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        EventMark(ev,league,27.dp)
+                        LiveText(league?.short.orEmpty(),Modifier.width(65.dp),SportsLook.Dim,12.sp,FontWeight.Bold)
+                        LiveText(ev.title,Modifier.weight(1f),size=15.sp,weight=FontWeight.Bold,marquee=focused)
+                        LiveText("›", color=NuvioTheme.colors.Secondary, size=19.sp)
+                    }
                 }
             }
         }

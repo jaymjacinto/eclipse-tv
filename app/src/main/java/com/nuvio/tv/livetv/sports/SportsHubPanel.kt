@@ -45,15 +45,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 
-/*
- * The Sports page's right side when nothing is playing in the video window: the highlighted game
- * (both teams, the time or score, the channel it's on) and its league's table with the game's two
- * teams marked, instead of an empty black window. As soon as something plays, the window is back.
- *
- * Also the league row under the sports on All Events (Premier League, LaLiga…), and the note when
- * the picked league has nothing on the day ("Showing the next match day").
- */
-
 /** A league's button on All Events' league row: its mark and name, filled with the theme colour when picked. */
 @Composable
 internal fun LeagueChip(league: League?, label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -129,70 +120,6 @@ internal fun NextMatchDayNote(text: String, sub: String) {
     ) {
         LiveText(text, color = Color.White, size = 13.sp, weight = FontWeight.Bold)
         LiveText(sub, color = SportsLook.Dim, size = 11.sp)
-    }
-}
-
-/**
- * Nothing playing in the window: the game under the highlight ([focusedId]; the first game on the
- * page until one is highlighted), then its league's table. Leagues without a table (cups, golf,
- * fights…) show the game's channels instead. Hide Scores leaves the table out (it gives results away).
- */
-@Composable
-internal fun HubIdlePanel(
-    focusedId: State<String?>,
-    listState: LazyListState,
-    shown: List<SportsEvent>,
-    matches: Map<String, List<ChannelMatch>>,
-    settings: SportsSettings,
-    hasChannels: Boolean,
-    now: Long,
-    use24h: Boolean,
-    viewModel: SportsViewModel,
-    modifier: Modifier = Modifier
-) {
-    var previewId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(focusedId, listState) {
-        // Keep the highlight responsive without rebuilding the scoreboard and standings
-        // for every card passed while the game list is being scrolled.
-        snapshotFlow { focusedId.value }.collectLatest { id ->
-            delay(ROW_PREVIEW_DELAY_MS)
-            snapshotFlow { !listState.isScrollInProgress }.first { it }
-            previewId = id
-        }
-    }
-    val ev = shown.firstOrNull { it.id == previewId } ?: shown.firstOrNull()
-    Column(modifier) {
-        if (ev == null) {
-            Column(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(16.dp)) {
-                LiveText(stringResource(R.string.iptv_sports_pick_game_see_here), color = Color.White, size = 14.sp, weight = FontWeight.Bold)
-                LiveText(stringResource(R.string.iptv_sports_hold_ok_watch_here), color = SportsLook.Dim, size = 11.sp)
-            }
-            return@Column
-        }
-        val ms = matches[ev.id].orEmpty()
-        val two = ev.sides.size == 2
-        ScoreboardStrip(
-            ev, settings.hideScores, now, use24h,
-            height = if (two) 116.dp else 96.dp, big = true,
-            channel = ms.firstOrNull()?.channel?.name
-        )
-        Spacer(Modifier.height(6.dp))
-        LiveText(
-            when {
-                !hasChannels -> stringResource(R.string.iptv_sports_no_playlist_watch_here)
-                ms.isEmpty() && ev.state == GameState.POST -> stringResource(R.string.iptv_sports_finished_ok_results)
-                ev.state == GameState.LIVE && settings.gameAutoplay != SportsAutoplayMode.OFF ->
-                    stringResource(R.string.iptv_sports_hub_live_autoplay)
-                ev.state == GameState.LIVE && !settings.autoSelectSource -> "OK to choose a channel"
-                ms.isEmpty() -> stringResource(R.string.iptv_sports_not_found_ok_page)
-                ms.size == 1 -> stringResource(R.string.iptv_sports_on_channel_hold_ok, ms[0].channel.name)
-                else -> stringResource(R.string.iptv_sports_on_channels_hold_ok, ms.size)
-            },
-            color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold, maxLines = 1,
-            modifier = Modifier.padding(start = 4.dp)
-        )
-        Spacer(Modifier.height(10.dp))
-        GameTablePanel(ev, ms, settings, viewModel, Modifier.fillMaxWidth().weight(1f), now = now, use24h = use24h)
     }
 }
 

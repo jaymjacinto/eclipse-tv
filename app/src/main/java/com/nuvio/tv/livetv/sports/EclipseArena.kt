@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.tv.material3.Icon
-import com.nuvio.tv.eclipseGlass
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -29,7 +28,8 @@ internal fun ArenaBar(
     follow: () -> Unit, more: () -> Unit, hidden: Boolean
 ) {
     val tint = NuvioTheme.colors.Secondary
-    Row(modifier.height(45.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.height(48.dp).background(Color(0xb511192c), RoundedCornerShape(14.dp))
+        .border(1.dp, SportsLook.Border, RoundedCornerShape(14.dp)).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f), state = state, horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically) {
             items(tabs, key = { it }) { id ->
@@ -38,22 +38,30 @@ internal fun ArenaBar(
                 val shape = RoundedCornerShape(10.dp)
                 val anchor = if (id == CHIP_ALL) Modifier.focusRequester(first) else Modifier
                 val target = if (active) anchor.focusRequester(current) else anchor
-                Box(target.height(41.dp).sportsPulse(focused).clip(shape)
-                    .background(if (focused) tint else Color.Transparent)
+                Row(target.height(38.dp).sportsPulse(focused).clip(shape)
+                    .background(if (focused) tint else if (active) tint.copy(.16f) else Color.Transparent)
                     .semantics { selected = active }
                     .onFocusChanged { focused = it.isFocused }.clickable { pick(id) }
-                    .padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
-                    LiveText(titles.getValue(id), color = when {
+                    .padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val ink = when {
                         focused -> NuvioTheme.colors.OnSecondary
                         active -> tint
-                        else -> Color(0xffc1c2cf)
-                    }, weight = if (active || focused) FontWeight.Bold else FontWeight.Medium, size = 16.sp)
-                    if (active && !focused) Box(Modifier.align(Alignment.BottomCenter).width(25.dp)
-                        .height(3.dp).background(tint, RoundedCornerShape(50)))
+                        else -> SportsLook.Dim
+                    }
+                    Icon(when (id) {
+                        CHIP_ALL -> Icons.Outlined.CalendarToday
+                        CHIP_MINE -> Icons.Outlined.Star
+                        "tables" -> Icons.Outlined.Leaderboard
+                        else -> Icons.Outlined.LiveTv
+                    }, null, Modifier.size(16.dp), tint = ink)
+                    Spacer(Modifier.width(5.dp))
+                    LiveText(titles.getValue(id), color = ink,
+                        weight = if (active || focused) FontWeight.ExtraBold else FontWeight.Medium, size = 14.sp)
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.width(1.dp).height(20.dp).background(SportsLook.Border))
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             ArenaButton("Live now", Icons.Outlined.SettingsInputAntenna, live)
             ArenaButton("Multiview", Icons.Outlined.GridView, multi)
             ArenaButton("Follow", Icons.Outlined.Add, follow)
@@ -67,7 +75,7 @@ private fun ArenaButton(label: String, icon: ImageVector, action: () -> Unit) {
     val accent = NuvioTheme.colors.Secondary
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(11.dp)
-    Row(Modifier.height(35.dp).sportsPulse(focused).eclipseGlass(shape, accent, focused, false, solidFocus = true)
+    Row(Modifier.height(38.dp).sportsPulse(focused).background(if (focused) accent else Color.Transparent, shape)
         .clip(shape).onFocusChanged { focused = it.isFocused }.clickable(onClick = action)
         .padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -83,7 +91,7 @@ internal fun ArenaTools(hidden: Boolean, dismiss: () -> Unit, recent: () -> Unit
     val first = remember { FocusRequester() }
     SportsDialog(dismiss, width = 380.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            LiveText("More in Sports", color = Color.White, size = 20.sp, weight = FontWeight.Bold)
+            NightHeading("Sports controls")
             SportsMenuRow("Recent channels", Modifier.focusRequester(first), onClick = recent)
             SportsMenuRow("Spoiler-free", detail = if (hidden) "On" else "Off", onClick = toggle)
             SportsMenuRow("Sports settings", onClick = settings)

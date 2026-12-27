@@ -273,7 +273,6 @@ fun SportsScreen(
     // The game card under the highlight on the page (its preview and table show beside the list
     // while nothing plays in the window). State, read only by that panel, so moving the highlight
     // doesn't redraw the list.
-    val hubFocus = remember { mutableStateOf<String?>(null) }
     val gameCardFocus = remember { GameCardFocus() }
     var focusedGameId by remember { mutableStateOf<String?>(null) }
     val hasFocusedGame by remember {
@@ -605,7 +604,7 @@ fun SportsScreen(
     }
     // A finished game's replays are looked for as soon as its card is highlighted.
     DisposableEffect(viewModel) {
-        val warm: (SportsEvent) -> Unit = { hubFocus.value = it.id; viewModel.repo.warmGame(it) }
+        val warm: (SportsEvent) -> Unit = { viewModel.repo.warmGame(it) }
         val focus: (Any, SportsEvent, Boolean) -> Unit = { owner, event, focused ->
             val previous = focusedGameId
             val current = gameCardFocus.update(owner, event.id, focused)
@@ -625,7 +624,7 @@ fun SportsScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(Color(0xff121318), NuvioTheme.colors.Secondary, .105f),Color(0xff121318),Color(0xff0f1014))))
+            .nightField()
             .onGloballyPositioned { root = it.boundsInRoot() }
             .onPreviewKeyEvent { e ->
                 if (drainGameHold && e.nativeKeyEvent.keyCode in gameSelectKeys) {
@@ -779,7 +778,6 @@ fun SportsScreen(
                 onAllSportPick = { allSportPick = it; leaguePick = null },
                 leaguePick = leaguePick,
                 onLeaguePick = { leaguePick = it },
-                hubFocus = hubFocus,
                 listState = listState,
                 requesterFor = ::requesterFor,
                 returnTo = returnTo,
@@ -997,7 +995,6 @@ private fun SportsHub(
     onAllSportPick: (String?) -> Unit,
     leaguePick: String?,
     onLeaguePick: (String?) -> Unit,
-    hubFocus: androidx.compose.runtime.State<String?>,
     listState: androidx.compose.foundation.lazy.LazyListState,
     requesterFor: (String) -> FocusRequester,
     returnTo: String?,
@@ -1111,7 +1108,7 @@ private fun SportsHub(
         DaySections(emptyList(), emptyList(), emptyList(), emptyList(), 0)
     }
     val windowInUse by viewModel.windowInUse.collectAsStateWithLifecycle()
-    val columns = if (videoOn && windowInUse) 1 else if (LocalConfiguration.current.screenWidthDp >= 900) 3 else 2
+    val columns = fixtureColumns(LocalConfiguration.current.screenWidthDp, videoOn && windowInUse)
 
     // Pin the league picker beside the sport filters, including on empty days.
     var leaguesOpen by remember { mutableStateOf(false) }
@@ -1165,9 +1162,9 @@ private fun SportsHub(
     val status: String? = problem
     val statusLine: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
         // Top corner: a spinner while your channels are being searched for games; gone when done.
-        if (matching) {
+        if (matching && status == null) {
             Row(
-                Modifier.align(Alignment.TopEnd).padding(end = 32.dp, top = 6.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = 38.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 com.nuvio.tv.livetv.ui.LoadingSpinner()
@@ -1176,9 +1173,9 @@ private fun SportsHub(
             }
         }
         // Not while channels are being searched for (that line is in the same corner).
-        if (!matching && updateNote != null) {
+        if (!matching && updateNote != null && status == null) {
             Row(
-                Modifier.align(Alignment.TopEnd).padding(end = 32.dp, top = 6.dp),
+                Modifier.align(Alignment.BottomEnd).padding(end = 38.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LiveText(updateNote, color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold)
@@ -1449,35 +1446,25 @@ private fun SportsHub(
                 }
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f).fillMaxHeight().padding(top = SportsSpace.RowPad)) {
-                    if (windowInUse) {
-                        videoSlot(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                        Spacer(Modifier.height(10.dp))
-                        NowPlayingPanel(events.value, matches, settings, now, use24h, playingKey, viewModel)
-                    } else {
-                        // Nothing in the window: the highlighted game and its league's table.
-                        HubIdlePanel(
-                            focusedId = hubFocus,
-                            listState = listState,
-                            shown = remember(sections) { sections.live + sections.upcoming + sections.weekLong + sections.finished },
-                            matches = matches,
-                            settings = settings,
-                            hasChannels = hasChannels,
-                            now = now,
-                            use24h = use24h,
-                            viewModel = viewModel,
-                            modifier = Modifier.fillMaxWidth().weight(1f)
-                        )
-                    }
+                    videoSlot(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    Spacer(Modifier.height(10.dp))
+                    NowPlayingPanel(events.value, matches, settings, now, use24h, playingKey, viewModel)
                 }
             }
         }
     } else {
-        Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 20.dp, bottom = SportsSpace.Bottom)) {
+        Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 10.dp, bottom = SportsSpace.Bottom)) {
             SportsHubHeader(now, use24h, filters)
             Spacer(Modifier.height(SportsSpace.RowGap))
-            dayBar(Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth().clip(SportsLook.Shape).background(SportsLook.Card),
+                verticalAlignment = Alignment.CenterVertically) {
+                LiveText(java.text.SimpleDateFormat("MMM", Locale.getDefault())
+                    .format(Date(viewModel.repo.dayStart(day))).uppercase(),
+                    Modifier.padding(horizontal = 14.dp), NuvioTheme.colors.Secondary, 13.sp, FontWeight.Black)
+                Box(Modifier.width(1.dp).height(20.dp).background(SportsLook.Border))
+                dayBar(Modifier.weight(1f))
+            }
             sportBar()
-            Spacer(Modifier.height(SportsSpace.RowGap))
             list(Modifier.weight(1f))
         }
     }
@@ -1606,6 +1593,8 @@ private fun GameList(
                     row.forEachIndexed { i, ev ->
                         GameCard(
                             ev = ev,
+                            channel = fixtureNetwork(settings.hideScores, ev.broadcasts.firstOrNull(),
+                                matches[ev.id]?.firstOrNull()?.channel?.name),
                             follows = follows,
                             now = now,
                             use24h = use24h,
@@ -1628,29 +1617,7 @@ private fun GameList(
             // A league's week: a heading per day ("SATURDAY 24 OCT"); a day: one heading.
             upcomingGroups.forEach { (label, groupList) ->
                 item(key = "up_label_$label") { SectionHeader(label.uppercase(), count = groupList.size, bottom = 0.dp) }
-                val first = firstMod()
-                items((groupList.size + columns - 1) / columns, key = { "up_" + groupList[it * columns].id }) { ri ->
-                    val start = ri * columns
-                    val row = groupList.subList(start, minOf(start + columns, groupList.size))
-                    val rowFirst = if (ri == 0) first else Modifier
-                    Row(horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card)) {
-                        row.forEachIndexed { i, ev ->
-                            val ms = matches[ev.id].orEmpty()
-                            UpcomingRow(
-                                ev = ev,
-                                channel = ms.firstOrNull()?.channel?.name ?: ev.broadcasts.firstOrNull(),
-                                follows = follows,
-                                reminded = follows.reminders.any { it.eventId == ev.id },
-                                use24h = use24h,
-                                playing = playing(ev),
-                                modifier = Modifier.weight(1f).then(if (i == 0) rowFirst else Modifier).focusRequester(requesterFor(ev.id)),
-                                onClick = { onOpen(ev) },
-                                onLongClick = { onQuickWatch(ev) }
-                            )
-                        }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
+                cardRows("up_", groupList)
             }
         }
         if (sections.weekLong.isNotEmpty()) {
@@ -1856,6 +1823,15 @@ internal fun ScoreboardStrip(
     val pre = big && ev.state == GameState.PRE && sides.size == 2
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     val wide = maxWidth > 640.dp
+    if (big && sides.size == 2 && maxWidth >= 380.dp && downTo == null) {
+        Row(Modifier.fillMaxWidth().height(height).sportsFrame(false, accent = NuvioTheme.colors.Secondary)) {
+            FaceOff(ev, sides, sport, hideScores, Modifier.weight(1f).fillMaxHeight(),
+                large = true, onTeam = onTeam, preGame = preGame)
+            if (pre) PreGameTimeColumn(ev, sides, extras, now, use24h, Modifier.width(135.dp), channel = channel)
+            else StatusColumn(ev, false, now, use24h, hideScores, Modifier.width(115.dp))
+        }
+        return@BoxWithConstraints
+    }
     Row(Modifier.fillMaxWidth().height(height).sportsFrame(false, accent = NuvioTheme.colors.Secondary)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             if (sides.size == 2) {
@@ -2567,7 +2543,15 @@ private fun GamePage(
     val tabContent: @Composable (Modifier) -> Unit = { m ->
         val panel = tabs.firstOrNull { it.second.key == tabKey }?.second
         if (panel == null) ScrollingDetails(m, detailsScroll, detailsReq) { f -> details(f) }
-        else Row(m) { ExtrasBox(panel) }
+        else androidx.compose.runtime.key(ev.id, panel.key) {
+            // Top players owns a scroll container. Keep one scroll owner per page.
+            if (panel.key == "leaders") Column(m) { panel.content() }
+            else ScrollingDetails(m, remember { androidx.compose.foundation.ScrollState(0) }, remember { FocusRequester() }) { focused ->
+                Column(Modifier.fillMaxWidth().sportsFrame(focused, accent = NuvioTheme.colors.Secondary).padding(12.dp)) {
+                    panel.content()
+                }
+            }
+        }
     }
     // Back on this page after OK on a game in the top row: the highlight stays on that row.
     LaunchedEffect(ev.id, fromStrip) {
@@ -2579,14 +2563,14 @@ private fun GamePage(
     Box(Modifier.fillMaxSize()) {
     if (showVideo && sides.size == 2) TeamColourWash(sides, Modifier.fillMaxWidth().height(TEAM_WASH_HEIGHT))
     Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 14.dp)) {
+        top()
         if (others.size > 1) {
             GamesStrip(others, ev.id, settings.hideScores, use24h, openReq = stripReq,
                 onOpen = { game -> leaveGame { onOpenFromStrip(game) } })
             Spacer(Modifier.height(6.dp))
         }
-        top()
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val watchWidth = minOf(WATCH_WIDTH, maxWidth * 0.42f)
+            val watchWidth = minOf(WATCH_WIDTH, maxWidth * 0.45f)
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     if (showVideo) {
@@ -2600,7 +2584,8 @@ private fun GamePage(
                     tabContent(Modifier.weight(1f).fillMaxWidth().padding(start = 6.dp, bottom = 14.dp))
                 }
                 Spacer(Modifier.width(18.dp))
-                watchOn(Modifier.width(watchWidth).fillMaxHeight().padding(bottom = 14.dp))
+                watchOn(Modifier.width(watchWidth).fillMaxHeight().padding(bottom = 14.dp)
+                    .clip(SportsLook.Shape).background(SportsLook.Card.copy(.64f)).padding(horizontal = 9.dp))
             }
         }
     }
@@ -2608,14 +2593,14 @@ private fun GamePage(
 }
 
 /** The video's height on a wide game page (16:9), leaving room for the tabs under it. */
-private val GAME_VIDEO_HEIGHT = 216.dp
+private val GAME_VIDEO_HEIGHT = 172.dp
 private const val GAME_VIDEO_ASPECT_RATIO = 16f / 9f
 private val GAME_SCORE_MIN_WIDTH = 144.dp
 private val GAME_VIDEO_MIN_WIDTH = 160.dp
 private val GAME_SCORE_GAP = 12.dp
 
 /** The game page's "Watch on" column. */
-private val WATCH_WIDTH = 360.dp
+private val WATCH_WIDTH = 385.dp
 
 /** How far down the page the teams' colours reach while something plays. */
 private val TEAM_WASH_HEIGHT = 300.dp

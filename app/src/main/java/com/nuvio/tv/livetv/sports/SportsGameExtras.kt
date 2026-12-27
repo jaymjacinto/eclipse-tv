@@ -188,7 +188,7 @@ internal fun ExtrasRow(panels: List<ExtrasPanel>, modifier: Modifier) {
 
 @Composable
 private fun PanelTitle(text: String) {
-    LiveText(text, color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black)
+    LiveText(text, color = NuvioTheme.colors.Secondary, size = 11.sp, weight = FontWeight.Black)
     Spacer(Modifier.height(5.dp))
 }
 
@@ -333,7 +333,7 @@ private fun StatsPanel(x: GameExtras, sides: List<Side>, awayColor: Color, homeC
         Column(Modifier.padding(vertical = 3.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LiveText(lv, color = Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
-                LiveText(s.label, color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 6.dp), maxLines = 1,
+                LiveText(s.label, color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 6.dp), maxLines = 1,
                     align = androidx.compose.ui.text.style.TextAlign.Center)
                 LiveText(rv, color = Color.White, size = 12.sp, weight = FontWeight.ExtraBold)
             }
@@ -353,10 +353,10 @@ private fun LineupsPanel(x: GameExtras) {
     PanelTitle(stringResource(R.string.iptv_sports_heading_lineups))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         x.lineups.forEach { l ->
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).background(SportsLook.CardRaised, SportsLook.SmallShape).padding(9.dp)) {
                 LiveText(listOfNotNull(l.team, l.formation).joinToString(" · "), color = Color.White, size = 11.sp, weight = FontWeight.ExtraBold, maxLines = 1)
                 Spacer(Modifier.height(3.dp))
-                l.players.take(11).forEach { LiveText(it, color = Color(0xFFC9CCD6), size = 10.sp, maxLines = 1) }
+                l.players.take(11).forEach { LiveText(it, Modifier.padding(vertical = 3.dp), color = Color.White, size = 12.sp) }
             }
         }
     }

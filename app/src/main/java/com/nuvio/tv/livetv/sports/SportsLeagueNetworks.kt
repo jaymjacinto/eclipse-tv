@@ -206,21 +206,9 @@ internal fun LeagueNetworksPage(
 
     // A tile's menu, the pick-by-hand list for a sport with nothing found, and the channel picker.
     var menuFor by remember { mutableStateOf<NetworkTile?>(null) }
-    var chooseFrom by remember { mutableStateOf<List<LeagueNetwork>?>(null) }
     var pickFor by remember { mutableStateOf<LeagueNetwork?>(null) }
 
     menuFor?.let { t -> NetworkMenu(t, viewModel, onWatchFull = onWatchFull, onDismiss = { menuFor = null }) }
-    chooseFrom?.let { list ->
-        val first = remember { FocusRequester() }
-        SportsDialog(onDismiss = { chooseFrom = null }, width = 460.dp) {
-            LiveText(stringResource(R.string.iptv_sports_network_choose_channel_for), size = 18.sp, weight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            list.forEachIndexed { i, net ->
-                SportsMenuRow(net.name, if (i == 0) Modifier.focusRequester(first) else Modifier) { chooseFrom = null; pickFor = net }
-            }
-        }
-        LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
-    }
     pickFor?.let { net ->
         ChannelPickerDialog(
             title = stringResource(R.string.iptv_sports_pick_channel_for_game, net.name),
@@ -235,7 +223,9 @@ internal fun LeagueNetworksPage(
         )
     }
 
-    val columns = if (videoOn) 2 else 3
+    val windowInUse by viewModel.windowInUse.collectAsStateWithLifecycle()
+    var highlighted by remember { mutableStateOf<String?>(null) }
+    val preview = videoOn && windowInUse
     val playingTile = tiles.firstOrNull { t -> playingKey != null && (t.lead?.key == playingKey || t.others.any { it.key == playingKey }) }
 
     fun playTile(t: NetworkTile) {
@@ -255,83 +245,67 @@ internal fun LeagueNetworksPage(
             val bySport = tiles.groupBy { it.network.sport }
             bySport.forEach { (sport, all) ->
                 item(key = "h|$sport") { SectionHeader(sport, bottom = 0.dp) }
-                val sorted = all.sortedBy { it.lead == null }
-                if (sorted.size > 1 && sorted.all { it.lead == null }) {
-                    // Nothing found for this sport: one tile, then pick which network to set by hand.
-                    item(key = "c|$sport") {
-                        NetworkCard(
-                            name = sorted.joinToString(" · ") { it.network.name },
-                            mark = sorted.first().network.mark, color = sorted.first().network.color,
-                            logo = null, others = 0, line = stringResource(R.string.iptv_sports_network_not_found_choose), live = false,
-                            found = false, playing = false, modifier = Modifier.fillMaxWidth(),
-                            onClick = { chooseFrom = sorted.map { it.network } }, onLongClick = { chooseFrom = sorted.map { it.network } }
-                        )
-                    }
-                } else {
-                    sorted.chunked(columns).forEach { row ->
-                        item(key = "r|" + row.first().network.id) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(SportsSpace.Card)) {
-                                row.forEach { t ->
-                                    val lead = t.lead
-                                    val info: Pair<String, Boolean> =
-                                        if (lead != null) tileLine(guide[lead.key], now, use24h)
-                                        else Pair(stringResource(R.string.iptv_sports_network_not_found_choose), false)
-                                    NetworkCard(
-                                        name = t.network.name, mark = t.network.mark, color = t.network.color,
-                                        logo = lead?.logo, others = t.others.size, line = info.first, live = info.second,
-                                        found = lead != null,
-                                        playing = videoOn && playingTile === t,
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { playTile(t) },
-                                        onLongClick = { if (t.lead == null) { pickFor = t.network } else { menuFor = t } }
-                                    )
-                                }
-                                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
+                itemsIndexed(all.sortedBy { it.lead == null }, key = { _, tile -> tile.network.id }) { _, t ->
+                    val lead = t.lead
+                    val info = if (lead != null) tileLine(guide[lead.key], now, use24h)
+                        else stringResource(R.string.iptv_sports_network_not_found_choose) to false
+                    NetworkCard(
+                        name = t.network.name, mark = t.network.mark, color = t.network.color,
+                        logo = lead?.logo, others = t.others.size, line = info.first, live = info.second,
+                        found = lead != null, playing = preview && playingTile === t,
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) highlighted = t.network.id },
+                        onClick = { playTile(t) },
+                        onLongClick = { if (lead == null) pickFor = t.network else menuFor = t }
+                    )
                 }
             }
             item(key = "end") { Spacer(Modifier.height(30.dp)) }
         }
     }
 
-    // The top bar across the page (like My Sports), then the list with the video window beside it.
+    val selected = tiles.firstOrNull { it.network.id == highlighted } ?: playingTile
+        ?: tiles.firstOrNull { it.lead != null } ?: tiles.firstOrNull()
     Box(Modifier.fillMaxSize()) {
-        if (videoOn) {
-            Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 28.dp, top = 20.dp, bottom = SportsSpace.Bottom)) {
-                header()
-                Spacer(Modifier.height(SportsSpace.RowGap))
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(Modifier.width(470.dp).fillMaxHeight()) {
-                        LiveText(
-                            stringResource(R.string.iptv_sports_network_subtitle),
-                            color = SportsLook.Dim, size = 12.sp, maxLines = 2, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
-                        )
-                        list(Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(top = 4.dp)) {
+        Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 10.dp, bottom = SportsSpace.Bottom)) {
+            header()
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                list(Modifier.weight(1.24f))
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (preview) {
                         videoSlot(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                        Spacer(Modifier.height(10.dp))
-                        playingTile?.let { t ->
-                            LiveText(t.network.name, color = Color.White, size = 16.sp, weight = FontWeight.ExtraBold, maxLines = 1)
-                            val key = playingKey
-                            val p = key?.let { guide[it]?.first }
-                            if (p != null) LiveText(p.title, color = SportsLook.Dim, size = 12.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
+                        playingTile?.let { LiveText("▶   " + it.network.name, color = NuvioTheme.colors.Secondary,
+                            size = 14.sp, weight = FontWeight.Bold) }
+                    }
+                    selected?.let { t ->
+                        val lead = t.lead
+                        val programs = lead?.let { guide[it.key] }
+                        Column(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary)
+                            .padding(if (preview) 12.dp else 18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!preview) {
+                                Box(Modifier.fillMaxWidth().height(85.dp).clip(SportsLook.SmallShape)
+                                    .background(Color(t.network.color).copy(.25f)), contentAlignment = Alignment.Center) {
+                                    if (lead?.logo.isNullOrBlank()) LiveText(t.network.mark, size = 26.sp, weight = FontWeight.Black)
+                                    else coil3.compose.AsyncImage(model=lead?.logo, contentDescription=null, modifier=Modifier.size(70.dp))
+                                }
+                            }
+                            LiveText(t.network.name, size = if (preview) 16.sp else 21.sp, weight = FontWeight.Black)
+                            if (lead == null) {
+                                LiveText("Press OK to choose a channel for this network.", color = SportsLook.Dim, size = 14.sp, maxLines = 2)
+                            } else {
+                                if (!preview) LiveText(lead.name, color = SportsLook.Dim, size = 13.sp)
+                                val current = programs?.first
+                                if (current != null) {
+                                    LiveText("ON NOW", color = NuvioTheme.colors.Secondary, size = 11.sp, weight = FontWeight.Bold)
+                                    LiveText(current.title, size = 15.sp, maxLines = if (preview) 1 else 2)
+                                } else LiveText(stringResource(R.string.iptv_sports_network_no_guide_info), size = 13.sp, color = SportsLook.Dim)
+                                programs?.second?.let { next ->
+                                    LiveText(clock(next.startMs, use24h) + "   " + next.title, color = SportsLook.Dim, size = 13.sp, maxLines = if (preview) 1 else 2)
+                                }
+                            }
                         }
                     }
                 }
-            }
-        } else {
-            Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 36.dp, top = 20.dp, bottom = SportsSpace.Bottom)) {
-                header()
-                Spacer(Modifier.height(SportsSpace.RowGap))
-                LiveText(
-                    stringResource(R.string.iptv_sports_network_subtitle),
-                    color = SportsLook.Dim, size = 12.sp, maxLines = 2, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
-                )
-                list(Modifier.weight(1f))
             }
         }
         LiveText(
@@ -363,7 +337,7 @@ private fun NetworkCard(
     val accent = NuvioTheme.colors.Secondary
     Box(
         modifier
-            .height(78.dp)
+            .height(62.dp)
             .sportsFrame(focused, playing, accent)
             .onFocusChanged { focused = it.isFocused }
             .combinedClickable(
@@ -374,7 +348,7 @@ private fun NetworkCard(
             )
     ) {
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp).alpha(if (found) 1f else 0.6f), verticalAlignment = Alignment.CenterVertically) {
-            if (found) {
+            if (found && !logo.isNullOrBlank()) {
                 coil3.compose.AsyncImage(model=logo,contentDescription=null,modifier=Modifier.size(40.dp))
             } else {
                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(9.dp)).background(Color(color)), contentAlignment = Alignment.Center) {
@@ -384,7 +358,7 @@ private fun NetworkCard(
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    LiveText(name, color = Color.White, size = 14.sp, weight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                    LiveText(name, color = Color.White, size = 16.sp, weight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                     if (others > 0) {
                         Spacer(Modifier.width(8.dp))
                         LiveText(stringResource(R.string.iptv_sports_network_plus_more, others), color = SportsLook.Dim, size = 11.sp, maxLines = 1)
@@ -396,7 +370,7 @@ private fun NetworkCard(
                         Box(Modifier.size(7.dp).clip(CircleShape).background(SportsLook.Live))
                         Spacer(Modifier.width(6.dp))
                     }
-                    LiveText(line, color = if (live) Color.White.copy(alpha = 0.85f) else SportsLook.Dim, size = 11.sp, maxLines = 1)
+                    LiveText(line, color = if (live) Color.White.copy(alpha = 0.85f) else SportsLook.Dim, size = 13.sp, maxLines = 1, marquee = focused)
                 }
             }
         }

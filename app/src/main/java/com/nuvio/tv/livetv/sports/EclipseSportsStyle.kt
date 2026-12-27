@@ -1,6 +1,5 @@
 package com.nuvio.tv.livetv.sports
 
-import com.nuvio.tv.eclipseGlass
 import android.content.SharedPreferences
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -32,9 +31,11 @@ internal fun Modifier.sportsPulse(focused:Boolean):Modifier {
 internal fun SportsTab(title:String, active:Boolean=false, modifier:Modifier=Modifier, action:()->Unit) {
     var focus by remember { mutableStateOf(false) }
     val tint=NuvioTheme.colors.Secondary
-    val shape=RoundedCornerShape(50)
+    val shape=RoundedCornerShape(8.dp)
     val dark=if(tint.luminance()>.35f) Color(0xff101015) else Color.White
-    Row(modifier.sportsPulse(focus).height(35.dp).eclipseGlass(shape,tint,focus,active,solidFocus=true,opacity=.64f).clip(shape)
+    Row(modifier.sportsPulse(focus).height(32.dp)
+        .background(when { focus -> tint; active -> tint.copy(.16f); else -> Color.Transparent },shape)
+        .border(1.dp, if(active) tint.copy(.6f) else Color.Transparent,shape).clip(shape)
         .onFocusChanged {focus=it.isFocused}.clickable(onClick=action).padding(horizontal=11.dp),
         verticalAlignment=Alignment.CenterVertically) {
         LiveText(title,color=if(focus) dark else if(active)tint else Color(0xffededf2),
@@ -71,7 +72,17 @@ internal fun EclipseSportsOptions() {
     }
     var section by remember {mutableIntStateOf(0)}
     val groups=listOf("Layout","Channels","Playback","Scores & alerts","Profile")
-    ChoiceLine("Sports",groups,section){section=it}
+    Column(Modifier.fillMaxWidth().background(SportsLook.Card, SportsLook.Shape).padding(10.dp),
+        verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        groups.chunked(3).forEachIndexed { row, labels ->
+            Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                labels.forEachIndexed { idx,label ->
+                    val page = row * 3 + idx
+                    SportsTab(label,section==page) { section=page }
+                }
+            }
+        }
+    }
     LiveSwitch("Auto select source",settings.autoSelectSource) { enabled ->
         save { it.copy(gameAutoplayChoice=if(enabled) SportsAutoplayMode.IMMEDIATE else SportsAutoplayMode.OFF) }
     }

@@ -159,20 +159,20 @@ fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
     }
     LaunchedEffect(Unit) { delay(150); runCatching { firstSport.requestFocus() } }
 
-    Box(Modifier.fillMaxSize().background(colors.Background)) {
-        Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 44.dp, top = 26.dp)) {
+    Box(Modifier.fillMaxSize().nightField()) {
+        Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 12.dp)) {
             // A way back that's on screen (Back works too): "‹ Sports" on the left, Done on the right.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SportsAction(stringResource(R.string.iptv_sports_back_label, stringResource(R.string.remote_screen_sports)), onClick = onClose)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    LiveText("Who do you follow?", size = 21.sp, weight = FontWeight.Black)
+                    LiveText("Your teams", size = 22.sp, weight = FontWeight.Black)
                     LiveText(
                         "Pick a team or a whole league.",
                         color = colors.TextSecondary, size = 13.sp
                     )
                 }
-                Box(Modifier.width(216.dp)) {
+                Box(Modifier.width(252.dp)) {
                     LiveTextField(value = query, onValueChange = { query = it }, hint = stringResource(R.string.iptv_sports_search_teams_leagues), focusRequester = searchReq)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -187,7 +187,7 @@ fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxSize()) {
                 // ---- sports
-                LazyColumn(Modifier.width(196.dp).fillMaxHeight().keepFocusWhileHeld(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                LazyColumn(Modifier.width(190.dp).fillMaxHeight().background(SportsLook.Card,SportsLook.Shape).padding(6.dp).keepFocusWhileHeld(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     items(sports, key = { it.name }) { s ->
                         val count = follows.teams.count { SportsCatalog.league(it.leagueId)?.sport == s } +
                             follows.pins.count { SportsCatalog.league(it)?.sport == s }
@@ -637,10 +637,10 @@ private fun TeamGrid(
         teams.groupBy { (it.location ?: it.fullName).trim().firstOrNull()?.uppercaseChar()?.takeIf { c -> c.isLetter() } ?: '#' }
             .toSortedMap()
     }
-    // The teams in the first row (four across): Up from them leaves the list.
-    val topRow = remember(groups) { groups.values.firstOrNull()?.take(4)?.map { it.key }?.toSet().orEmpty() }
+    // The teams in the first row (three across): Up from them leaves the list.
+    val topRow = remember(groups) { (if (teams.size > 24) groups.values.firstOrNull().orEmpty() else groups.values.flatten()).take(3).map { it.key }?.toSet().orEmpty() }
     LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
+        columns = GridCells.Fixed(3),
         modifier = modifier.keepFocusWhileHeld(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -667,9 +667,9 @@ private fun TeamTile(team: TeamInfo, followed: Boolean, showLeague: Boolean, mod
     Box(
         modifier
             .fillMaxWidth()
-            .height(62.dp)
+            .height(70.dp)
             .sportsFrame(focused, accent = NuvioTheme.colors.Secondary, radius = 12.dp, chosen = followed)
-            .background(Brush.horizontalGradient(0f to c.copy(alpha = 0.92f), 0.75f to c.copy(alpha = 0.25f), 1f to c.copy(alpha = 0.05f)))
+            .background(Brush.horizontalGradient(0f to c.copy(alpha = 0.43f), 0.75f to c.copy(alpha = 0.25f), 1f to c.copy(alpha = 0.05f)))
             .onFocusChanged { focused = it.isFocused }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
     ) {
@@ -677,7 +677,7 @@ private fun TeamTile(team: TeamInfo, followed: Boolean, showLeague: Boolean, mod
             TeamLogo(team, 36.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                LiveText(team.name, color = Color.White, size = 13.sp, weight = FontWeight.ExtraBold)
+                LiveText(team.name, color = Color.White, size = 15.sp, weight = FontWeight.ExtraBold, marquee = focused)
                 LiveText(
                     listOfNotNull(
                         if (showLeague) SportsCatalog.league(team.leagueId)?.short else null,

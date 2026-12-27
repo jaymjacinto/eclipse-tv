@@ -163,13 +163,13 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = if (uiPreview) "tv.eclipse.preview.sportshub.test18" else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 18 Test" else "Eclipse TV"
+        applicationId = if (uiPreview) "tv.eclipse.preview.sportshub.test19" else "com.jaymjacinto.eclipse.tv"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 19 Test" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = if (uiPreview) 1181 else 1161
-        versionName = if (uiPreview) "1.3.1-sportshub.18" else "1.3.1-beta.5"
+        versionCode = if (uiPreview) 1182 else 1161
+        versionName = if (uiPreview) "1.3.1-sportshub.19" else "1.3.1-beta.5"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -400,7 +400,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.sportshub.test18" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
+        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.sportshub.test19" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->

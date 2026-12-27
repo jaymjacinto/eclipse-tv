@@ -149,7 +149,7 @@ internal fun TablesPage(
     }
 
     var card by remember { mutableStateOf<StandingsRow?>(null) }
-    var focusedRow by remember { mutableStateOf<StandingsRow?>(null) }
+    var focusedRow by remember(leagueId, view, conference) { mutableStateOf<StandingsRow?>(null) }
     card?.let { row ->
         val lid = leagueId ?: return@let
         TeamCard(
@@ -222,38 +222,45 @@ internal fun TablesPage(
         }
     }
 
-    // The Sports top bar across the top (like My Sports), then the table, with the video window
-    // beside it.
+    val windowInUse by viewModel.windowInUse.collectAsStateWithLifecycle()
+    val preview = videoOn && windowInUse
     Box(Modifier.fillMaxSize()) {
-        if (videoOn) {
-            Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 28.dp, top = 20.dp, bottom = SportsSpace.Bottom)) {
-                header()
-                Spacer(Modifier.height(SportsSpace.RowGap))
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    content(Modifier.width(470.dp).fillMaxHeight())
+        Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 10.dp, bottom = SportsSpace.Bottom)) {
+            header()
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                content(Modifier.weight(1f).fillMaxHeight())
+                if (preview || (table != null && !settings.hideScores)) {
                     Spacer(Modifier.width(18.dp))
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(top = 4.dp)) {
-                        videoSlot(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                        Spacer(Modifier.height(10.dp))
+                    Column(Modifier.fillMaxWidth(if (preview) .40f else .35f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (preview) videoSlot(Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                         if (table != null && !settings.hideScores) {
-                            val row = focusedRow?.takeIf { r -> table.find(r.id) != null }
-                                ?: marked.firstNotNullOfOrNull { table.find(it)?.second }
-                            row?.let { TeamSummary(table, it, it.id in marked, viewModel, now, use24h) }
-                            Spacer(Modifier.height(8.dp))
+                            val visible = remember(table, view, conference) {
+                                table.view(view, conference).flatMap { it.rows }
+                            }
+                            val row = standingsSpotlight(visible, focusedRow?.id, marked)
+                            if (row != null) {
+                                if (!preview) {
+                                    val team = TeamInfo(table.leagueId, row.id, row.shortName, row.name, row.abbr,
+                                        null, row.color, row.altColor, row.logo)
+                                    Row(Modifier.fillMaxWidth().height(96.dp).clip(SportsLook.Shape)
+                                        .background(Brush.horizontalGradient(listOf(teamColor(team).copy(.39f), SportsLook.Card)))
+                                        .padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        TeamLogo(team, 60.dp)
+                                        Spacer(Modifier.width(14.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            LiveText(table.placeText(row.id, LocalContext.current).orEmpty(),
+                                                color = NuvioTheme.colors.Secondary, size = 13.sp, weight = FontWeight.Bold)
+                                            LiveText(row.name, color = Color.White, size = 21.sp,
+                                                weight = FontWeight.Black, maxLines = 2)
+                                        }
+                                    }
+                                }
+                                TeamSummary(table, row, row.id in marked, viewModel, now, use24h, preview)
+                            }
                             TableKey(table, view)
                         }
-                    }
-                }
-            }
-        } else {
-            Column(Modifier.fillMaxSize().padding(start = 56.dp, end = 36.dp, top = 20.dp, bottom = SportsSpace.Bottom)) {
-                header()
-                Spacer(Modifier.height(SportsSpace.RowGap))
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                    content(Modifier.weight(1f).fillMaxHeight())
-                    if (table != null && !settings.hideScores) {
-                        Spacer(Modifier.width(18.dp))
-                        Column(Modifier.width(300.dp).padding(top = 46.dp)) { TableKey(table, view) }
                     }
                 }
             }
@@ -271,7 +278,7 @@ internal fun TablesPage(
 private fun LeagueButton(league: League, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val accent = NuvioTheme.colors.Secondary
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(8.dp)
     Row(
         modifier
             .height(SportsSpace.Control)
@@ -477,7 +484,7 @@ internal fun StandingsLine(
             .background(
                 when {
                     band != null -> Brush.horizontalGradient(
-                        0f to band.copy(alpha = if (marked) 0.95f else 0.75f), 0.55f to band.copy(alpha = 0.18f), 1f to Color.Transparent
+                        0f to band.copy(alpha = if (marked) 0.58f else 0.29f), 0.55f to band.copy(alpha = 0.18f), 1f to Color.Transparent
                     )
                     marked -> Brush.horizontalGradient(listOf(Color(0xFFFFCE54).copy(alpha = 0.16f), Color.Transparent))
                     else -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
@@ -566,7 +573,7 @@ private fun PlayoffLine(label: String) {
 
 /** Under the video: the highlighted team (or yours) in a few words, and its next game. */
 @Composable
-private fun TeamSummary(table: Standings, row: StandingsRow, mine: Boolean, viewModel: SportsViewModel, now: Long, use24h: Boolean) {
+private fun TeamSummary(table: Standings, row: StandingsRow, mine: Boolean, viewModel: SportsViewModel, now: Long, use24h: Boolean, compact: Boolean) {
     val context = LocalContext.current
     val ordinalFormat = remember(context) { Standings.ordinalFormat(context) }
     val known by viewModel.known.collectAsStateWithLifecycle()
@@ -576,12 +583,14 @@ private fun TeamSummary(table: Standings, row: StandingsRow, mine: Boolean, view
             .minByOrNull { it.startMs }
     }
     Column(Modifier.fillMaxWidth().sportsFrame(false, accent = NuvioTheme.colors.Secondary).padding(horizontal = 14.dp, vertical = 11.dp)) {
-        LiveText(
+        if (compact) LiveText(
             (row.name + if (mine) " ★" else "").uppercase() + " · " + (table.placeText(row.id, context)?.uppercase() ?: Standings.ordinal(row.pos, ordinalFormat).uppercase()),
             color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black
         )
         Spacer(Modifier.height(4.dp))
-        LiveText(summaryLine(table, row), size = 13.sp, maxLines = 2)
+        if (!compact) LiveText(if (mine) "★  SEASON" else "SEASON", color = NuvioTheme.colors.Secondary,
+            size = 11.sp, weight = FontWeight.Black)
+        LiveText(summaryLine(table, row), size = if (compact) 13.sp else 16.sp, maxLines = 2)
         next?.let { ev ->
             val other = ev.sides.firstOrNull { it.team.id != row.id }?.team?.name
             val home = ev.sides.firstOrNull { it.team.id == row.id }?.home == true
@@ -590,7 +599,7 @@ private fun TeamSummary(table: Standings, row: StandingsRow, mine: Boolean, view
                 else -> stringResource(R.string.iptv_sports_next_game, (if (home) "v " else "@ ") + (other ?: ev.title) + " · " + dayWord(context, ev.startMs, now) + " " + startLabel(context, ev, use24h))
             }
             Spacer(Modifier.height(2.dp))
-            OneLine(text, Color(0xFFC9CCD6), 12.sp)
+            LiveText(text, color = SportsLook.Dim, size = 13.sp, maxLines = if (compact) 1 else 2)
         }
         Spacer(Modifier.height(4.dp))
         LiveText(stringResource(R.string.iptv_sports_ok_team_card), color = SportsLook.Faint, size = 10.sp)
@@ -731,7 +740,7 @@ internal fun TeamCard(
                 else -> onDismiss()
             }
         },
-        width = 560.dp,
+        width = 630.dp,
         header = {
             val c = bandColor(teamColor(team))
             Row(
@@ -740,8 +749,6 @@ internal fun TeamCard(
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TeamLogo(team, 46.dp)
-                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     LiveText(team.fullName.ifBlank { team.name } + if (following) " ★" else "", size = 19.sp, weight = FontWeight.Black)
                     val where = listOfNotNull(
@@ -750,6 +757,8 @@ internal fun TeamCard(
                     ).distinct().joinToString(" · ")
                     if (where.isNotBlank()) LiveText(where, color = Color.White.copy(alpha = 0.85f), size = 11.sp, weight = FontWeight.Bold)
                 }
+                Spacer(Modifier.width(12.dp))
+                TeamLogo(team, 56.dp)
             }
         }
     ) {
@@ -943,13 +952,14 @@ private fun PlayerList(roster: Roster, first: FocusRequester, onPick: (Player) -
 internal fun PlayerProfile(p: Player, team: TeamInfo, photo: String? = p.smallPhoto()) {
     val c = bandColor(teamColor(team))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(92.dp).clip(CircleShape).background(c), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(100.dp).clip(SportsLook.Shape).background(c), contentAlignment = Alignment.Center) {
             LiveText(p.initials(), size = 28.sp, weight = FontWeight.Black)
-            photo?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.size(92.dp)) }
+            photo?.let { AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.size(100.dp)) }
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            LiveText((p.number?.let { "$it  " }.orEmpty()) + p.name, size = 20.sp, weight = FontWeight.Black)
+            p.number?.let { LiveText("#$it", color = NuvioTheme.colors.Secondary, size = 15.sp, weight = FontWeight.Bold) }
+            LiveText(p.name, size = 21.sp, weight = FontWeight.Black)
             LiveText(listOfNotNull(p.position, team.fullName.ifBlank { team.name }).joinToString(" · "), color = SportsLook.Dim, size = 12.sp, weight = FontWeight.Bold)
             val facts = listOfNotNull(
                 p.country, p.age()?.let { stringResource(R.string.iptv_sports_player_age, it) }, p.height?.let { stringResource(R.string.iptv_sports_player_height, it) }, p.weight?.let { stringResource(R.string.iptv_sports_player_weight, it) }, p.side
