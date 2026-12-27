@@ -36,10 +36,11 @@ class StaleWhileRevalidateCacheStrategy(
     companion object {
         private const val TAG = "NuvioSWR"
         private const val REVALIDATION_COOLDOWN_MS = 10L * 60 * 1000 // 10 min
+        // Share a small lane for conditional HTTP probes across image loaders.
+        private val revalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2))
         private val window = RevalidationWindow(REVALIDATION_COOLDOWN_MS)
     }
 
-    private val revalidationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val delegate = CacheControlCacheStrategy()
 
     @Volatile

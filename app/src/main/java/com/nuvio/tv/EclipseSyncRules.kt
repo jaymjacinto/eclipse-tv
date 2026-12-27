@@ -36,6 +36,9 @@ internal object StyleRules {
     private val scoped = Regex("(format|size|home|shape)_[0-9a-f]{64}")
     private val homeKeys = setOf("@films","@shows","@resume")
     private val formats = setOf("AUTO","BANNER","POSTER")
+    private val sizes = setOf("SMALL","STANDARD","LARGE")
+    private val shapes = setOf("0","1","2")
+    private val homeSizes = setOf("Compact","Standard","Large","Cinematic","Extra")
     fun part(k: String): SyncPart? = when {
         k == "accent" || k == "view_palette" || k.startsWith("gradient_") -> SyncPart.COLORS
         k == "collection_banner" || k == "collection_scale" || k == "layout" || k.startsWith("format_") || k.startsWith("size_") || k == "view_sort" -> SyncPart.COLLECTIONS
@@ -51,9 +54,9 @@ internal object StyleRules {
         if (k !in homeKeys && !scoped.matches(k)) return false
         return when {
             k.startsWith("format_") -> v in formats
-            k.startsWith("size_") -> v in setOf("SMALL","STANDARD","LARGE")
-            k.startsWith("shape_") -> v in setOf("0","1","2")
-            else -> v in setOf("Compact","Standard","Large","Cinematic","Extra")
+            k.startsWith("size_") -> v in sizes
+            k.startsWith("shape_") -> v in shapes
+            else -> v in homeSizes
         }
     }
 

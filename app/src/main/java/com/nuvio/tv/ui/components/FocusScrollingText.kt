@@ -11,7 +11,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,23 +75,15 @@ fun FocusScrollingText(
     val collapsedHeightPx = with(density) { collapsedHeight.roundToPx() }
 
     var fullHeightPx by remember(text) { mutableIntStateOf(0) }
-    val offsetPx = remember(text) { Animatable(0f) }
-    val overflowPx = focusScrollOverflowPx(fullHeightPx, collapsedHeightPx)
-
-    // Read through a holder rather than capturing the value, because the effect is keyed on focus alone and the text can still be settling when it starts.
-    val currentOverflowPx by rememberUpdatedState(overflowPx)
-
-    // Keyed on focus only, so the wait always starts when the card is focused instead of restarting every time layout revises the overflow.
-    LaunchedEffect(focused) {
-        offsetPx.snapTo(0f)
-        if (!focused) return@LaunchedEffect
-
+    // Reading measured height inside the effect avoids another composition on layout.
+    val offsetPx = if (focused) remember(text, collapsedHeightPx) { Animatable(0f) } else null
+    if (offsetPx != null) LaunchedEffect(offsetPx, startDelayMillis) {
         val revealPxPerSecond = with(density) { ScrollVelocity.toPx() }
         val returnPxPerSecond = with(density) { ReturnVelocity.toPx() }
         // Each pass ends back at the top, so finishing the last one leaves the description resting at the start.
         repeat(MaxScrollCycles) {
             delay(startDelayMillis)
-            val distancePx = currentOverflowPx
+            val distancePx = focusScrollOverflowPx(fullHeightPx, collapsedHeightPx)
             if (distancePx <= 0) return@LaunchedEffect
             offsetPx.animateTo(
                 targetValue = distancePx.toFloat(),
@@ -124,7 +115,7 @@ fun FocusScrollingText(
             // Unbounded so the layout reports the height of the whole description rather than the height of the clipping box.
             modifier = Modifier
                 .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                .graphicsLayer { translationY = -offsetPx.value },
+                .then(if (offsetPx == null) Modifier else Modifier.graphicsLayer { translationY = -offsetPx.value }),
             onTextLayout = { layout -> fullHeightPx = layout.size.height }
         )
     }

@@ -1,6 +1,5 @@
 package com.nuvio.tv
 
-import android.content.SharedPreferences
 import com.nuvio.tv.livetv.sports.*
 import kotlinx.serialization.json.*
 
@@ -67,13 +66,16 @@ internal object SportsSync {
         val unpinned=(f["unpinned"] as? JsonArray).orEmpty().filterNot { it in pins }
         return sections(JsonObject(f+("unpinned" to JsonArray(unpinned))),combine("settings"))
     }
-    fun applyLocal(p:SharedPreferences, doc:JsonObject, mine:String?, settings:String?) {
+    data class LocalSports(val config: String, val follows: String)
+
+    fun prepareLocal(doc:JsonObject, mine:String?, settings:String?): LocalSports {
         val existing=SportsFollows.fromJson(mine)
         val logos=existing.teams.associate { it.key to it.logo }
         val updated=SportsFollows.fromJson(JsonObject(json(existing.toJson())+doc.getValue("follows").jsonObject).toString())
         val options=JsonObject(json(SportsSettings.fromJson(settings).toJson()).filterKeys{it !in config}+doc.getValue("settings").jsonObject)
-        p.edit().putString("hub_config",SportsSettings.fromJson(options.toString()).toJson())
-            .putString("hub_follows",updated.copy(teams=updated.teams.map { it.copy(logo=logos[it.key]) }).toJson())
-            .putString("hub_sync_base",doc.toString()).apply()
+        return LocalSports(
+            SportsSettings.fromJson(options.toString()).toJson(),
+            updated.copy(teams=updated.teams.map { it.copy(logo=logos[it.key]) }).toJson()
+        )
     }
 }

@@ -1,18 +1,25 @@
 package com.nuvio.tv.core.image
 
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import androidx.compose.runtime.MutableIntState
 
-/**
- * Emits URLs of images that were refreshed by background revalidation.
- * Composables observe this to reload visible posters in-place.
- */
+/** Only visible and prefetched copies of the changed artwork need a new Coil key. */
 object ImageInvalidationBus {
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 32)
-    val events: SharedFlow<String> = _events.asSharedFlow()
+    private val observers = HashMap<String, MutableSet<MutableIntState>>()
 
+    @Synchronized
+    internal fun subscribe(url: String, version: MutableIntState) {
+        observers.getOrPut(url) { mutableSetOf() }.add(version)
+    }
+
+    @Synchronized
+    internal fun unsubscribe(url: String, version: MutableIntState) {
+        val bucket = observers[url] ?: return
+        bucket.remove(version)
+        if (bucket.isEmpty()) observers.remove(url)
+    }
+
+    @Synchronized
     fun notifyInvalidated(url: String) {
-        _events.tryEmit(url)
+        observers[url]?.forEach { it.intValue++ }
     }
 }

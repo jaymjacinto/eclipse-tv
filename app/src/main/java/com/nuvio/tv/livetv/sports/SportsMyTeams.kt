@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -456,12 +455,38 @@ internal fun RowCard(
         }
     }
     val accent = NuvioTheme.colors.Secondary
-    val context = androidx.compose.ui.platform.LocalContext.current
     val league = SportsCatalog.league(ev.leagueId)
     val sport = league?.sport ?: Sport.OTHER
     val sides = remember(ev, sport) { ev.ordered(sport) }
     val look = remember(ev, league) { if (sides.size != 2) eventLook(ev, league) else null }
     val premium = look?.premium == true
+    Column(
+        modifier
+            .width(226.dp)
+            .height(94.dp)
+            .sportsFrame(highlighted, premium, accent, radius = 12.dp, scaleOnFocus = false)
+            .onFocusChanged { focused = it.isFocused }
+            .combinedClickable(
+                interactionSource = null,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+    ) {
+        FollowingCardBody(ev, league, sport, sides, look, follows, now, use24h, hideScores, channel, playing, settled)
+    }
+}
+
+// The focus frame changes on every D-pad step. Keep the match artwork, score and labels
+// in a skippable scope until either the data changes or focus settles for a marquee.
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.FollowingCardBody(
+    ev: SportsEvent, league: League?, sport: Sport, sides: List<Side>, look: EventLook?,
+    follows: SportsFollows, now: Long, use24h: Boolean, hideScores: Boolean,
+    channel: String?, playing: Boolean, settled: Boolean
+) {
+    val premium = look?.premium == true
+    val context = androidx.compose.ui.platform.LocalContext.current
     val (round, place) = remember(ev.subtitle) { splitSubtitle(ev) }
     // The round or week in the language on screen, from the event's own number when the feed gave
     // one; otherwise the part split out of the subtitle ("Matchday …" has no number to rebuild from).
@@ -470,53 +495,39 @@ internal fun RowCard(
         ev.week != null -> context.getString(R.string.iptv_sports_week, ev.week)
         else -> round
     }
-    Column(
-        modifier
-            .width(226.dp)
-            .height(94.dp)
-            .sportsFrame(highlighted, premium, accent, radius = 12.dp, scaleOnFocus = false)
-            .onFocusChanged { focused = it.isFocused }
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick
+    Row(Modifier.fillMaxWidth().height(21.dp).padding(start = 8.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        EventMark(ev, league, 14.dp)
+        Spacer(Modifier.width(6.dp))
+        OneLine(listOfNotNull(league?.name, roundText).joinToString(" · "), Color(0xFFB4B9C6), 9.sp, FontWeight.SemiBold, Modifier.weight(1f))
+        CornerBadge(ev, now, playing)
+    }
+    if (sides.size == 2) {
+        FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().height(52.dp), follows, focused = settled)
+    } else if (look != null) {
+        val c = bandColor(look.color)
+        Box(
+            Modifier.fillMaxWidth().height(48.dp)
+                .background(Brush.horizontalGradient(0f to c.copy(alpha = 0.92f), 0.72f to c.copy(alpha = 0.25f), 1f to c.copy(alpha = 0.04f)))
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Column {
+                look.label?.let { LiveText(it, color = if (premium) Color(0xFFFFCE54) else Color.White.copy(alpha = 0.7f), size = 7.sp, weight = FontWeight.Black) }
+                LiveText(look.headline, color = look.text, size = 15.sp, weight = FontWeight.Black, maxLines = 1, marquee = settled)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LiveText(cardTime(ev, now, use24h, hideScores), color = Color.White, size = 9.sp, weight = FontWeight.Black)
+        Box(Modifier.weight(1f)) {
+            (place ?: displayNote(context, ev))?.let { OneLine(" · $it", SportsLook.Dim, 9.sp) }
+        }
+        if (!hideScores) channel?.let {
+            LiveText(
+                it,
+                modifier = Modifier.widthIn(max = 72.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 5.dp, vertical = 1.dp),
+                color = Color.White, size = 8.sp, weight = FontWeight.Black, maxLines = 1
             )
-    ) {
-        Row(Modifier.fillMaxWidth().height(21.dp).padding(start = 8.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-            EventMark(ev, league, 14.dp)
-            Spacer(Modifier.width(6.dp))
-            OneLine(listOfNotNull(league?.name, roundText).joinToString(" · "), Color(0xFFB4B9C6), 9.sp, FontWeight.SemiBold, Modifier.weight(1f))
-            CornerBadge(ev, now, playing)
-        }
-        if (sides.size == 2) {
-            FaceOff(ev, sides, sport, hideScores, Modifier.fillMaxWidth().height(52.dp), follows, focused = settled)
-        } else if (look != null) {
-            val c = bandColor(look.color)
-            Box(
-                Modifier.fillMaxWidth().height(48.dp)
-                    .background(Brush.horizontalGradient(0f to c.copy(alpha = 0.92f), 0.72f to c.copy(alpha = 0.25f), 1f to c.copy(alpha = 0.04f)))
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Column {
-                    look.label?.let { LiveText(it, color = if (premium) Color(0xFFFFCE54) else Color.White.copy(alpha = 0.7f), size = 7.sp, weight = FontWeight.Black) }
-                    LiveText(look.headline, color = look.text, size = 15.sp, weight = FontWeight.Black, maxLines = 1, marquee = settled)
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().weight(1f).padding(start = 8.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            LiveText(cardTime(ev, now, use24h, hideScores), color = Color.White, size = 9.sp, weight = FontWeight.Black)
-            Box(Modifier.weight(1f)) {
-                (place ?: displayNote(context, ev))?.let { OneLine(" · $it", SportsLook.Dim, 9.sp) }
-            }
-            if (!hideScores) channel?.let {
-                LiveText(
-                    it,
-                    modifier = Modifier.widthIn(max = 72.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 5.dp, vertical = 1.dp),
-                    color = Color.White, size = 8.sp, weight = FontWeight.Black, maxLines = 1
-                )
-            }
         }
     }
 }
@@ -602,7 +613,7 @@ internal fun HeroCard(
                 }
             }
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = null,
                 indication = null,
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -657,7 +668,7 @@ internal fun LeagueChip(league: League, selected: Boolean, modifier: Modifier = 
             )
             .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(start = 5.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

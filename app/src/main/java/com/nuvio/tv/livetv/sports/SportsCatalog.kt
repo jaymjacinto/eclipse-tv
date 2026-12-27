@@ -839,10 +839,14 @@ object SportsCatalog {
         "wwe 24", "behind the", "inside the", "retrospective", "anthology", "unreleased"
     )
 
+    internal val premiumTerms by lazy { PREMIUM_EVENTS.map { norm(it).trim() } }
+    internal val retrospectiveTerms by lazy { WRESTLING_NOT_LIVE.map { norm(it).trim() } }
+    private val showTerms by lazy { WRESTLING_SHOWS.map { norm(it).trim() } + premiumTerms }
+
     /** A wrestling title that's a real live show or big event, not a look back or a talk show. */
     fun wrestlingLiveShow(normTitle: String): Boolean =
-        WRESTLING_NOT_LIVE.none { hasWord(normTitle, norm(it).trim()) } &&
-            (WRESTLING_SHOWS + PREMIUM_EVENTS).any { hasWord(normTitle, norm(it).trim()) }
+        retrospectiveTerms.none { hasWord(normTitle, it) } &&
+            showTerms.any { hasWord(normTitle, it) }
 
     /** Words that make a show a replay or a highlights show rather than the game itself. */
     val NOT_LIVE_WORDS = listOf(

@@ -358,9 +358,8 @@ internal fun LiveTvGuideScreen(
     val focusedChannel = channels.getOrNull(row)
     // Cancel visible-row metadata lookups while tuning or recovering video.
     // Give the first segments a head start before resuming background work.
-    LaunchedEffect(focusedChannel?.url, sidebarExpanded, liveStore.addonLoading, liveStore,
-        ui.selectedGroupId, now/120000L, playback.isBuffering, playback.channelKey) {
-        if(!playback.isBuffering && !sidebarExpanded && !liveStore.addonLoading && liveStore.addonCount>0) {
+    if (!playback.isBuffering && !sidebarExpanded && !liveStore.addonLoading && liveStore.addonCount > 0) {
+        LaunchedEffect(focusedChannel?.url, liveStore, ui.selectedGroupId, now/120000L, playback.channelKey) {
             delay(if (playback.channelKey == null) 400L else 2500L)
             val visible=listState.layoutInfo.visibleItemsInfo.map { it.index }
             val priority=listOf(row)+visible.sortedBy { kotlin.math.abs(it-row) }
@@ -374,8 +373,8 @@ internal fun LiveTvGuideScreen(
     val mayCheck=liveStore.options.merge && checks>0 && !playback.isBuffering && playback.error==null &&
         (checks==2 || playback.channelKey==null) && !sidebarExpanded && !toolsFocused
     var results by remember(probe?.key,probe?.url,probe?.alternates,mayCheck){mutableStateOf(emptyMap<String,String>())}
-    LaunchedEffect(probe?.key,probe?.url,probe?.alternates,mayCheck,lifecycle,playback.channelKey){
-        if(!mayCheck || probe==null || probe.alternates.isEmpty())return@LaunchedEffect
+    if (mayCheck && probe != null && probe.alternates.isNotEmpty())
+    LaunchedEffect(probe.key, probe.url, probe.alternates, lifecycle, playback.channelKey) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED){
             delay(1100)
             val streams=listOf(probe.url to probe.headers)+probe.alternates
@@ -396,17 +395,18 @@ internal fun LiveTvGuideScreen(
         return GuideBlock(s, e, null)
     }
 
-    val focusedBlock: GuideBlock? = focusedChannel?.let { ch ->
-        if (column == GuideColumn.PROGRAM) blockAt(ch, cursorMs) else blockAt(ch, now)
+    val instant = if (column == GuideColumn.PROGRAM) cursorMs else now
+    val focusedBlock = remember(programs, focusedChannel?.key, instant) {
+        focusedChannel?.let { blockAt(it, instant) }
     }
-
-
-
     if (settings.showProgramDetails && liveStore.options.preloadArt &&
         !sidebarExpanded && !toolsFocused && focusedChannel!=null) {
-        val instant=if(column==GuideColumn.PROGRAM) cursorMs else now
-        fun nearby(offset:Int) = channels.getOrNull(row+offset)?.let { blockAt(it,instant).program }
-        PreloadLiveCovers(nearby(-1),nearby(1))
+        val previous = channels.getOrNull(row - 1)
+        val next = channels.getOrNull(row + 1)
+        PreloadLiveCovers(
+            remember(programs, previous?.key, instant) { previous?.let { blockAt(it, instant).program } },
+            remember(programs, next?.key, instant) { next?.let { blockAt(it, instant).program } }
+        )
     }
 
     val selectedBlock = rememberUpdatedState(focusedBlock)

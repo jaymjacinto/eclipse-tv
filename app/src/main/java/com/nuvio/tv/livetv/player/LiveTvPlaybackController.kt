@@ -93,6 +93,7 @@ class LiveTvPlaybackController @Inject constructor(
     private var currentChannel: LiveChannel? = null
     val tuned:LiveChannel? get()=currentChannel
     private var currentUrl: String? = null
+    private var localReplay: LocalReplay? = null
     private var replayStartMs: Long? = null
     internal val rewoundFromLive get() = replayStartMs != null
     private var attachCount = 0
@@ -251,6 +252,7 @@ class LiveTvPlaybackController @Inject constructor(
         reconnectJob?.cancel()
         _player?.stop()
         _player?.clearMediaItems()
+        localReplay = null
         currentChannel = null
         replayStartMs = null
         currentUrl = null
@@ -290,7 +292,7 @@ class LiveTvPlaybackController @Inject constructor(
             return
         }
         if(p.playbackState==Player.STATE_BUFFERING)armTimeout()
-        if (_state.value.catchupTitle == null && p.isCurrentMediaItemLive) p.seekToDefaultPosition()
+        if (_state.value.catchupTitle == null && p.isCurrentMediaItemLive) return goLive()
         p.play()
     }
 
@@ -310,9 +312,22 @@ class LiveTvPlaybackController @Inject constructor(
         return timeline.getWindow(index, Timeline.Window()).defaultPositionMs.takeIf { it > 0 }
     }
 
+    internal fun goLive() {
+        val p = _player ?: return
+        val replay = localReplay
+        if (replay?.active == true) {
+            val edge = replay.windowMs()?.last ?: return p.play()
+            if (edge > p.currentPosition) p.seekTo(edge)
+        } else p.seekToDefaultPosition()
+        p.play()
+    }
+
     internal fun canReturnLive(): Boolean {
         if (_state.value.catchupTitle != null) return true
         val p = _player ?: return false
+        localReplay?.takeIf { it.active }?.let {
+            return !p.playWhenReady || (it.windowMs()?.last ?: 0) > p.currentPosition + 1_000
+        }
         return p.isCurrentMediaItemLive && (!p.playWhenReady || p.currentLiveOffset > 15_000 ||
             (p.liveEdgeMs() ?: 0) > p.currentPosition + 1_000)
     }
@@ -326,7 +341,10 @@ class LiveTvPlaybackController @Inject constructor(
         val p = _player ?: return LiveSeek.Unavailable
         val ch = currentChannel ?: return LiveSeek.Unavailable
         val now = System.currentTimeMillis()
-        val decision = liveSeek(p.currentPosition, ms, p.duration, p.liveEdgeMs(), p.hasSeekWindow(),
+        val buffered = localReplay
+        val decision = if (buffered?.active == true && p.hasSeekWindow()) {
+            localSeek(p.currentPosition, ms, buffered.windowMs())
+        } else liveSeek(p.currentPosition, ms, p.duration, p.liveEdgeMs(), p.hasSeekWindow(),
             _state.value.catchupTitle != null, replayStartMs, ch.catchup, now)
         when (decision) {
             is LiveSeek.Position -> {
@@ -626,11 +644,17 @@ class LiveTvPlaybackController @Inject constructor(
             else null
         addonActive = addon
         segmentedAddon = addon && (forceHls == true || url.substringBefore('?').endsWith(".mpd",true))
-        return sourceFactory(headers,if(addon) url else null)
-            .createMediaSource(buildMediaItem(url,isLive,forceHls,segmentedAddon))
+        val item = buildMediaItem(url,isLive,forceHls,segmentedAddon)
+        val config = checkNotNull(item.localConfiguration)
+        val replay = if (isLive && !tileMode && channel?.catchup == null &&
+            androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(config.uri, config.mimeType) == C.CONTENT_TYPE_OTHER
+        ) LocalReplay() else null
+        localReplay = replay
+        val source = sourceFactory(headers, if(addon) url else null, replay).createMediaSource(item)
+        return replay?.wrap(source) ?: source
     }
 
-    private fun sourceFactory(headers:Map<String,String>, addonUrl:String?=null):DefaultMediaSourceFactory {
+    private fun sourceFactory(headers:Map<String,String>, addonUrl:String?=null, replay:LocalReplay?=null):DefaultMediaSourceFactory {
         val addon = addonUrl != null
         val transport = when {
             !addon -> http
@@ -639,11 +663,11 @@ class LiveTvPlaybackController @Inject constructor(
         }
         val agent=headers.entries.firstOrNull { it.key.equals("User-Agent",true) }?.value
             ?: if (addon) PlayerMediaSourceFactory.DEFAULT_USER_AGENT else "Eclipse TV"
-        return DefaultMediaSourceFactory(
-            OkHttpDataSource.Factory(transport)
+        val dataSource = OkHttpDataSource.Factory(transport)
                 .setUserAgent(agent)
                 .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent",true) })
-        ).apply {
+        return (if (replay == null) DefaultMediaSourceFactory(dataSource)
+            else DefaultMediaSourceFactory(dataSource, replay)).apply {
             // Match catalog playback: exclude a broken rendition when possible
             // and return expired link errors to the add-on resolver promptly.
             if (addon) setLoadErrorHandlingPolicy(PlayerLoadErrorHandlingPolicy())
@@ -719,6 +743,7 @@ class LiveTvPlaybackController @Inject constructor(
         _player?.removeListener(listener)
         _player?.release()
         _player = null
+        localReplay = null
         currentChannel = null
         replayStartMs = null
         currentUrl = null

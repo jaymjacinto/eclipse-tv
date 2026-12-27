@@ -17,7 +17,8 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import android.os.SystemClock
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 
 /**
@@ -130,7 +131,9 @@ fun Modifier.dpadVerticalFastScroll(
     // these directly. The only observable piece of state is the
     // isFastScrolling flag, which we surface via [onFastScrollingChanged].
     val jobRef = remember { AtomicReference<Job?>(null) }
-    val endTimerRef = remember { AtomicReference<Job?>(null) }
+    val lastRepeat = remember { longArrayOf(0L) }
+    val landing = rememberUpdatedState(resolveVerticalLanding)
+    val halt = rememberUpdatedState(shouldHaltForward)
     val modeRef = remember { AtomicReference(FastScrollMode.None) }
     val directionRef = remember { AtomicInteger(0) }
     val isActiveRef = remember { AtomicReference(false) }
@@ -138,7 +141,6 @@ fun Modifier.dpadVerticalFastScroll(
     DisposableEffect(Unit) {
         onDispose {
             jobRef.getAndSet(null)?.cancel()
-            endTimerRef.getAndSet(null)?.cancel()
         }
     }
 
@@ -160,12 +162,11 @@ fun Modifier.dpadVerticalFastScroll(
             val mode = modeRef.getAndSet(FastScrollMode.None)
             val direction = directionRef.getAndSet(0)
             jobRef.getAndSet(null)?.cancel()
-            endTimerRef.getAndSet(null)?.cancel()
             setActive(false)
             if (mode == FastScrollMode.Vertical) {
                 // Landing now happens via state updates in resolveVerticalLanding,
                 // which should trigger self-claiming focus in the items.
-                resolveVerticalLanding(if (direction == 0) 1 else direction)
+                landing.value(if (direction == 0) 1 else direction)
             }
         }
 
@@ -198,6 +199,7 @@ fun Modifier.dpadVerticalFastScroll(
 
         // Vertical repeat: enter or extend fast-scroll drag mode.
         val sign = if (kc == KeyEvent.KEYCODE_DPAD_UP) -1 else 1
+        lastRepeat[0] = SystemClock.uptimeMillis()
         val needsStart = modeRef.get() != FastScrollMode.Vertical ||
             directionRef.get() != sign ||
             jobRef.get()?.isActive != true
@@ -229,7 +231,9 @@ fun Modifier.dpadVerticalFastScroll(
                 scope.launch {
                     try {
                         scrollableState.scrollDpadFrames(sign * velocityPxPerSec, maxFrameDtSec) {
-                            sign > 0 && shouldHaltForward()
+                            // The frame loop is already awake. Avoid a new timer job on each repeat.
+                            SystemClock.uptimeMillis() - lastRepeat[0] >= endTimeoutMs ||
+                                (sign > 0 && halt.value())
                         }
                         // Loop exited because the list can't move further
                         // (or the forward halt fired). Land focus immediately
@@ -242,17 +246,6 @@ fun Modifier.dpadVerticalFastScroll(
                 }
             )
         }
-
-        // (Re)arm the safety timer — if ACTION_UP is ever lost (system IME,
-        // foreground change) we still end the drag after a short idle so
-        // the list doesn't keep scrolling silently with no focus chrome.
-        endTimerRef.getAndSet(null)?.cancel()
-        endTimerRef.set(
-            scope.launch {
-                delay(endTimeoutMs)
-                endFastScroll()
-            }
-        )
 
         true
     }.let { verticalKeys ->

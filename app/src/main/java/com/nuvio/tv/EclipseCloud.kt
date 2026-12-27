@@ -134,12 +134,12 @@ class EclipseCloud @Inject constructor(
     // Independent namespace keeps 1.2.x appearance snapshots readable. Keep encrypted sources separate
     // from appearance, viewing history and the device visibility toggle.
     // One slot per authenticated account. request() still validates the active viewer.
-    internal suspend fun sourceCopy(style:EclipseStyle):SupabaseProfileSettingsBlob? {
+    internal suspend fun sourceCopy(style:EclipseStyle):SupabaseProfileSettingsBlob? = withContext(Dispatchers.IO) {
         request(style) {
             val owner = auth.getEffectiveUserId(false) ?: throw SourceSyncFailure(SourceIssue.OWNER)
             if (owner != style.account) throw SourceSyncFailure(SourceIssue.LINKED)
         }
-        return pull(style,SOURCES)
+        pull(style,SOURCES)
     }
     internal suspend fun sourceVault(style:EclipseStyle,action:String,data:String):String? = request(style){
         val id=requireNotNull(style.account)
@@ -152,14 +152,14 @@ class EclipseCloud @Inject constructor(
             LiveAccountVault.exchange(id,token,action,data)
         }
     }
-    internal suspend fun saveSources(style:EclipseStyle,doc:JsonObject,expected:String?) {
+    internal suspend fun saveSources(style:EclipseStyle,doc:JsonObject,expected:String?) = withContext(Dispatchers.IO) {
         push(style,SOURCES,doc,expected)
         check(pull(style,SOURCES)?.settingsJson==doc)
     }
 
     // Only after explicit confirmation and a fresh owner-checked pull. Never
     // replace an earlier safety copy, even when a prior attempt was interrupted.
-    internal suspend fun archiveSources(style:EclipseStyle,doc:JsonObject) {
+    internal suspend fun archiveSources(style:EclipseStyle,doc:JsonObject) = withContext(Dispatchers.IO) {
         val existing=pull(style,SOURCE_ARCHIVE)
         if(existing==null)push(style,SOURCE_ARCHIVE,doc,null)
         check((existing ?: pull(style,SOURCE_ARCHIVE))?.settingsJson==doc)
@@ -178,7 +178,7 @@ class EclipseCloud @Inject constructor(
             pull(style,"eclipse_sports_1")?.settingsJson else null
         val there=before?.getValue("sports")?.let { SportsSync.parse(it.toString()) }
             ?: legacy?.let { SportsSync.parse(it.toString()) }
-        val previous=old?.getValue("sports")?.let { SportsSync.parse(it.toString()) }
+        val previous=if (old != null && old == before) there else old?.getValue("sports")?.let { SportsSync.parse(it.toString()) }
         val (mine,settings)=synchronized(p) {p.getString("hub_follows",null) to p.getString("hub_config",null)}
         val here=SportsSync.snapshot(mine,settings)
         val localLayout=layout()
@@ -192,24 +192,28 @@ class EclipseCloud @Inject constructor(
             return@withContext
         }
         if(!p.getBoolean("hub_sync",true))return@withContext
+        val encoded = if (doc != before || doc != old) doc.toString() else null
         if(doc!=before){
-            require(doc.toString().length<=64000)
+            require(checkNotNull(encoded).length<=64000)
             push(style,platform,doc,remote?.updatedAt)
             check(pull(style,platform)?.settingsJson==doc)
         }
+        val restore = if (merged != here) SportsSync.prepareLocal(merged,mine,settings) else null
         withContext(Dispatchers.Main.immediate) {
             checkSession(style)
             synchronized(p) {
                 if(p.getBoolean("hub_sync",true) && mine==p.getString("hub_follows",null) &&
                     settings==p.getString("hub_config",null) && layout()==localLayout) {
-                    if(merged!=here) SportsSync.applyLocal(p,merged,mine,settings)
+                    restore?.let {
+                        p.edit().putString("hub_config",it.config).putString("hub_follows",it.follows).apply()
+                    }
                     if(mergedLayout!=localLayout) {
                         val edit=p.edit()
                         TvPreferences.layoutDefaults.keys.forEach {edit.putString(it,mergedLayout.getValue(it).jsonPrimitive.content)}
                         edit.apply()
                         tv.applySportsOnly(mergedLayout.getValue("sportsOnly").jsonArray.map {it.jsonPrimitive.content}.toSet())
                     }
-                    if(doc!=old)p.edit().putString("hub_base_v2",doc.toString()).apply()
+                    if(doc!=old)p.edit().putString("hub_base_v2",checkNotNull(encoded)).apply()
                 }
             }
         }
@@ -223,16 +227,17 @@ class EclipseCloud @Inject constructor(
         val local=tv.options
         val before=pull(style,platform)
         val remote=before?.settingsJson?.let { TvPreferences.read(it) }
+        if (remote != null && remote == local && local == base) return@withContext
         if(remote==null && base==null && local==com.nuvio.tv.live.Choices())return@withContext
         val merged=TvPreferences.merge(base,local,remote)
         val doc=Json.encodeToJsonElement(merged).jsonObject
-        require(doc.toString().length<=64000)
+        val encoded=doc.toString()
+        require(encoded.length<=64000)
         if(tv.options!=local || !tv.autoSettingsSync)return@withContext
         if(merged!=remote){
             push(style,platform,doc,before?.updatedAt)
             check(pull(style,platform)?.settingsJson==doc)
         }
-        val encoded=doc.toString()
         withContext(Dispatchers.Main.immediate){
             checkSession(style)
             if(tv.autoSettingsSync && tv.options==local && p.getString("live_options_base",null)==saved) {
@@ -343,6 +348,8 @@ class EclipseCloud @Inject constructor(
                 style.message = "No backup for these categories. Save on the other TV first."
                 return
             }
+            val baseline = withContext(Dispatchers.Default) { encodeStyle(plan.baseline).toString() }
+            unchanged()
             val next = accepted.values.flatMap { it.entries }.associate { it.key to it.value }
             // Publish on Main so Android delivers the preference callbacks synchronously.
             // A separate disk commit waits for pending writes without blocking the TV UI.
@@ -353,16 +360,16 @@ class EclipseCloud @Inject constructor(
                 style.applyingCloud = true
                 try { edit.apply() } finally { style.applyingCloud = false }
             }
-            fun verifyLocal() {
+            fun verifyLocal(): StyleValues {
                 unchanged()
                 val actual = style.snapshot()
                 val failed = accepted.filter { (part,data) -> actual.group(part) != data }.keys
                 if (failed.isNotEmpty()) throw StorageFailure(failed)
+                return actual
             }
-            verifyLocal()
-            if (action != SyncAction.UPLOAD && (review != null || local != style.snapshot())) style.refreshAppearance()
-            val baseline = encodeStyle(plan.baseline).toString()
-            if (review != null || baseline != previous || local != style.snapshot() || !imported.containsAll(accepted.keys - plan.baseline.keys)) {
+            val localChanged = local != verifyLocal()
+            if (action != SyncAction.UPLOAD && (review != null || localChanged)) style.refreshAppearance()
+            if (review != null || baseline != previous || localChanged || !imported.containsAll(accepted.keys - plan.baseline.keys)) {
                 // Do not advance the merge base or last-success time on an unverified restore.
                 val durable = withContext(Dispatchers.IO) {
                     prefs.edit().putString("_diskCheck",java.util.UUID.randomUUID().toString()).commit()
@@ -422,8 +429,11 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
         onDispose { style.prefs.unregisterOnSharedPreferenceChangeListener(style.listener) }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    style.syncRevision
-    val enabled = ready && account != null && style.enabled()
+    // Receipt timestamps only interest the Sync panel. Keep them out of the app root.
+    val autoSync by remember(style) {
+        derivedStateOf(structuralEqualityPolicy()) { style.syncRevision; style.enabled() }
+    }
+    val enabled = ready && autoSync
     // First merge restores existing cloud groups and seeds missing ones. An explicit
     // opt-out stops all automatic style transfers, including the first restore.
     LaunchedEffect(style,enabled,lifecycle) {
@@ -503,8 +513,11 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
             } finally { style.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
     }
-    LaunchedEffect(live,ready,live.enabled,live.options.addonChannels,lifecycle) {
-        if(!ready || !live.enabled || !live.options.addonChannels) {
+    val addonsEnabled by remember(live) {
+        derivedStateOf(structuralEqualityPolicy()) { live.enabled && live.options.addonChannels }
+    }
+    LaunchedEffect(live,ready,addonsEnabled,lifecycle) {
+        if(!ready || !addonsEnabled) {
             live.updateAddons(null,com.nuvio.tv.live.TvCatalogResult(emptyList(),0))
             return@LaunchedEffect
         }

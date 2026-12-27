@@ -137,32 +137,18 @@ fun ContentCard(
     var longPressTriggered by remember { mutableStateOf(false) }
     val longPressKeyTracker = rememberLongPressKeyTracker()
     var interactionNonce by remember { mutableIntStateOf(0) }
-    var isBackdropExpanded by remember { mutableStateOf(false) }
-    var trailerFirstFrameRendered by remember(trailerPreviewUrl) { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    LaunchedEffect(isBackdropExpanded) {
-        onBackdropExpandedChanged?.invoke(isBackdropExpanded)
-    }
-    // The card always tracks live focus so the title marquee can scroll while the card is focused,
-    // even when the backdrop-expand / trailer features (which otherwise drive isFocused) are off.
-    val needsFocusState = true
-    val lastFocusedRef = remember { booleanArrayOf(false) }
-
     val isPlaceholderItem = item.poster == PLACEHOLDER_IMAGE_URL
+    var isBackdropExpanded by remember(item.id, effectiveExpandEnabled, isPlaceholderItem) { mutableStateOf(false) }
+    var trailerFirstFrameRendered by remember(trailerPreviewUrl, isBackdropExpanded, focusedPosterBackdropTrailerEnabled) {
+        mutableStateOf(false)
+    }
 
-    if (effectiveExpandEnabled && !isPlaceholderItem) {
-        LaunchedEffect(
-            focusedPosterBackdropExpandDelaySeconds,
-            isFocused,
-            interactionNonce,
-            item.id
-        ) {
-            if (!isFocused) {
-                isBackdropExpanded = false
-                return@LaunchedEffect
-            }
-
+    if (onBackdropExpandedChanged != null) LaunchedEffect(isBackdropExpanded) {
+        onBackdropExpandedChanged(isBackdropExpanded)
+    }
+    if (effectiveExpandEnabled && !isPlaceholderItem && isFocused) {
+        val lifecycleOwner = LocalLifecycleOwner.current
+        LaunchedEffect(focusedPosterBackdropExpandDelaySeconds, interactionNonce, item.id, lifecycleOwner) {
             val delaySeconds = focusedPosterBackdropExpandDelaySeconds.coerceAtLeast(0)
 
             isBackdropExpanded = false
@@ -175,12 +161,6 @@ fun ContentCard(
                 isBackdropExpanded = true
             }
         }
-    }
-
-    if (focusedPosterBackdropTrailerEnabled) {
-        // Trailer extraction is triggered by ModernHomeContent/ClassicHomeContent
-        // based on actual user focus, not by individual cards becoming visible.
-        // ContentCard only observes trailerPreviewUrl to start playback.
     }
 
     // Only pay the animation cost on the card that is actually focused/expanding.
@@ -269,8 +249,9 @@ fun ContentCard(
         } else {
             item.poster
         }
-        val revalidationKey = com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl)
-        val imageModel = remember(imageUrl, requestWidthPx, requestHeightPx, revalidationKey) {
+        val hasArtwork = !imageUrl.isNullOrBlank() && imageUrl != PLACEHOLDER_IMAGE_URL
+        val revalidationKey = if (hasArtwork) com.nuvio.tv.core.image.rememberImageRevalidationKey(imageUrl) else 0
+        val imageModel = if (!hasArtwork) null else remember(imageUrl, item.rawPosterUrl, requestWidthPx, requestHeightPx, revalidationKey) {
             val builder = ImageRequest.Builder(context)
                 .data(imageUrl)
                 .crossfade(true)
@@ -290,7 +271,8 @@ fun ContentCard(
         val logoRequestHeightPx = remember(density) {
             with(density) { NuvioTheme.spacing.xxxl.roundToPx() }
         }
-        val logoModel = remember(item.logo, requestWidthPx, logoRequestHeightPx) {
+        val needsLogo = isBackdropExpanded || (globalLandscape && effectiveLandscapePoster.isNullOrBlank())
+        val logoModel = if (!needsLogo) null else remember(item.logo, requestWidthPx, logoRequestHeightPx) {
             item.logo?.let { logoUrl ->
                 ImageRequest.Builder(context)
                     .data(logoUrl)
@@ -318,20 +300,13 @@ fun ContentCard(
                 .fillMaxWidth()
                 .onFocusChanged { state ->
                     val focusedNow = state.isFocused
-                    if (needsFocusState) {
-                        if (focusedNow != isFocused) {
-                            isFocused = focusedNow
-                            if (focusedNow) {
-                                interactionNonce++
-                                onFocus(item)
-                            } else {
-                                isBackdropExpanded = false
-                            }
-                        }
-                    } else {
-                        if (focusedNow != lastFocusedRef[0]) {
-                            lastFocusedRef[0] = focusedNow
-                            if (focusedNow) onFocus(item)
+                    if (focusedNow != isFocused) {
+                        isFocused = focusedNow
+                        if (focusedNow) {
+                            interactionNonce++
+                            onFocus(item)
+                        } else {
+                            isBackdropExpanded = false
                         }
                     }
                 }
@@ -441,14 +416,6 @@ fun ContentCard(
                     focusedPosterBackdropTrailerEnabled &&
                     isFocused &&
                     trailerPreviewUrl != null
-
-                if (focusedPosterBackdropTrailerEnabled) {
-                    LaunchedEffect(shouldPlayTrailerPreview) {
-                        if (!shouldPlayTrailerPreview) {
-                            trailerFirstFrameRendered = false
-                        }
-                    }
-                }
 
                 // Only allocate animation state when trailer is actually playing.
                 val trailerCoverAlpha = if (shouldPlayTrailerPreview) {

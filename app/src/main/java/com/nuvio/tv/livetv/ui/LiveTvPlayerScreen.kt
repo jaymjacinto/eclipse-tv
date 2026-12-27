@@ -190,7 +190,7 @@ internal fun LiveTvPlayerScreen(
             add(Transport("forward","+$unit",if(step==MINUTE_MS) Icons.Rounded.FastForward else Icons.Rounded.Forward10){skip(step)})
             if(controls.canReturnLive()) {
                 add(Transport("live","Go live",Icons.Rounded.Sensors) {
-                    if(archive) controls.play(current) else {player?.seekToDefaultPosition();player?.play()}
+                    if(archive) controls.play(current) else controls.goLive()
                     dismiss()
                 })
             }
@@ -595,7 +595,7 @@ private fun PlayerOptionsDialog(
                 MenuItem("Rewind $jump",onClick={onDismiss();onSkip(-step)})
                 MenuItem("Fast-forward $jump",onClick={onDismiss();onSkip(step)})
                 if(!archive && controls.canReturnLive())
-                    MenuItem("Return to live",onClick={p.seekToDefaultPosition();p.play();onDismiss()})
+                    MenuItem("Return to live",onClick={controls.goLive();onDismiss()})
             }
     
             MenuItem("Aspect ratio: $aspectLabel", onClick = onAspect)

@@ -1,6 +1,35 @@
-# Eclipse Sports Hub Preview 28 · Live TV controls and Sports appearance
+# Eclipse Sports Hub Preview 29 · App performance and live replay
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 29
+
+**Eclipse Sports Hub 29 Test** (1.3.1-sportshub.29, build 1193) updates [Preview 28](https://github.com/jaymjacinto/eclipse-tv/commit/52466c40487f397ec144aa9d681aaaffca8f8642) in place. Choose **Update** and keep app data. If Android offers only **Install** or reports a signing conflict, cancel and keep the working installation. This debug-signed preview uses `tv.eclipse.preview.sportshub.test23`. Some tracker integrations are unavailable.
+
+### Live TV replay
+
+- On a direct live MPEG-TS feed without provider catch-up, stay on the channel for at least ten seconds, then press **OK → −10s**. Press **+10s** to move forward. Both work while paused. **Go live** returns to the leading edge with a little playback headroom.
+- Eclipse retains a short tail of the encoded audio and video in the player's existing memory. The normal target is 24 seconds, aligned to keyframes. Once the player's allocator reaches 32 MiB it drops the extra history to prioritize continued playback. A channel change, reconnect or player release clears the history. There is no recording on disk.
+- Seekable feeds and provider archives keep their existing controls, including minute steps on Xtream archives. Streams outside these supported formats can still report no replay window. The single-player guide preview hands playback to full screen. Multiview stays available and its tiles skip the extra buffer.
+
+### Performance
+
+- Home, Collections and other shared card lists start text animations and preview timers on focus. Refreshing artwork wakes only the attached cards using that URL. Conditional background artwork checks share two workers. The normal artwork loader and card sizes stay the same.
+- The remote scrolling loop checks for a lost key release once per frame. Following card highlights update separately from match details. Sports guide matching reuses normalized show names. Live TV avoids starting guide probes without eligible streams.
+- Search, Discover, Library and video timeline displays suspend UI subscriptions while the screen is stopped. Playback and watch-party logic keep their existing lifecycles.
+- Eclipse Sync reuses verified snapshots, checks matching Live TV preferences without serializing a three-way merge, and prepares Sports restores and playlist requests off the UI thread. Profile checks, guarded writes, recovery prompts, source encryption and post-write verification stay in place. No service deployment or account migration is needed.
+
+### Checking the preview
+
+The offline fixtures in `preview-checks` cover remote presses and holds, Sports layout, the player controls, Multiview, sync and recovery. Generate the local test broadcast with `bash preview-checks/make-replay-fixture.sh` and pass the printed path to the test JVM as `-Declipse.ts=/absolute/path/to/replay-fixture.ts`. The transport test checks the timestamps read from both tracks. The controller test uses a loopback HTTP server to exercise paused rewind and forward with one stream request. Neither test requires a provider account.
+
+For performance comparisons use the same TV, display mode, channel list and Sports rows on both builds. Allow artwork to warm up, repeat the same path and compare frame deadlines and 95th-percentile rendering times. Desktop CPU measurements and the virtual Android frame clock cannot establish TV frame rates.
+
+### Preview 28 comparison
+
+The desktop checks used the same 1920 × 1080 Robolectric fixture and Android 34 resources. After a warm-up, three passes of ten right and ten left presses on Following returned to the original game. The trace counted 153 executions of `cardTime` in Preview 28 and 33 in Preview 29. All 60 presses moved focus. Two isolated runs in opposite build order measured median test-thread CPU time per move of 8.44 → 7.28 ms and 13.72 → 11.54 ms. Mean times were mixed. These include input and layout in a simulated environment and exclude TV rendering.
+
+On the desktop JVM, a merge of three equal, separately created settings objects with 500 favorites allocated 318,728 → 104,256 bytes per call. Building the Sports layout with 200 IDs allocated 269,384 → 50,184 bytes. Each figure is the median of nine batches after warming up the JVM. The same tests ran against both builds.
 
 ## Preview 28
 

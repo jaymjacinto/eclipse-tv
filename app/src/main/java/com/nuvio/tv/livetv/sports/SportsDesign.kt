@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -504,7 +503,7 @@ internal fun GameCard(
     Box(modifier.fillMaxWidth().height(FIXTURE_HEIGHT)
         .sportsFrame(highlighted, playing, accent, radius = 12.dp, scaleOnFocus = false)
         .onFocusChanged { focused = it.isFocused; GameFocus.changed(focusOwner, ev, it.isFocused) }
-        .combinedClickable(interactionSource = remember { MutableInteractionSource() },
+        .combinedClickable(interactionSource = null,
             indication = null, onClick = onClick, onLongClick = onLongClick)) {
         FixtureBody(ev, follows, now, use24h, hideScores, playing, channel, settled)
         if (ev.state == GameState.LIVE && !hideScores) {
@@ -525,14 +524,14 @@ internal class EventLook(val headline: String, val color: Color, val text: Color
  */
 internal fun eventLook(ev: SportsEvent, league: League?): EventLook {
     val sport = league?.sport ?: Sport.OTHER
-    val t = SportsCatalog.norm(ev.title)
-    fun has(w: String) = SportsCatalog.hasWord(t, w)
     if (sport == Sport.WRESTLING) {
+        val t = SportsCatalog.norm(ev.title)
+        fun has(w: String) = SportsCatalog.hasWord(t, w)
         // "WWE Friday Night SmackDown" -> "Friday Night SmackDown": the promotion is in the logo column.
         val headline = wrestlingHeadline(ev.title)
         // Not for looks back ("Greatest Moments - WrestleMania in the 80s").
-        val premium = SportsCatalog.PREMIUM_EVENTS.any { has(SportsCatalog.norm(it).trim()) } &&
-            SportsCatalog.WRESTLING_NOT_LIVE.none { has(SportsCatalog.norm(it).trim()) }
+        val premium = SportsCatalog.premiumTerms.any { has(it) } &&
+            SportsCatalog.retrospectiveTerms.none { has(it) }
         val (color, text) = when {
             premium -> Color(0xFF5A1478) to Color.White
             has("smackdown") -> Color(0xFF0052CC) to Color.White
@@ -620,7 +619,7 @@ internal fun DayTab(text: String, selected: Boolean, modifier: Modifier = Modifi
                 shape
             )
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -669,7 +668,7 @@ internal fun FilterIcon(
             )
             .border(if (focused) NuvioTheme.focusRing.border(2.dp) else androidx.compose.foundation.BorderStroke(1.dp, SportsLook.Border), shape)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .then(if (labelOnFocus) Modifier.animateContentSize() else Modifier)
             .padding(horizontal = if (showLabel) labelPadding else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -748,7 +747,7 @@ internal fun SportsAction(
                     shape
                 )
                 .onFocusChanged { focused = it.isFocused }
-                .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+                .clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             color = Color.White.copy(alpha = if (enabled) 1f else 0.45f),
             size = 12.sp, weight = FontWeight.ExtraBold
@@ -766,7 +765,7 @@ internal fun SportsAction(
                     shape
                 )
                 .onFocusChanged { focused = it.isFocused }
-                .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+                .clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -787,7 +786,7 @@ internal fun SportsAction(
                 shape
             )
             .onFocusChanged { focused = it.isFocused }
-            .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(enabled = enabled, interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
         color = (if (selected) NuvioTheme.colors.OnSecondary else Color.White).copy(alpha = if (enabled) 1f else 0.45f),
         size = 12.sp, weight = FontWeight.ExtraBold
@@ -824,7 +823,7 @@ private fun SportsMenuLine(label: String, modifier: Modifier, detail: String?, o
         modifier
             .muiRowFocus(focused, SportsLook.SmallShape)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -945,7 +944,7 @@ internal fun SportsChannelRow(
             .height(56.dp)
             .sportsFrame(focused, false, accent, radius = 12.dp)
             .onFocusChanged { focused = it.isFocused }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .clickable(interactionSource = null, indication = null, onClick = onClick)
     ) {
         Row(
             Modifier.fillMaxSize().padding(horizontal = 12.dp).graphicsLayer { alpha = if (down && !focused) 0.6f else 1f },

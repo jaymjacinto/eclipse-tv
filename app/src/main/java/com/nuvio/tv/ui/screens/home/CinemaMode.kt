@@ -29,7 +29,6 @@ internal object Look {
     var revision by mutableIntStateOf(0)
     private val defaults = mapOf("speed" to 2, "shade" to 1, "veil" to 1)
     @Composable fun read(name: String): Int {
-        val context = LocalContext.current
         val eclipseStyle = com.nuvio.tv.LocalStyle.current
         return remember(revision, name, eclipseStyle, eclipseStyle.revision) {
             eclipseStyle.prefs.getInt("view_$name", defaults[name] ?: 0)
@@ -43,7 +42,6 @@ internal object Look {
     }
 
     @Composable fun controls() {
-        val context = LocalContext.current
         val eclipseStyle = com.nuvio.tv.LocalStyle.current
         val settings = listOf(
             Triple("idle","Cinema Mode",listOf("Off","10 sec","20 sec","30 sec")),

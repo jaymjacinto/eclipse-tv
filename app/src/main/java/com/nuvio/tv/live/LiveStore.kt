@@ -67,12 +67,17 @@ internal data class Choices(
     val details: Boolean = true, val duration: Int = 1, val startup: Int = 0, val auto: Boolean = true
 ) {
     fun valid(): Boolean {
-        val keys = favorites + hidden + custom.values.flatten() + matches.keys
+        var remaining = 1500
+        fun accepted(keys: Collection<String>): Boolean {
+            remaining -= keys.size
+            return remaining >= 0 && keys.all(channelKeyPattern::matches)
+        }
         return directory.valid() && pictureMode in 0..2 && channelNames.size+channelNumbers.size+groupNames.size<=1500 &&
             channelNames.values.all { it.length<=160 } && groupNames.values.all { it.length<=90 } &&
-            hiddenGroups.size<=1500 && hiddenGroups.all { it.startsWith("list:") && it.length<=520 } && order.size<=1500 && order.distinct().size==order.size && categoryOrder.size<=1500 && keys.size <= 1500 && keys.all(channelKeyPattern::matches) &&
+            hiddenGroups.size<=1500 && hiddenGroups.all { it.startsWith("list:") && it.length<=520 } && order.size<=1500 && order.distinct().size==order.size && categoryOrder.size<=1500 && accepted(favorites) && accepted(hidden) &&
+            accepted(matches.keys) && custom.values.all { accepted(it) } &&
             custom.keys.all { it.length in 1..32 } && matches.values.all { it.length < 256 } &&
-            listOf(density,sort,format,refresh,groupSort,textSize,logoSize,duration,startup).all { it in 0..2 }
+            intArrayOf(density,sort,format,refresh,groupSort,textSize,logoSize,duration,startup).all { it in 0..2 }
     }
 }
 
@@ -986,6 +991,7 @@ internal class LiveStore(
     fun change(next:Choices) {
         if(!next.valid()) {status="This change exceeds the saved list limit.";return}
         val old=options
+        if (next == old) return
         options=next
         prefs.edit().putString("prefs",Json.encodeToString(next)).apply()
         if(!enabled)return

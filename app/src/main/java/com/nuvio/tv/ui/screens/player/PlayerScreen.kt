@@ -5,6 +5,8 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import com.nuvio.tv.eclipseGlass
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.boundsInWindow
@@ -1794,7 +1796,7 @@ fun PlayerScreen(
             exit = slideOutHorizontally(animationSpec = tween(220), targetOffsetX = { it }),
             modifier = playerControlsDim
         ) {
-            val chaptersTimeline by viewModel.playbackTimeline.collectAsState()
+            val chaptersTimeline by viewModel.playbackTimeline.collectAsStateWithLifecycle()
             Box(modifier = Modifier.fillMaxSize()) {
                 ChaptersSidePanel(
                     chapters = uiState.chapters,
@@ -2779,7 +2781,7 @@ private fun PlayerControlsOverlay(
         if (subtitleReportingActive) latestTitleBoundsCallback(progressBarClearancePx, titleRightPx)
     }
     var showEngineSwitchConfirm by remember { mutableStateOf(false) }
-    val timeline = viewModel.playbackTimeline.collectAsState()
+    val timeline = viewModel.playbackTimeline.collectAsStateWithLifecycle()
     val isLivePlayback by remember(timeline) { derivedStateOf { timeline.value.isLive } }
     val progressUpTarget = if (isLivePlayback) {
         progressBarUpFocusRequester ?: playPauseFocusRequester
@@ -3563,7 +3565,7 @@ private fun SeekOverlay(
 
 @Composable
 private fun SeekOverlayHost(viewModel: PlayerViewModel, chapters: List<PlayerChapter>) {
-    val playbackTimeline by viewModel.playbackTimeline.collectAsState()
+    val playbackTimeline by viewModel.playbackTimeline.collectAsStateWithLifecycle()
 
     SeekOverlay(
         currentPosition = playbackTimeline.currentPosition,
@@ -3623,7 +3625,7 @@ private fun PlayerClockOverlay(
 
 @Composable
 private fun PlayerClockOverlayHost(viewModel: PlayerViewModel, playbackSpeed: Float) {
-    val playbackTimeline by viewModel.playbackTimeline.collectAsState()
+    val playbackTimeline by viewModel.playbackTimeline.collectAsStateWithLifecycle()
 
     PlayerClockOverlay(
         currentPosition = playbackTimeline.currentPosition,
@@ -3647,7 +3649,7 @@ private fun SubtitleTimingDialogHost(
     onCaptureNow: () -> Unit,
     onCueSelected: (SubtitleSyncCue) -> Unit
 ) {
-    val playbackTimeline by viewModel.playbackTimeline.collectAsState()
+    val playbackTimeline by viewModel.playbackTimeline.collectAsStateWithLifecycle()
 
     SubtitleTimingDialog(
         modifier = modifier,

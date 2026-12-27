@@ -53,3 +53,10 @@ internal fun liveSeek(
     if (!CatchupUrlBuilder.isAvailable(catchup, start, nowMs)) return LiveSeek.AtStart
     return LiveSeek.Replay(start)
 }
+
+internal fun localSeek(positionMs: Long, deltaMs: Long, window: LongRange?): LiveSeek {
+    if (window == null || window.isEmpty()) return LiveSeek.Unavailable
+    if (deltaMs < 0 && positionMs <= window.first + 100) return LiveSeek.AtStart
+    if (deltaMs > 0 && positionMs >= window.last - 100) return LiveSeek.AtLive
+    return LiveSeek.Position((positionMs + deltaMs).coerceIn(window))
+}

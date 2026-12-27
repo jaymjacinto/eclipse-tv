@@ -33,9 +33,13 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
     // The switch belongs to this account, profile and installation. Keep explicit opt-outs.
     fun enabled() = account != null && prefs.getBoolean("_auto",true)
     fun parts() = SyncPart.entries.filter { prefs.getBoolean("_sync_$it",true) }
-    fun snapshot() = prefs.all.mapNotNull { (k,v) ->
-        if (StyleRules.valid(k,v.toString())) k to v.toString() else null
-    }.toMap()
+    fun snapshot(): StyleValues = buildMap {
+        for ((k,v) in prefs.all) {
+            if (StyleRules.part(k) == null) continue
+            val value = v.toString()
+            if (StyleRules.valid(k,value)) put(k,value)
+        }
+    }
     fun shape(key: String) = prefs.getInt("shape_"+styleId(key),0)
     fun set(editor: SharedPreferences.Editor, k: String, value: String) {
         require(StyleRules.valid(k,value))
@@ -48,7 +52,7 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
     val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key != null && key.startsWith("_")) {
             syncRevision++
-        } else if (key != null) {
+        } else if (key != null && key != "hub_base_v2" && key != "live_options_base" && key != "hub_sync_base") {
             revision++
             if (!applyingCloud && StyleRules.part(key) != null) {
                 changed++
