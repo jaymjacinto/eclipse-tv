@@ -47,13 +47,14 @@ class Capture{
  v.setContent {CompositionLocalProvider(LocalContentFocusRequester provides content,androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner,LocalStyle provides s,LocalViewer provides "Viewer") { NuvioTheme { check(navigationLook().style == NavStyle.TRANSPARENT); val inputs=androidx.compose.ui.platform.LocalInputModeManager.current;LaunchedEffect(Unit){inputs.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)}; Box(Modifier.fillMaxSize()) { ArenaDemo(remote);Top(Screen.Sports.route) } } } }
  val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
  val canvas=Canvas(b)
- repeat(36){i->
+ fun frame(draw: Boolean = false) {
   Shadows.shadowOf(Looper.getMainLooper()).idleFor(25,TimeUnit.MILLISECONDS)
   v.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY))
   v.layout(0,0,1920,1080)
-  if(i%6==0||i==35)v.draw(canvas)
-
-  Thread.sleep(8)
+  if(draw) v.draw(canvas)
+ }
+ repeat(36) { i ->
+    frame(i % 6 == 0 || i == 35)
  }
  File("build/$mode.png").outputStream().use{ b.compress(Bitmap.CompressFormat.PNG,100,it) }
 
@@ -76,7 +77,15 @@ class Capture{
  fun restore(columns: Int, target: String, expected: String) {
     remote.columns = columns
     remote.target = target
-    Shadows.shadowOf(Looper.getMainLooper()).idleFor(450, TimeUnit.MILLISECONDS)
+    // Compose needs actual layout passes after changing the list or scrolling offscreen.
+    var frames = 0
+    while (remote.target != null && frames < 24) {
+        frame(draw = true)
+        frames++
+    }
+    check(remote.target == null) { "No focus response for $target after $frames frames" }
+    println("Returned to $target after $frames frames")
+    frame()
     expectGame(expected)
  }
  restore(1, "extra-17", "extra-17")
