@@ -1,5 +1,21 @@
 # Sign-in recovery for Eclipse TV 1.3.1, build 1156
 
+## Recovery service correction for Sports Hub Preview 26
+
+If an existing deployment returns `eclipse-source-v1` but rejects new backups with HTTP 403, check the authenticated lookup inside `sourceKey`. On compatibility dates without `fetch_redirect_error`, Cloudflare rejects the old redirect option before calling the identity provider. The catch block maps that exception to 403. The anonymous health probe skips this code. A 403 can also indicate an actual account mismatch or an invalid envelope.
+
+In **Workers & Pages → eclipse-tmdb → Edit code**, locate the fetch of `https://api.nuvio.tv/auth/v1/user` inside `sourceKey`. Change only `redirect:'error'` to `redirect:'manual'` and retain the existing `if(!result.ok)` rejection. A redirect response then fails the sign-in check without forwarding the session to another location. Preserve the current deployment version for rollback, all secrets, the compatibility date, bindings and other routes. If the live code differs, compare it before deploying. Never rotate `ECLIPSE_SYNC_SECRET` to address this error.
+
+Run the following from the repository root with Node 24 and Cloudflare's `workerd` installed. The runtime fixture routes every subrequest to a synthetic identity service. The two Node checks alone do not exercise the runtime's request validation.
+
+```sh
+node worker/check.mjs
+node worker/check-sync.mjs
+workerd test worker/test/sync-runtime.capnp
+```
+
+After deploying, check the active version, the public health routes, and an authenticated recovery in the installed app. A healthy public route alone cannot confirm that the fix is live. On an installation with the complete list, use **Check now**. If the pairing error returns, review **Repair from this TV**. Approving **Use this TV’s list** replaces the account list for every profile after a safety copy verifies. Confirm **Ready for sign-in** and test the same account on a second installation before removing anything.
+
 ## One-time owner setup
 
 This is an operator task. Viewers only sign in to their existing official account. Keep the app in testing until a second TV restores the test setup while the first TV is powered off.

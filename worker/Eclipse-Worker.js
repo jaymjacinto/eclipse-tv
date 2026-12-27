@@ -60,7 +60,7 @@ async function sourceKey(request,env,input) {
     return message('Invalid request',400);
   try {
     const result=await fetch('https://api.nuvio.tv/auth/v1/user',{
-      headers:{authorization,apikey,'Cache-Control':'no-store'},redirect:'error',signal:AbortSignal.timeout(5000)
+      headers:{authorization,apikey,'Cache-Control':'no-store'},redirect:'manual',signal:AbortSignal.timeout(5000)
     });
     if(!result.ok)return message('Sign in',401);
     const user=await result.json();

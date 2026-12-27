@@ -7,7 +7,7 @@ const id = '11111111-2222-3333-4444-555555555555'
 globalThis.fetch = async (url, options) => {
   assert.equal(url, 'https://api.nuvio.tv/auth/v1/user')
   assert.equal(options.headers.authorization, 'Bearer synthetic-test-session')
-  assert.equal(options.redirect, 'error')
+  assert.equal(options.redirect, 'manual')
   return Response.json({ id, role: 'authenticated', is_anonymous: false })
 }
 for await (const line of createInterface({ input: process.stdin })) {
