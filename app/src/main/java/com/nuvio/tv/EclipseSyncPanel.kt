@@ -18,6 +18,8 @@ import com.nuvio.tv.live.LiveSwitch
 import com.nuvio.tv.live.Panel
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
@@ -223,6 +225,28 @@ private fun SyncPart.preview(data: StyleValues): String {
     }
 }
 
+/** Resolve only the named test packages, locally, when someone visits the sync panel. */
+@Composable
+private fun EarlierSportsPreviews() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val earlier by produceState<List<Int>>(emptyList(), context) {
+        value = withContext(Dispatchers.IO) {
+            (24 downTo 17).filter { version ->
+                val id = "tv.eclipse.preview.sportshub.test$version"
+                id != context.packageName && runCatching {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.getApplicationInfo(id, 0).enabled
+                }.getOrDefault(false)
+            }
+        }
+    }
+    if (earlier.isNotEmpty()) {
+        Text("Other Sports previews on this TV · " + earlier.joinToString() +
+            ". Keep the one with your channels until they appear here.",
+            color=Color(0xffc5c5cb),fontSize=13.sp)
+    }
+}
+
 @Composable
 private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
     val live=LocalLive.current
@@ -255,7 +279,9 @@ private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
                 Text("Eclipse Sync",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
                 Text(if(style.account==null)"Guest" else name,Modifier.weight(1f),color=Lagoon,fontSize=16.sp,maxLines=1)
                 if(style.account!=null) EclipseChoice("Check now",Modifier.focusRequester(first)) {
-                    if(!live.linking) { live.requestSources();style.syncRequest++ }
+                    // The foreground poller conflates presses into one follow-up check.
+                    live.requestSources()
+                    style.syncRequest++
                 }
                 EclipseChoice("Close",if(style.account==null)Modifier.focusRequester(first) else Modifier,action=close)
             }
@@ -265,12 +291,21 @@ private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
                 Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.lerp(Color(0xff242428),Lagoon,.09f),
                     RoundedCornerShape(12.dp)).padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     Text("Playlists, guides & sign-ins  ·  All profiles",color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold)
-                    Text(when {
-                        live.linking -> "Checking your account…"
-                        !live.ready && live.status.isNotBlank() -> live.status
-                        else -> live.sourceMessage.ifBlank { "Checking your sources…" }
-                    },color=Lagoon,fontSize=15.sp)
+                    Text(live.sourceStatus,color=Lagoon,fontSize=15.sp)
+                    if (live.sources.any { !it.onlyGuide }) {
+                        if (!live.enabled) {
+                            Line("Playlists saved on this TV", "Turn on Live TV  ›") {
+                                if (!live.enabled) live.toggle()
+                            }
+                        } else if (!live.busy && live.lineup.isEmpty()) {
+                            Line("Playlists saved · No channels loaded", "Refresh channels  ›") {
+                                if (!live.busy) live.refresh()
+                            }
+                        }
+                    }
                     Text(checkTime(live.lastSourceSync),color=soft,fontSize=12.sp)
+                    if (BuildConfig.APPLICATION_ID.startsWith("tv.eclipse.preview.sportshub.") &&
+                        (!live.recoveryReady || live.sources.none { !it.onlyGuide })) EarlierSportsPreviews()
                 }
                 Text("This profile",color=Lagoon,fontSize=15.sp,fontWeight=FontWeight.Bold)
                 LiveSwitch("Live TV · Favorites, guide & playback",live.autoSettingsSync,live::enableSettingsSync)

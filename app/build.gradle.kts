@@ -109,6 +109,11 @@ val trackerIds = listOf("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "MDBLIST_CLIENT_ID
 }
 val missingTrackers = trackerIds.filterValues { it.isBlank() }.keys.joinToString()
 val uiPreview = providers.gradleProperty("eclipseUiPreview").orNull == "true"
+// Use the existing test installation's Android sandbox for a data-preserving update.
+// A developer can target an older test build only with its matching signing key.
+val previewSlot = providers.gradleProperty("eclipsePreviewSlot").orNull ?: "24"
+require(!uiPreview || previewSlot in (20..24).map { it.toString() }) { "Unknown preview installation" }
+val previewId = "tv.eclipse.preview.sportshub.test$previewSlot"
 val allowIncompletePreview = uiPreview && providers.gradleProperty("eclipseOfflinePreview").orNull == "true"
 // Only the public origin belongs in the app. The TMDB credential stays on the Worker.
 val metadataRelay = (providers.gradleProperty("eclipseWorker").orNull
@@ -163,13 +168,13 @@ android {
     ndkVersion = "29.0.14206865"
 
     defaultConfig {
-        applicationId = if (uiPreview) "tv.eclipse.preview.sportshub.test24" else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 24 Test" else "Eclipse TV"
+        applicationId = if (uiPreview) previewId else "com.jaymjacinto.eclipse.tv"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 25 Test" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = if (uiPreview) 1188 else 1161
-        versionName = if (uiPreview) "1.3.1-sportshub.24" else "1.3.1-beta.5"
+        versionCode = if (uiPreview) 1189 else 1161
+        versionName = if (uiPreview) "1.3.1-sportshub.25" else "1.3.1-beta.5"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -370,6 +375,10 @@ android {
     }
 
     sourceSets {
+        if (uiPreview) {
+            getByName("release").manifest.srcFile("src/sportsPreview/AndroidManifest.xml")
+            getByName("debug").manifest.srcFile("src/sportsPreview/AndroidManifest.xml")
+        }
         getByName("main") {
             jniLibs.srcDirs("src/main/jniLibs")
         }
@@ -400,7 +409,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (uiPreview) "tv.eclipse.preview.sportshub.test24" else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
+        variant.applicationId.set(if (uiPreview) previewId else if (isPlaystore) "tv.eclipse.playpreview" else if (providers.gradleProperty("eclipseSideBySide").orNull != "false") "com.jaymjacinto.eclipse.tv.debug" else "tv.eclipse.preview")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->

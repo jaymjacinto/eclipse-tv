@@ -457,7 +457,7 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
                         Heading("Eclipse Sync")
                         Line("Open Eclipse Sync","›"){dialog="sync"}
                         Text(if(style.account==null)"Sign in to sync your sources." else
-                            tv.sourceMessage.ifBlank { "Checking sources…" },color=ice,fontSize=15.sp)
+                            tv.sourceStatus,color=ice,fontSize=15.sp)
                         Text("Manage playlists, guide settings, Sports and appearance in one place.",color=dim,fontSize=14.sp)
                     }
                     }

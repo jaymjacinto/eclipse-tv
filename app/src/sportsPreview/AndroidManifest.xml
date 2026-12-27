@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Allow the local sync panel to identify only the earlier Sports test apps. -->
+    <queries>
+        <package android:name="tv.eclipse.preview.sportshub.test17" />
+        <package android:name="tv.eclipse.preview.sportshub.test18" />
+        <package android:name="tv.eclipse.preview.sportshub.test19" />
+        <package android:name="tv.eclipse.preview.sportshub.test20" />
+        <package android:name="tv.eclipse.preview.sportshub.test21" />
+        <package android:name="tv.eclipse.preview.sportshub.test22" />
+        <package android:name="tv.eclipse.preview.sportshub.test23" />
+        <package android:name="tv.eclipse.preview.sportshub.test24" />
+    </queries>
+</manifest>

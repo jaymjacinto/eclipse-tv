@@ -257,10 +257,25 @@ class AuthManager @Inject constructor(
         }
     }
 
-    internal fun officialSourceToken(account:String):String? {
-        if(serverConfiguration.isCustom || serverConfiguration.backendUrl.trimEnd('/')!="https://api.nuvio.tv" ||
-            currentUserId!=account) return null
+    internal val supportsSourceRecovery: Boolean
+        get() = !serverConfiguration.isCustom && serverConfiguration.backendUrl.trimEnd('/') == "https://api.nuvio.tv"
+
+    internal fun officialSourceToken(account: String): String? {
+        if (!supportsSourceRecovery || currentUserId != account) return null
         return auth.currentAccessTokenOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    // A Worker 401 alone is not proof of expiry. Check with the account provider before
+    // refreshing and reuse the normal serialized refresh if another request won the race.
+    internal suspend fun renewedSourceToken(account: String, rejected: String): String? {
+        val active = officialSourceToken(account) ?: return null
+        if (active != rejected) return active
+        val validation = sessionValidator.validate(force = true)
+        if (validation.result == AuthSessionValidationResult.EXPIRED_ACCESS_TOKEN &&
+            officialSourceToken(account) == rejected) {
+            validation.error?.let { refreshSessionIfJwtExpired(it) }
+        }
+        return officialSourceToken(account)?.takeIf { it != rejected }
     }
 
     val isAuthenticated: Boolean

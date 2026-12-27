@@ -131,10 +131,14 @@ internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Bool
 }
 
 // One instance per account and viewer. Plaintext streams never enter the appearance snapshot.
-internal class LiveStore(context: Context, private val style: EclipseStyle) {
+internal class LiveStore(
+    context: Context,
+    private val style: EclipseStyle,
+    protectedSources: (Context, String, String) -> ProtectedProfilePreferences = ::ProtectedProfilePreferences
+) {
     private val owner = style.account?.let(::styleId) ?: "guest"
     private val prefs = context.getSharedPreferences("live_${owner}_${style.id}",0)
-    private val vault by lazy { ProtectedProfilePreferences(context,"tv_sources_$owner","eclipse.live.$owner") }
+    private val vault by lazy { protectedSources(context,"tv_sources_$owner","eclipse.live.$owner") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     // Local per-viewer counters never enter Choices, sync payloads or the Recent list.
     private val visits = context.getSharedPreferences("visits_${owner}_${style.id}", 0)
@@ -679,7 +683,27 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     var liveVerified by mutableLongStateOf(style.prefs.getLong("_liveVerified",0L))
     var sportsVerified by mutableLongStateOf(style.prefs.getLong("_sportsVerified",0L))
     var sportsPending by mutableStateOf(false)
-    fun requestSources() { sourceRevision++ }
+    private var verifyOnNextCheck = false
+    fun requestSources() {
+        verifyOnNextCheck = true
+        sourceRevision++
+    }
+    val sourceStatus: String get() = when {
+        linking -> "Checking your account…"
+        !ready && status.isNotBlank() -> status
+        else -> sourceMessage.ifBlank { "Checking your sources…" }
+    }
+
+    private fun retrySources(issue: SourceIssue) {
+        recoveryReady = false
+        checkedEnvelope = null
+        sourcePollMs = when (issue) {
+            SourceIssue.CHANGED -> 1_500L
+            SourceIssue.WAIT, SourceIssue.SERVER, SourceIssue.CONFIG, SourceIssue.LINKED -> 60_000L
+            else -> 15_000L
+        }
+        sourceMessage = issue.note
+    }
     var sourcePollMs=45000L
         private set
 
@@ -689,8 +713,12 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
     private suspend fun saveBook(before:SourceBook,next:SourceBook) {
         writing=true
         try {
-            withContext(Dispatchers.IO){ AccountSources.commit(vault,before,next) }
-            useBook(next)
+            // Commit and publish together if the activity pauses during a secure write.
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO){ AccountSources.commit(vault,before,next) }
+                useBook(next)
+            }
+            currentCoroutineContext().ensureActive()
         } finally { writing=false }
     }
 
@@ -701,21 +729,37 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
         if(linking)return
         if(!ready || writing) { sourcePollMs=1500L;return }
         linking=true
+        val manual = verifyOnNextCheck
+        verifyOnNextCheck = false
         var before=book
+        var stage = SourceIssue.DOWNLOAD
+        var recoveryIssue: SourceIssue? = null
         fun current()=book===before && !writing && scope.isActive
         try {
-            val remote=cloud.sourceCopy(style)
+            val remote=sourceRequest { cloud.sourceCopy(style) }
             check(current())
             if(remote==null && before.code.isEmpty() && before.local.isNotEmpty()){
+                stage = SourceIssue.STORAGE
                 val saved=before.copy(code=AccountSources.generate())
                 saveBook(before,saved)
                 before=saved
             }
+            stage = SourceIssue.BACKUP
             val doc=remote?.settingsJson
             val envelope=doc?.get("accountKey")?.jsonPrimitive?.content
             val result=SignInSources.prepare(account,before,doc,
-                vault={ action,value -> check(current()); cloud.sourceVault(style,action,value) },
-                verifyExisting=envelope!=checkedEnvelope,
+                vault={ action,value ->
+                    check(current())
+                    try {
+                        sourceRequest(45_000L) { cloud.sourceVault(style,action,value) }
+                    } catch (e: SourceSyncFailure) {
+                        // Retain the authenticated TV-to-TV exchange for legacy documents.
+                        // A new backup still requires a verified account recovery key.
+                        recoveryIssue = e.issue
+                        null
+                    }
+                },
+                verifyExisting=manual || envelope!=checkedEnvelope,
                 device={ SourceExchange.device(owner) })
             check(current())
             val step=result.step
@@ -727,7 +771,8 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
                 sourceMessage="Waiting for the current source operation to finish…"
                 return
             }
-            update?.let { cloud.saveSources(style,it,remote?.updatedAt) }
+            stage = SourceIssue.UPLOAD
+            update?.let { sourceRequest { cloud.saveSources(style,it,remote?.updatedAt) } }
             check(current())
             val done=step.next
             if(done==null) {
@@ -736,6 +781,7 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
                 sourceMessage="Older backup · Open the app with your channels once to finish upgrading."
                 return
             }
+            stage = SourceIssue.STORAGE
             if(done!=before) {
                 if(done.local!=before.local){
                     if(editingSource || fetching) { sourcePollMs=2000L; return }
@@ -746,28 +792,25 @@ internal class LiveStore(context: Context, private val style: EclipseStyle) {
             recoveryReady=result.recoverable
             checkedEnvelope=if(result.recoverable) (update ?: doc)?.get("accountKey")?.jsonPrimitive?.content else null
             sourcePollMs=if(!result.recoverable && done.local.isNotEmpty())15000L else 45000L
-            if(result.recoverable) {
+            if(result.recoverable || (doc == null && done.local.isEmpty())) {
                 lastSourceSync=System.currentTimeMillis()
                 receipt.edit().putLong("time",lastSourceSync).apply()
             }
             sourceMessage=when {
-                done.local.isEmpty() -> "No playlists or guides saved on this account."
-                !result.recoverable -> "Saved locally · Retrying automatic recovery setup…"
+                done.local.isEmpty() -> "No playlists or guides in this account’s backup. Check sync on the installation with your channels."
+                !result.recoverable -> recoveryIssue?.note ?: "Saved locally · Retrying automatic recovery setup…"
                 else -> "Ready for sign-in · "+done.local.count { !it.onlyGuide }+" playlists · "+
                     done.local.count { it.onlyGuide || it.epg.isNotBlank() }+" configured guides"
             }
-        } catch(e:CancellationException){throw e}
-        catch(_:SignInSources.Pending){
-            recoveryReady=false
-            sourcePollMs=15000L
-            sourceMessage = if (LiveAccountVault.configured)
-                "Account recovery unavailable. Keeping local sources and retrying automatically."
-            else "This build has no account recovery service. Your local sources are safe."
-        }
-        catch(_:Exception){
-            recoveryReady=false
-            sourcePollMs=(sourcePollMs*2).coerceIn(5000L,30000L)
-            sourceMessage="Sync pending. Local sources are safe. Eclipse will retry automatically."
+        } catch(e:CancellationException){
+            currentCoroutineContext().ensureActive()
+            retrySources(SourceIssue.TIMEOUT)
+        } catch(e: SourceSyncFailure) {
+            retrySources(e.issue)
+        } catch(_:SignInSources.Pending){
+            retrySources(recoveryIssue ?: SourceIssue.UNAVAILABLE)
+        } catch(_:Exception){
+            retrySources(if (current()) stage else SourceIssue.CHANGED)
         } finally {linking=false}
     }
 

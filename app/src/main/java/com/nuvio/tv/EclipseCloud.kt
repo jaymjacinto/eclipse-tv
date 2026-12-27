@@ -6,6 +6,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.nuvio.tv.core.auth.AuthManager
+import com.nuvio.tv.live.LiveAccountVault
+import com.nuvio.tv.live.SourceIssue
+import com.nuvio.tv.live.SourceSyncFailure
+import com.nuvio.tv.live.recoverWithSession
 import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.data.remote.supabase.SupabaseProfileSettingsBlob
 import io.github.jan.supabase.postgrest.Postgrest
@@ -129,13 +133,22 @@ class EclipseCloud @Inject constructor(
     // from appearance, viewing history and the device visibility toggle.
     // One slot per authenticated account. request() still validates the active viewer.
     internal suspend fun sourceCopy(style:EclipseStyle):SupabaseProfileSettingsBlob? {
-        request(style) { check(auth.getEffectiveUserId(false)==style.account) }
+        request(style) {
+            val owner = auth.getEffectiveUserId(false) ?: throw SourceSyncFailure(SourceIssue.OWNER)
+            if (owner != style.account) throw SourceSyncFailure(SourceIssue.LINKED)
+        }
         return pull(style,SOURCES)
     }
     internal suspend fun sourceVault(style:EclipseStyle,action:String,data:String):String? = request(style){
         val id=requireNotNull(style.account)
-        val token=auth.officialSourceToken(id) ?: return@request null
-        com.nuvio.tv.live.LiveAccountVault.exchange(id,token,action,data)
+        if (!auth.supportsSourceRecovery) throw SourceSyncFailure(SourceIssue.SERVER)
+        recoverWithSession(
+            token = { auth.officialSourceToken(id) },
+            renew = { rejected -> auth.renewedSourceToken(id, rejected) }
+        ) { token ->
+            checkSession(style)
+            LiveAccountVault.exchange(id,token,action,data)
+        }
     }
     internal suspend fun saveSources(style:EclipseStyle,doc:JsonObject,expected:String?) {
         push(style,SOURCES,doc,expected)

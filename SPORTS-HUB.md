@@ -1,6 +1,34 @@
-# Eclipse Sports Hub Preview 24 · Sports scrolling and Live TV sign-in
+# Eclipse Sports Hub Preview 25 · Live TV sync and recovery
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 25
+
+Based on [Preview 24](https://github.com/jaymjacinto/eclipse-tv/commit/c81b0ea1c9d442be1ed4f3fdde7c9cfcfb4e869d). **Eclipse Sports Hub 25 Test**, version 1.3.1-sportshub.25 (1189), uses the same Android application ID as Preview 24, `tv.eclipse.preview.sportshub.test24`. The default APK updates the matching Preview 24 installation in place. Previews 17 through 23 and the official Eclipse TV app stay separate. This debug-signed APK lacks some third-party tracking IDs.
+
+### Keeping working channels
+
+Choose **Update** if Preview 24 is installed. If Android rejects the update, keep the working app, its data and any backups. Each preview has private storage. A playlist saved only on a different installation must be uploaded from that installation or added again on the TV. Never send credentials, recovery material or playlist URLs to support.
+
+Open **Settings → Live TV → Eclipse Sync → Open Eclipse Sync** and select **Check now**. If recovery is pending or there is no playlist, the panel lists other installed Sports preview numbers it can find. This check stays on the TV and only reads package availability. It cannot identify which installation has working channels.
+
+| Status | Next step |
+| --- | --- |
+| Ready for sign-in | Check the playlist count. If Live TV is hidden, select Turn on Live TV. If the guide is empty, select Refresh channels. |
+| No playlists or guides in this account’s backup | Check the working app on the same account. A guest or local-only copy is unavailable to a different installation. |
+| Older backup | Open the installation with the original sources while signed in, then return and check again. |
+| Sign-in or account owner | Use the account that owns the backup. Linking a different account does not grant it access to playlist logins. |
+| Read, recovery, upload or storage failure | Keep the working installation. Retry after the connection or storage recovers. The exact status text can be shared without sending account details. |
+
+### Changes and checks
+
+* Check now queues another pass while a check is running. It rechecks the recovery key even if the current session has already validated the backup. A failed check invalidates that cached verification.
+* A timed-out request no longer ends the foreground retry loop. Switching profiles and leaving the app still cancel outstanding checks. The app completes an in-flight protected settings write before releasing the local write lock.
+* The recovery service can try a newly issued session once after an authentication failure. The app confirms token expiry with the official provider before it requests a refresh. All account and profile checks still apply.
+* A successful check with an empty account has its own timestamp. Specific messages replace the generic pending status for account, network, upload, backup and local storage errors. The panel never prints raw exceptions, service responses or playlist addresses.
+* `SourceRetryTest` covers timeouts, cancellation, session renewal and access restrictions. `SourceSyncFlowTest` uses real LiveStore and source merge logic with fake cloud transport and device storage. It tests interrupted reads, guarded upload failures, an in-place update, a second installation, an open editor, manual checks, denial and recovery. Physical Android Keystore behavior, provider access and live account recovery need an on-TV check.
+
+To prepare a recovery update for a **confirmed** older Preview 20–23 installation, the maintainer can run `bash scripts/build-sports-preview.sh -PeclipsePreviewSlot=21` with the matching version number. Verify that the package ID and signing certificate match that exact installed preview and that the version code is newer. The default build targets Preview 24. No build can import another app’s private files.
 
 ## Preview 24
 
