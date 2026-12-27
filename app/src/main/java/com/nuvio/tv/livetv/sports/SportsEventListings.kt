@@ -29,6 +29,38 @@ internal object SportsEventListings {
         return known.filter { allows(it, follows) }
     }
 
+    /** Live now includes the same followed games as Following, even outside Schedule's window.
+     * The current feed wins by ID, including delayed starts and games that just ended.
+     */
+    fun liveNow(
+        current: List<SportsEvent>,
+        known: List<SportsEvent>,
+        follows: SportsFollows,
+        hiddenLeagues: Set<String>,
+        now: Long
+    ): List<SportsEvent> {
+        val seen = HashSet<String>()
+        val teams = ArrayList<SportsEvent>()
+        val following = ArrayList<SportsEvent>()
+        val other = ArrayList<SportsEvent>()
+        fun include(event: SportsEvent, fromSchedule: Boolean) {
+            if (event.state != GameState.LIVE || !allows(event, follows)) return
+            if (fromSchedule && SportsStale.isStaleLive(event, now)) return
+            when {
+                SportsTune.favorite(event, follows) -> teams.add(event)
+                event.leagueId in follows.pins || isMine(event, follows) -> following.add(event)
+                !fromSchedule && event.leagueId !in hiddenLeagues -> other.add(event)
+            }
+        }
+        for (event in current) {
+            if (seen.add(event.id)) include(event, fromSchedule = false)
+        }
+        for (event in known) {
+            if (event.state == GameState.LIVE && seen.add(event.id)) include(event, fromSchedule = true)
+        }
+        return teams + following + other
+    }
+
     /**
      * A clean schedule card or a guide airing may be replaced by another source in the default
      * blend. Restore a copy from [known] only when its league explicitly chooses that source.

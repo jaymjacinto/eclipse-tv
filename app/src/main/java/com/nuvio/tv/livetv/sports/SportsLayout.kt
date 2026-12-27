@@ -11,3 +11,27 @@ internal fun standingsSpotlight(visible: List<StandingsRow>, focused: String?, m
 /** A provider can include the final score in the name of its channel. */
 internal fun fixtureNetwork(hidden: Boolean, broadcast: String?, channel: String?): String? =
     if (hidden) null else broadcast?.takeIf { it.isNotBlank() } ?: channel
+
+/** The same nonempty groups drive lazy rows and remote return positions. */
+internal class FixtureGroup(val key: String, val label: String, val games: List<SportsEvent>)
+
+internal data class FixtureTarget(val id: String, val row: Int)
+
+/** Only scan the schedule when returning from a game. Each group has its own heading. */
+internal fun fixtureTarget(
+    groups: List<FixtureGroup>,
+    columns: Int,
+    leadingItems: Int,
+    returnTo: String?
+): FixtureTarget? {
+    val first = groups.firstOrNull()?.games?.firstOrNull() ?: return null
+    var row = leadingItems + 1
+    if (returnTo != null) {
+        for (group in groups) {
+            val index = group.games.indexOfFirst { it.id == returnTo }
+            if (index >= 0) return FixtureTarget(returnTo, row + index / columns)
+            row += (group.games.size + columns - 1) / columns + 1
+        }
+    }
+    return FixtureTarget(first.id, leadingItems + 1)
+}

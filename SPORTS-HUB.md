@@ -1,6 +1,18 @@
-# Eclipse Sports Hub preview 19 · Sports redesign
+# Eclipse Sports Hub Preview 20 · Schedule navigation
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 20
+
+Based on [Sports Hub Preview 19](https://github.com/jaymjacinto/eclipse-tv/commit/0b4dc911f5987d1419ce96e34810b6ae74f849c7). The separate test app uses `tv.eclipse.preview.sportshub.test20`, version 1.3.1-sportshub.20 (1183). You can keep Preview 19 and the official app installed. The offline preview uses a debug key and leaves private service settings out. Some metadata and tracker integrations need those settings. Changing signing keys requires uninstalling only the affected test app.
+
+The top navigation bar defaults to **Transparent**. A saved or synced style still takes precedence. You can change it under Appearance → Navigation Bar → Navigation Bar Style.
+
+**Live now** includes live games from Following as well as the current feed. Followed teams appear first, then followed leagues and other followed events, then the rest of the visible live games. A team you follow can appear even if its league is hidden on Schedule. A newer result or delayed start in the current feed takes precedence over a saved schedule for that game. A listing does not guarantee an available stream.
+
+On Schedule, Back from a game finds its card even if the game has moved into a different section or the video window has changed the number of columns. If the game has left the schedule, focus goes to the first remaining game. Choosing a sport or league also goes to the first game. The active page keeps a short underline as you move across the toolbar.
+
+For a TV check, open a game several rows down in the right column, start a video preview, then go back. Confirm the same game is highlighted in the single column. Repeat after a game changes from upcoming to live. Use a test profile for changes to synced settings.
 
 ## Sports on TV
 
@@ -15,8 +27,6 @@ Preview 18 keeps a pending tune when opening full screen. Add-ons can reuse play
 For a TV comparison use the same channel at similar times on Preview 17 and 18, one at a time. Open full screen during startup and check for a single tune. Compare time to first picture and interruptions over ten minutes. Try a segmented channel and a raw stream. Check that a manual retry after a failure and switching away from the channel both still work.
 
 ## Public guide for Live TV add-ons
-
-This CI test build is version 1.3.1-sportshub.19 (1182) and uses a separate application ID, `tv.eclipse.preview.sportshub.test19`. Keep Preview 18 installed. CI signs this build with a disposable debug key. Rebuilds with another key require a separate install or removal of just the test app. The workflow uses the project's test configuration without private service settings or release signing keys. Integrations requiring the custom metadata relay and optional tracker client IDs may be unavailable.
 
 Open **Settings → Live TV → Sources → Public guide**. Automatic uses up to two supported regions with the most add-on channels. Eclipse checks channel and catalog labels first and uses the TV country for unmarked channels. A specific region restricts the lookup and supplies the default for unmarked channels. Off stops these downloads and removes the automatic layer. The choice is local to this profile on this TV.
 
@@ -180,10 +190,15 @@ The separate EclipseSourceSwitchChecks.kt fixture runs with JUnit 4, Robolectric
 
 PerfCheck.kt is a standalone JUnit 4 fixture for Robolectric 4.16.1 with native graphics, SDK 34 and the preview's merged Android resources. Compile it with the Compose plugin as a friend of the release Kotlin classes. It exercises D-pad selection across the eight tabs and counts accesses to the input channel list on the UI thread while the real assignment panel opens and changes its selection. It uses 10,000 synthetic entries sorted in reverse order. These counts measure list reads, not wall-clock time or frame rate.
 
-## Checking the Sports toolbar
+## Checking Schedule and the Sports toolbar
 
-Compile the Kotlin files in preview-checks together as friends of the app classes, with the same Compose plugin and Robolectric setup as PerfCheck.kt. Run com.nuvio.tv.Capture with JUnit 4. The fixture uses sample games and the app's real controls. It captures a TV layout at 1920 × 1080, sends remote Left, Right and OK events and checks each action in order. It does not connect to a provider. Set JVM properties capture.dir and mode to choose the output folder and image basename.
+Run the optional Robolectric fixture with JDK 21 and Android SDK 36. This uses the desktop Conscrypt provider for the test process. The Android app keeps its original provider.
 
+```sh
+CI_USE_DEBUG_SIGNING=true ./gradlew -PeclipseUiPreview=true -PeclipseOfflinePreview=true -PeclipseUniversalOnly=true -PeclipseRemoteCheck=true :app:testFullReleaseUnitTest --tests 'com.nuvio.tv.Capture'
+```
+
+The fixture draws the real Schedule list with sample games at 1920 × 1080 and saves `app/build/Schedule.png`. It exercises the D-pad in both columns, restores offscreen and missing games, and walks the eight toolbar controls in both directions. It uses no provider credentials or live streams.
 
 ## Checking the Live TV player
 

@@ -9,6 +9,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -28,7 +30,13 @@ internal fun ArenaBar(
     follow: () -> Unit, more: () -> Unit, hidden: Boolean
 ) {
     val tint = NuvioTheme.colors.Secondary
-    Row(modifier.height(48.dp).background(Color(0xb511192c), RoundedCornerShape(14.dp))
+    val surface = remember(tint) {
+        Brush.horizontalGradient(listOf(
+            androidx.compose.ui.graphics.lerp(Color(0xff11192c), tint, .08f),
+            Color(0xff10172a), Color(0xff141e32)
+        ))
+    }
+    Row(modifier.height(48.dp).background(surface, RoundedCornerShape(14.dp))
         .border(1.dp, SportsLook.Border, RoundedCornerShape(14.dp)).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         LazyRow(Modifier.weight(1f), state = state, horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -40,7 +48,15 @@ internal fun ArenaBar(
                 val target = if (active) anchor.focusRequester(current) else anchor
                 Row(target.height(38.dp).sportsPulse(focused).clip(shape)
                     .background(if (focused) tint else if (active) tint.copy(.16f) else Color.Transparent)
-                    .semantics { selected = active }
+                    .drawBehind {
+                        if (active) {
+                            val y = size.height - 3.dp.toPx()
+                            val inset = size.width * .32f
+                            drawLine(if (focused) Color.White else tint,
+                                Offset(inset, y), Offset(size.width - inset, y), 2.dp.toPx(), StrokeCap.Round)
+                        }
+                    }
+                    .semantics { selected = active; role = Role.Tab }
                     .onFocusChanged { focused = it.isFocused }.clickable { pick(id) }
                     .padding(horizontal = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     val ink = when {
@@ -56,7 +72,7 @@ internal fun ArenaBar(
                     }, null, Modifier.size(16.dp), tint = ink)
                     Spacer(Modifier.width(5.dp))
                     LiveText(titles.getValue(id), color = ink,
-                        weight = if (active || focused) FontWeight.ExtraBold else FontWeight.Medium, size = 14.sp)
+                        weight = FontWeight.Bold, size = 14.sp)
                 }
             }
         }

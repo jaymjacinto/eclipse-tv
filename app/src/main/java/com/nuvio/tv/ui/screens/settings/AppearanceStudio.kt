@@ -156,7 +156,9 @@ internal fun AppearanceStudio(entry: Modifier, further:()->Unit) {
                             StudioButton("Edit rows",Modifier.fillMaxWidth()){custom=true}
                         }
                         2 -> {
-                            Picker("Navigation Bar Style",bar.style.label,start){rotate("nav_style",1,4,it)}
+                            Picker("Navigation Bar Style", bar.style.label, start) {
+                                rotate("nav_style", NavStyle.default.ordinal, NavStyle.entries.size, it)
+                            }
                             if(bar.style.adjustable) {
                                 Picker("Background Opacity","${bar.opacity}%"){ dir->
                                     val current=prefs.getInt("nav_opacity",86)

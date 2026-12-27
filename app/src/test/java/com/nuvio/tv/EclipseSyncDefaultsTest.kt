@@ -19,6 +19,15 @@ class EclipseSyncDefaultsTest {
         return EclipseStyle(context, account, 1)
     }
 
+    @Test fun navigationDefaultsToTransparentAndKeepsStoredStyles() {
+        assertEquals(NavStyle.TRANSPARENT, NavStyle.default)
+        assertEquals(0f, BarLook(NavStyle.default, 86).alpha(1f), 0f)
+        assertEquals(NavStyle.TRANSPARENT, NavStyle.fromPreference(-1))
+        assertEquals(NavStyle.GLASS, NavStyle.fromPreference(1))
+        assertEquals(NavStyle.SOLID, NavStyle.fromPreference(2))
+        assertEquals(NavStyle.ADAPTIVE, NavStyle.fromPreference(3))
+    }
+
     @Test fun allFourCategoriesStartEnabledForSignedInProfiles() {
         val profile = style()
         assertTrue(profile.enabled())

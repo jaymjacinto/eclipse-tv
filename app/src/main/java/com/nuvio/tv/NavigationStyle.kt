@@ -21,6 +21,11 @@ import kotlinx.coroutines.delay
 internal enum class NavStyle(val label:String) {
     TRANSPARENT("Transparent"),GLASS("Glass"),SOLID("Solid"),ADAPTIVE("Adaptive");
     val adjustable get()=this==GLASS || this==ADAPTIVE
+
+    companion object {
+        val default = TRANSPARENT
+        fun fromPreference(index: Int) = entries.getOrNull(index) ?: default
+    }
 }
 
 internal data class BarLook(val style:NavStyle,val opacity:Int) {
@@ -36,7 +41,7 @@ internal data class BarLook(val style:NavStyle,val opacity:Int) {
 internal fun navigationLook():BarLook {
     val owner=LocalStyle.current
     return remember(owner,owner.revision) {
-        BarLook(NavStyle.entries.getOrElse(owner.prefs.getInt("nav_style",1)){ NavStyle.GLASS },
+        BarLook(NavStyle.fromPreference(owner.prefs.getInt("nav_style", NavStyle.default.ordinal)),
             owner.prefs.getInt("nav_opacity",86).coerceIn(0,100))
     }
 }

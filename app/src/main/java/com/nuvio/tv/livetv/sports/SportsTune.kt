@@ -7,8 +7,12 @@ import com.nuvio.tv.livetv.sports.probe.SportsProbeStatus
 import com.nuvio.tv.livetv.sports.probe.probeHealthRank
 
 internal object SportsTune {
-    fun favorite(event:SportsEvent, follows:SportsFollows)=
-        event.sides.any { follows.followsTeam(event.leagueId,it.team.id) }
+    // This runs inside schedule sort comparisons. Avoid constructing a list for every comparison.
+    fun favorite(event: SportsEvent, follows: SportsFollows): Boolean =
+        follows.teams.isNotEmpty() && (
+            follows.followsTeam(event.leagueId, event.away?.team?.id) ||
+                follows.followsTeam(event.leagueId, event.home?.team?.id)
+        )
 
     // A provider can leave the previous event in the station name for hours.
     // Use the guide for this minute first. Metadata and resolution only break ties.

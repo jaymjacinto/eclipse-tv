@@ -350,8 +350,11 @@ internal fun rememberPlayedChannel(prefs:android.content.SharedPreferences,key:S
 }
 
 @Composable
-internal fun SportsQuickList(recent:Boolean, events:List<SportsEvent>, settings:SportsSettings,
-        follows:SportsFollows,dismiss:()->Unit,open:(SportsEvent)->Unit,tune:(LiveChannel)->Unit) {
+internal fun SportsQuickList(
+    recent: Boolean, events: List<SportsEvent>, known: List<SportsEvent>, settings: SportsSettings,
+    follows: SportsFollows, now: Long, dismiss: () -> Unit, open: (SportsEvent) -> Unit,
+    tune: (LiveChannel) -> Unit
+) {
     val watch=LocalWatch.current
     val allowed by watch.allowedChannels.collectAsStateWithLifecycle()
     val history=rememberSportsValue("hub_recent")
@@ -368,10 +371,13 @@ internal fun SportsQuickList(recent:Boolean, events:List<SportsEvent>, settings:
             ids.mapNotNull { found[it] }
         }
     }
-    val live=remember(events,settings.hiddenLeagues,follows) {
-        events.filter { it.state==GameState.LIVE && it.leagueId !in settings.hiddenLeagues }
-            .distinctBy { it.id }.sortedByDescending { SportsTune.favorite(it,follows) }
+    // Scan season schedules only while Live now is open, away from the TV input thread.
+    val results by produceState<List<SportsEvent>?>(null, recent, events, known, settings.hiddenLeagues, follows, now) {
+        if (!recent) value = withContext(Dispatchers.Default) {
+            SportsEventListings.liveNow(events, known, follows, settings.hiddenLeagues, now)
+        }
     }
+    val live = results.orEmpty()
     SportsDialog(onDismiss=dismiss,width=590.dp) {
         val first=remember { FocusRequester() }
         val empty=if(recent) channels.isNullOrEmpty() else live.isEmpty()
@@ -379,6 +385,7 @@ internal fun SportsQuickList(recent:Boolean, events:List<SportsEvent>, settings:
             if (empty) null else (if (recent) channels.orEmpty().size else live.size).toString())
         if(empty) {
             LiveText(when {
+                !recent && results == null -> "Finding live games…"
                 !recent -> "No games are live in your visible leagues right now."
                 channels==null -> "Finding channels…"
                 else -> "Sports channels you watch on this profile will appear here when available."

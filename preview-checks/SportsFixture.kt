@@ -13,15 +13,21 @@ import com.nuvio.tv.livetv.sports.*
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-val visits=mutableListOf<String>()
-val entry=FocusRequester()
-@Composable fun ArenaDemo(content:FocusRequester){
+internal class RemoteFixture {
+    val visits = mutableListOf<String>()
+    val gamesOpened = mutableListOf<String>()
+    val entry = FocusRequester()
+    var columns by mutableIntStateOf(2)
+    var target by mutableStateOf<String?>("football/nfl:SEA")
+}
+
+@Composable internal fun ArenaDemo(remote: RemoteFixture){
  val titles=linkedMapOf("all" to "Schedule","mine" to "Following","tables" to "Standings","networks" to "Networks")
  val now=remember {System.currentTimeMillis()}
  val games=remember {
  fun game(l:String,a:String,b:String,x:String,y:String,u:String,v:String,t:String,p:Float,c:Long,d:Long):SportsEvent{
  fun team(n:String,z:String,h:Boolean,color:Long)=Side(TeamInfo(l,z,n,n,z,null,color,null,null),if(h)v else u,null,false,h)
- return SportsEvent(x,l,now-3800000,true,GameState.LIVE,"$a at $b",null,t,team(a,x,false,c),team(b,y,true,d),progress=p)
+ return SportsEvent("$l:$x",l,now-3800000,true,GameState.LIVE,"$a at $b",null,t,team(a,x,false,c),team(b,y,true,d),progress=p, broadcasts=listOf("Local TV"))
  }
  listOf(game("football/nfl","Seahawks","Rams","SEA","LAR","24","17","4th · 8:29",.86f,0xff254971,0xff2363d5),
  game("basketball/nba","Spurs","Knicks","SAS","NYK","70","63","3rd · 4:12",.65f,0xff323941,0xffda6a26),
@@ -30,6 +36,12 @@ val entry=FocusRequester()
  game("basketball/nba","Celtics","Bulls","BOS","CHI","38","31","2nd · 8:41",.33f,0xff0d8147,0xffbd2449),
  game("hockey/nhl","Kings","Sharks","LA","SJS","1","0","1st · 6:08",.23f,0xff34383e,0xff00888a))
  }
+ val sections = remember {
+     DaySections(emptyList(), games + List(18) { i -> games[i % games.size].copy(id = "extra-$i") },
+         emptyList(), emptyList(), games.size + 18)
+ }
+ val visits = remote.visits
+ val entry = remote.entry
  val accent=NuvioTheme.colors.Secondary
  Column(Modifier.fillMaxSize().padding(top=55.dp).nightField().padding(start=38.dp,end=38.dp,top=10.dp)){
  ArenaBar(Modifier.fillMaxWidth(),titles.keys.toList(),titles,"all",rememberLazyListState(),entry,remember{FocusRequester()},{visits.add(it)},{visits.add("live")},{visits.add("multi")},{visits.add("follow")},{visits.add("more")},false)
@@ -49,12 +61,15 @@ val entry=FocusRequester()
  }
  LeaguesBar("Showing 12 leagues  ·  34 hidden"){}
  }
- LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(start=8.dp,end=10.dp,top=2.dp),verticalArrangement=Arrangement.spacedBy(SportsSpace.Card)){
- item {SectionHeader("LIVE NOW",true,games.size,bottom=0.dp)}
- items(games.chunked(fixtureColumns(960,false))){group->Row(horizontalArrangement=Arrangement.spacedBy(SportsSpace.Card)){
- group.forEach{ev->GameCard(ev,"Local TV",SportsFollows(),now,false,false,false,Modifier.weight(1f).then(if(ev==games.first()) Modifier.focusRequester(content) else Modifier),{},{})}
- }}
- }
+ GameList(
+     modifier = Modifier.weight(1f), sections = sections, columns = remote.columns, day = 0,
+     matches = emptyMap(), follows = SportsFollows(), settings = SportsSettings(),
+     now = now, use24h = false, loading = false, hasChannels = true, playingKey = null,
+     listState = rememberLazyListState(), focusGame = remote.target != null, returnTo = remote.target,
+     fallback = entry, onFocused = { remote.target = null }, emptyChip = CHIP_ALL,
+     byDate = false, anyToday = true, onShowAll = {}, onPick = {},
+     onOpen = { remote.gamesOpened.add(it.id) }, onQuickWatch = {}
+ )
  LiveText("OK to choose a channel",Modifier.height(25.dp).padding(start=22.dp),color=NuvioTheme.colors.TextTertiary,size=10.sp)
  }
 }

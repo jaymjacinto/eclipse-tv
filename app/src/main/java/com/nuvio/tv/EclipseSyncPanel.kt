@@ -216,7 +216,10 @@ private fun SyncPart.preview(data: StyleValues): String {
             }
         SyncPart.COLLECTIONS -> (data["layout"] ?: "AUTO").lowercase().replaceFirstChar { it.uppercase() } +
             " · " + listOf("Small","Medium","Large")[read("collection_banner",read("collection_scale",1))]
-        SyncPart.MOTION -> NavStyle.entries[read("nav_style",1)].label + " · " + read("nav_opacity",86) + "%"
+        SyncPart.MOTION -> {
+            val style = NavStyle.fromPreference(read("nav_style", NavStyle.default.ordinal))
+            if (style.adjustable) style.label + " · " + read("nav_opacity", 86) + "%" else style.label
+        }
     }
 }
 

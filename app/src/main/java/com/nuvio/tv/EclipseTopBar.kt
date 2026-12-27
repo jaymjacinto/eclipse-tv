@@ -63,10 +63,13 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
     }
     var inside by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity() * visibility.value }
-        .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(Spotlight.ink.copy(alpha = veil),
-                Spotlight.ink.copy(alpha = if (veil == 1f) veil else veil * .7f),
-                Spotlight.ink.copy(alpha = if (veil == 1f) veil else 0f))))
+        .then(if (veil == 0f) Modifier else Modifier.background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(Spotlight.ink.copy(alpha = veil),
+                    Spotlight.ink.copy(alpha = if (veil == 1f) veil else veil * .7f),
+                    Spotlight.ink.copy(alpha = if (veil == 1f) veil else 0f))
+            )
+        ))
         .padding(horizontal = 28.dp, vertical = 10.dp)
         .onFocusChanged { inside = it.hasFocus }.focusGroup()
         .onPreviewKeyEvent { e ->

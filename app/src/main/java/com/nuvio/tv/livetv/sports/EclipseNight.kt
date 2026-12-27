@@ -11,7 +11,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.nuvio.tv.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.nuvio.tv.livetv.ui.LiveText
@@ -64,10 +66,13 @@ internal fun FaceOff(
         large -> if (longest > 2) 27.sp else 34.sp
         else -> if (longest > 2) 18.sp else 22.sp
     }
-    Row(modifier.background(Brush.horizontalGradient(listOf(
-        teamColor(sides.first().team).copy(if (large) .29f else .14f),
-        Color.Transparent, teamColor(sides.last().team).copy(if (large) .29f else .14f)
-    ))), verticalAlignment = Alignment.CenterVertically) {
+    val left = teamColor(sides.first().team)
+    val right = teamColor(sides.last().team)
+    val backdrop = remember(left, right, large) {
+        val alpha = if (large) .29f else .17f
+        Brush.horizontalGradient(listOf(left.copy(alpha), Color.Transparent, right.copy(alpha)))
+    }
+    Row(modifier.background(backdrop), verticalAlignment = Alignment.CenterVertically) {
         sides.forEachIndexed { i, side ->
             if (i == 1) {
                 Row(Modifier.widthIn(max = if (large) 150.dp else 108.dp),
@@ -106,7 +111,7 @@ internal fun FixtureBody(ev: SportsEvent, follows: SportsFollows, now: Long, use
                          hide: Boolean, playing: Boolean, channel: String?, focused: Boolean) {
     val league = SportsCatalog.league(ev.leagueId)
     val sport = league?.sport ?: Sport.OTHER
-    val sides = ev.ordered(sport)
+    val sides = remember(ev, sport) { ev.ordered(sport) }
     val accent = NuvioTheme.colors.Secondary
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().height(29.dp).padding(horizontal = 12.dp),
@@ -116,7 +121,16 @@ internal fun FixtureBody(ev: SportsEvent, follows: SportsFollows, now: Long, use
             if (playing) PlayingBadge()
             if (follows.reminders.any { it.eventId == ev.id }) LiveText("🔔", size = 11.sp)
             LiveText(channel.orEmpty(), Modifier.weight(1f), SportsLook.Dim, 11.sp, marquee = focused)
-            if (ev.state == GameState.LIVE) LiveText("● LIVE", color = SportsLook.Live, size = 11.sp, weight = FontWeight.Black)
+            if (ev.state == GameState.LIVE) {
+                Row(Modifier.background(SportsLook.Live.copy(.15f), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(5.dp).background(SportsLook.Live, androidx.compose.foundation.shape.CircleShape))
+                    LiveText(stringResource(R.string.home_hero_live), color = Color.White,
+                        size = 10.sp, weight = FontWeight.Black)
+                }
+            }
             LiveText(whenLabel(LocalContext.current, ev, now, use24h, hide), color = accent,
                 size = 12.sp, weight = FontWeight.Bold, modifier = Modifier.widthIn(max = 134.dp))
         }

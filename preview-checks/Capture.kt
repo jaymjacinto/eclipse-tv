@@ -33,15 +33,18 @@ class Capture{
  @Test fun shot(){
  val controller=Robolectric.buildActivity(ComponentActivity::class.java).setup().visible();controller.windowFocusChanged(true);val a=controller.get()
  val s=EclipseStyle(a,null,1)
- s.prefs.edit().putInt("nav_style",1).putInt("accent",2).putInt("gradient_collections",2).putInt("gradient_collections_tint",1).apply()
+ s.prefs.edit().remove("nav_style").putInt("accent",2).putInt("gradient_collections",2).putInt("gradient_collections_tint",1).apply()
  s.refreshAppearance()
  val mode="Schedule"
+ val remote = RemoteFixture()
+ val visits = remote.visits
+ val entry = remote.entry
  val content=FocusRequester()
  val owner=object:androidx.lifecycle.ViewModelStoreOwner {override val viewModelStore=a.viewModelStore}
  val v=androidx.compose.ui.platform.ComposeView(a)
  a.setContentView(v)
  println("DEVICE "+a.resources.displayMetrics+" "+a.packageName+" "+a.resources.getResourceName(R.drawable.totality_light))
- v.setContent {CompositionLocalProvider(LocalContentFocusRequester provides content,androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner,LocalStyle provides s,LocalViewer provides "Viewer") { NuvioTheme { val inputs=androidx.compose.ui.platform.LocalInputModeManager.current;LaunchedEffect(Unit){inputs.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)}; Box(Modifier.fillMaxSize()) { ArenaDemo(content);Top(Screen.Sports.route) } } } }
+ v.setContent {CompositionLocalProvider(LocalContentFocusRequester provides content,androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner,LocalStyle provides s,LocalViewer provides "Viewer") { NuvioTheme { check(navigationLook().style == NavStyle.TRANSPARENT); val inputs=androidx.compose.ui.platform.LocalInputModeManager.current;LaunchedEffect(Unit){inputs.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)}; Box(Modifier.fillMaxSize()) { ArenaDemo(remote);Top(Screen.Sports.route) } } } }
  val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
  val canvas=Canvas(b)
  repeat(36){i->
@@ -49,15 +52,37 @@ class Capture{
   v.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY))
   v.layout(0,0,1920,1080)
   if(i%6==0||i==35)v.draw(canvas)
-  if(i==7){runCatching {content.requestFocus()}.onFailure{println(it)}}
+
   Thread.sleep(8)
  }
  File("build/$mode.png").outputStream().use{ b.compress(Bitmap.CompressFormat.PNG,100,it) }
- check(entry.requestFocus())
+
  fun press(k:Int){
     for(action in 0..1) a.dispatchKeyEvent(KeyEvent(action,k))
     Shadows.shadowOf(Looper.getMainLooper()).idleFor(90,TimeUnit.MILLISECONDS)
  }
+ fun expectGame(id: String) {
+    press(KeyEvent.KEYCODE_DPAD_CENTER)
+    check(remote.gamesOpened == listOf(id)) { "Expected $id, opened ${remote.gamesOpened}" }
+    remote.gamesOpened.clear()
+ }
+ expectGame("football/nfl:SEA")
+ press(KeyEvent.KEYCODE_DPAD_RIGHT)
+ expectGame("basketball/nba:SAS")
+ press(KeyEvent.KEYCODE_DPAD_DOWN)
+ expectGame("football/nfl:BAL")
+ press(KeyEvent.KEYCODE_DPAD_LEFT)
+ expectGame("hockey/nhl:SEA")
+ fun restore(columns: Int, target: String, expected: String) {
+    remote.columns = columns
+    remote.target = target
+    Shadows.shadowOf(Looper.getMainLooper()).idleFor(450, TimeUnit.MILLISECONDS)
+    expectGame(expected)
+ }
+ restore(1, "extra-17", "extra-17")
+ restore(2, "extra-3", "extra-3")
+ restore(2, "expired", "football/nfl:SEA")
+ check(entry.requestFocus())
  val routes=listOf("all","mine","tables","networks","live","multi","follow","more")
  visits.clear()
  for(i in routes.indices){
