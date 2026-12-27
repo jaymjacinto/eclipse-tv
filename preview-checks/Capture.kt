@@ -143,6 +143,45 @@ class Capture{
  check(remote.focused == "row0|game0-7") { "Expected game0-7, got ${remote.focused}" }
  expectGame("game0-7")
  println("Following returned to ${remote.focused}")
+ // Start the reverse move with the preceding card completely off screen.
+ val row = remote.followingRows.getValue("row0")
+ repeat(32) { frame() }
+ row.requestScrollToItem(7, 48)
+ repeat(3) { frame(draw = true) }
+ val stride = row.layoutInfo.visibleItemsInfo.first().size + row.layoutInfo.mainAxisItemSpacing
+ fun position() = row.firstVisibleItemIndex * stride + row.firstVisibleItemScrollOffset
+ val before = position()
+ println("Reverse from ${row.firstVisibleItemIndex} at $before")
+ // The lazy cache may still list a card outside the viewport.
+ println(row.layoutInfo.visibleItemsInfo.map { it.index to it.offset })
+ check(row.layoutInfo.visibleItemsInfo.none { it.index == 6 && it.offset + it.size > row.layoutInfo.viewportStartOffset })
+ fun hold(key: Int, expected: List<Int>) {
+     val start = android.os.SystemClock.uptimeMillis()
+     expected.forEachIndexed { n, index ->
+         a.dispatchKeyEvent(KeyEvent(start, android.os.SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, key, n))
+         val reversing = key == KeyEvent.KEYCODE_DPAD_LEFT && n == 0 && index == 6
+         if (reversing) check(position() == before) { "Jump from $before to ${position()} on key down" }
+         var inBetween = false
+         repeat(3) {
+             frame()
+             if (reversing) {
+                 println("Reverse frame at ${position()}")
+                 if (position() in (index * stride + 1) until before) inBetween = true
+             }
+         }
+         if (reversing) check(inBetween) { "Expected intermediate movement before reaching the previous card" }
+         println("Held $key, repeat $n at ${position()} focused ${remote.focused}")
+         check(remote.focused == "row0|game0-$index")
+     }
+     a.dispatchKeyEvent(KeyEvent(start, android.os.SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, key, 0))
+ }
+ hold(KeyEvent.KEYCODE_DPAD_LEFT, listOf(6, 5, 4, 3))
+ hold(KeyEvent.KEYCODE_DPAD_RIGHT, listOf(4, 5, 6, 7, 8, 9, 9))
+ repeat(30) { frame() }
+ expectGame("game0-9")
+ hold(KeyEvent.KEYCODE_DPAD_LEFT, (8 downTo 0).toList() + 0)
+ repeat(30) { frame() }
+ expectGame("game0-0")
  controller.pause().stop().destroy()
 
  }

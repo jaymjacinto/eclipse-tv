@@ -238,6 +238,19 @@ fun SportsScreen(
     viewModel: SportsViewModel,
     onOpenMultiview: (String?) -> Unit = {}
 ) {
+    WithSportsLogos {
+        SportsContent(onOpenLive, onReturnTo, viewModel, onOpenMultiview)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SportsContent(
+    onOpenLive: () -> Unit,
+    onReturnTo: (String) -> Unit,
+    viewModel: SportsViewModel,
+    onOpenMultiview: (String?) -> Unit
+) {
     val events = viewModel.events.collectAsStateWithLifecycle()
     val known by viewModel.known.collectAsStateWithLifecycle()
     val matches by viewModel.matches.collectAsStateWithLifecycle()
@@ -311,9 +324,14 @@ fun SportsScreen(
     var returnTo by remember { mutableStateOf<String?>(null) }
     // Kept while a game is open, so the list is where you left it when you come back.
     val listState = rememberScheduleState()
-    val cardWindow = remember { LazyLayoutCacheWindow(aheadFraction = .40f, behindFraction = .32f) }
-    // My Sports shows about two rows. Keep nearby rows ready when focus scrolls back to them.
-    val rowsCacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) }
+    // Each retained Following row also owns a horizontal list. On small heaps keep
+    // roughly one neighboring row either way. Keep the preceding card ready for Left.
+    val lowMemory = remember { com.nuvio.tv.ui.screens.settings.MemoryBudget.isLowRamTier }
+    val cardWindow = remember { LazyLayoutCacheWindow(aheadFraction = .40f, behindFraction = .40f) }
+    val rowsCacheWindow = remember {
+        val span = if (lowMemory) .55f else 1f
+        LazyLayoutCacheWindow(aheadFraction = span, behindFraction = span)
+    }
     val rowsState = rememberLazyListState(cacheWindow = rowsCacheWindow)
     val rowStates = remember { HashMap<String, androidx.compose.foundation.lazy.LazyListState>() }
     // The card last highlighted (not page state: moving the highlight mustn't redraw the page).

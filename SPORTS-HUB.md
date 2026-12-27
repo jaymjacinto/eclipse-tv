@@ -1,6 +1,26 @@
-# Eclipse Sports Hub Preview 22 · Sports scrolling and Frame check
+# Eclipse Sports Hub Preview 23 · Remote navigation on built-in TVs
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 23
+
+Based on [Preview 22](https://github.com/jaymjacinto/eclipse-tv/commit/a4d649d490a949df4315af1608ca068484f5f0f7). The test app is named **Eclipse Sports Hub 23 Test**, package `tv.eclipse.preview.sportshub.test23`, version 1.3.1-sportshub.23 (1187). It installs alongside Preview 22 with its own local settings and watch counts. This offline APK uses a debug key and lacks private configuration for some metadata and tracker integrations.
+
+### What changed
+
+* Following and the league picker move focus to the adjacent card when it is outside the viewport. The row can animate to the new focus without first jumping a full card. Holding a direction still stops at the edge.
+* On Following, the large preview reads the selected game in its own composition scope. Cached cards only initialize their scale animation when they need it. The focus outline, score flashes, video, and existing animation preferences remain available.
+* The app reuses logo requests by URL and pixel size for the lifetime of the Sports screen. TVs with smaller app heaps keep fewer request descriptions and fewer nearby rows. Coil still manages the image memory budget.
+* Large lists of followed teams use an index for schedule, standings and alert lookups. Teams that play in more than one competition keep their existing follow rules.
+* Home cancels obsolete requests for off-screen artwork and waits for remote input to settle before warming another image. Optional week-ahead updates can wait up to 1.5 seconds. Live scores and manual updates keep their existing timing.
+
+### Check on a TV
+
+1. Open **Sports → Following**. Move right several games, pause, then hold Left. Reverse direction while the row moves. Check that focus stays on the intended game and OK opens it.
+2. Move down several rows and return. Check that the same game is selected. Try the same route with and without live preview playing.
+3. In **Quick settings → Frame check**, repeat a 30-second route on each build. Compare D-pad gaps, Android deadlines where available, and render times separately. Use the same games and let logos load before comparing. A 60 Hz UI has about 16.7 ms per refresh.
+
+The automated remote test checks focus and intermediate row positions using a simulated TV. Its clock cannot predict device FPS.
 
 ## Preview 22
 

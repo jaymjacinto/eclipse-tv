@@ -64,8 +64,6 @@ import com.nuvio.tv.ui.util.recompositionHighlighter
 import com.nuvio.tv.ui.components.rememberPlaceholderShimmerOffsetState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
 @OptIn(
@@ -194,10 +192,9 @@ internal fun ModernHomeRowsList(
         val prefetchItemsPerRow = 1
         snapshotFlow {
             verticalRowListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-        }
-            .distinctUntilChanged()
-            .debounce(110L) // Skip rows passed during a held D-pad press.
-            .collect { lastVisibleRowIndex ->
+        }.collectLatest { lastVisibleRowIndex ->
+            delay(110L)
+            com.nuvio.tv.livetv.data.BackgroundWork.prefetchArtworkWhenIdle {
                 withContext(Dispatchers.IO) {
                     for (rowOffset in 1..prefetchAheadRows) {
                         val row = latestCarouselRowsForImagePrefetch.value.list
@@ -225,7 +222,7 @@ internal fun ModernHomeRowsList(
                             if (wPx <= 0 || hPx <= 0) continue
                             val cacheKey = artworkKey(url,wPx,hPx)
                             if (verticalPrefetchImageLoader.memoryCache?.get(MemoryCache.Key(cacheKey, extras)) != null) continue
-                            verticalPrefetchImageLoader.enqueue(
+                            verticalPrefetchImageLoader.execute(
                                 ImageRequest.Builder(context)
                                     .data(url)
                                     .memoryCacheKey(cacheKey).memoryCacheKeyExtras(extras)
@@ -236,6 +233,7 @@ internal fun ModernHomeRowsList(
                     }
                 }
             }
+        }
     }
 
     val latestOnRequestLazyCatalogLoad = rememberUpdatedState(onRequestLazyCatalogLoad)

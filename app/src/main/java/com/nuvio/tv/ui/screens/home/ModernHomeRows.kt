@@ -705,6 +705,7 @@ internal fun ModernRowSection(
                 if (first >= 0) previousFirst = first
                 val item = index?.let { items.getOrNull(it) } ?: return@collectLatest
                 delay(65)
+                if (!isActiveRow() || isVerticalRowsScrollingState.value) return@collectLatest
                 val cw = item.payload as? ModernPayload.ContinueWatching
                 val episodes = continueWatchingUsesEpisodeThumbnails(continueWatchingCardStyle, useEpisodeThumbnails)
                 val compact = continueWatchingCardStyle != ContinueWatchingCardStyle.CARD
@@ -721,10 +722,14 @@ internal fun ModernRowSection(
                 val cacheKey = if (cw != null) continueWatchingImageCacheKey(url, w, h, blur) else artworkKey(url,w,h)
                 val extras = if (cw == null) item.fallbackExtras(url, useLandscapePosters, alwaysShowLandscapeClearlogo) else emptyMap()
                 if (imageLoader.memoryCache?.get(MemoryCache.Key(cacheKey, extras)) == null) {
-                    imageLoader.enqueue(ImageRequest.Builder(context).data(url).size(w,h)
-                        .memoryCacheKey(cacheKey).memoryCacheKeyExtras(extras)
-                        .apply { if (blur) transformations(com.nuvio.tv.ui.util.BlurTransformation()) }
-                        .build())
+                    com.nuvio.tv.livetv.data.BackgroundWork.prefetchArtworkWhenIdle {
+                        if (isActiveRow() && !isVerticalRowsScrollingState.value) {
+                            imageLoader.execute(ImageRequest.Builder(context).data(url).size(w,h)
+                                .memoryCacheKey(cacheKey).memoryCacheKeyExtras(extras)
+                                .apply { if (blur) transformations(com.nuvio.tv.ui.util.BlurTransformation()) }
+                                .build())
+                        }
+                    }
                 }
             }
         }

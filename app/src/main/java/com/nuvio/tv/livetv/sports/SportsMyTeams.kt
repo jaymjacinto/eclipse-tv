@@ -184,8 +184,6 @@ internal fun MyTeamsRows(
     // Keep the last game ID for each row on the page, outside the recycled content.
     val lastOnRow = remember { HashMap<String, String>() }
     var previewId by remember { mutableStateOf<String?>(null) }
-    val preview = previewId?.let { page.byId[it] }
-    val shownEv: SportsEvent? = preview ?: hero
     val showVideo = videoOn && windowInUse
     // No big card while the window is in use: the highlight starts on the first row instead.
     val firstRowReq: () -> FocusRequester? = {
@@ -255,7 +253,9 @@ internal fun MyTeamsRows(
         header()
         // 12dp under the top bar, the same as every Sports page (the bar keeps 2dp of its own).
         Spacer(Modifier.height(SportsSpace.RowGap + SportsSpace.RowPad))
-        Row(Modifier.fillMaxWidth().height(TOP_HEIGHT).background(SportsLook.Card.copy(.64f), SportsLook.Shape)) {
+        FollowingPanel {
+            val preview = previewId?.let { page.byId[it] }
+            val shownEv = preview ?: hero
             if (loading) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     com.nuvio.tv.livetv.ui.LoadingSpinner()
@@ -425,6 +425,14 @@ private fun RowHeader(row: SportsRow, follows: SportsFollows, place: String? = n
             color = SportsLook.Dim, size = 11.sp, weight = FontWeight.Bold
         )
     }
+}
+
+// A settled highlight changes the panel. Keep that state read in its own composition
+// scope so the vertical list and the other horizontal rows can stay as they are.
+@Composable
+private fun FollowingPanel(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().height(TOP_HEIGHT).background(SportsLook.Card.copy(.64f), SportsLook.Shape),
+        content = content)
 }
 
 // ------------------------------------------------------------------ cards

@@ -37,7 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.inset
@@ -83,7 +83,6 @@ import com.nuvio.tv.livetv.sports.probe.SportsProbeStatusLine
 import com.nuvio.tv.livetv.sports.probe.sportsRowQuality
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.nuvio.tv.livetv.sports.tryRequestFocus
 
 /** Keep contrast high over the night field, including profiles with very light accents. */
@@ -150,29 +149,47 @@ internal fun Modifier.sportsFrame(
         chosen -> lerp(background, NuvioTheme.colors.Secondary, .15f)
         else -> background
     }
-    val ring = NuvioTheme.focusRing.brush()
-    val focusScale = androidx.compose.animation.core.animateFloatAsState(if (focused && (!ModernLook.on || ModernPrefs.scaleOn)) 1.012f else 1f, androidx.compose.animation.core.tween(com.nuvio.tv.ui.screens.home.Look.duration(110)),label="Sports card")
+    val ring = if (focused) NuvioTheme.focusRing.brush() else null
+    // Cached neighbors and non-interactive panels need neither an animator nor a coroutine.
+    // The layer reads scale during drawing, leaving the card and artwork out of each tick.
+    val motion = remember {
+        lazy(LazyThreadSafetyMode.NONE) { androidx.compose.animation.core.Animatable(1f) }
+    }
+    val enlarge = focused && (!ModernLook.on || ModernPrefs.scaleOn)
+    val scale = if (enlarge || motion.isInitialized()) motion.value else null
+    if (scale != null) {
+        val duration = com.nuvio.tv.ui.screens.home.Look.duration(110)
+        LaunchedEffect(scale, enlarge, duration) {
+            scale.animateTo(if (enlarge) 1.012f else 1f, androidx.compose.animation.core.tween(duration))
+        }
+    }
     val frame = if (clipContent) {
         graphicsLayer {
-            scaleX = focusScale.value
-            scaleY = focusScale.value
+            scaleX = scale?.value ?: 1f
+            scaleY = scaleX
             shape = cardShape
             clip = true
         }.background(fill)
     } else {
         // The schedule row insets all its children. Only its background needs rounded corners.
-        graphicsLayer { scaleX=focusScale.value;scaleY=scaleX }.background(fill, cardShape)
+        then(if (scale == null) Modifier else Modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scaleX
+        }).background(fill, cardShape)
     }
     return frame
         // The border on top of everything inside (team bands reach the edges).
-        .drawWithContent {
-            drawContent()
+        .drawWithCache {
             val w = (if (focused || playing) 2.dp else 1.dp).toPx()
             val topLeft = Offset(w / 2, w / 2)
             val box = Size(size.width - w, size.height - w)
             val corner = CornerRadius((radius.toPx() - w / 2).coerceAtLeast(0f))
-            if (focused) drawRoundRect(ring, topLeft = topLeft, size = box, cornerRadius = corner, style = Stroke(w))
-            else drawRoundRect(if (playing) accent else SportsLook.Border, topLeft = topLeft, size = box, cornerRadius = corner, style = Stroke(w))
+            val stroke = Stroke(w)
+            onDrawWithContent {
+                drawContent()
+                if (ring != null) drawRoundRect(ring, topLeft, box, corner, style = stroke)
+                else drawRoundRect(if (playing) accent else SportsLook.Border, topLeft, box, corner, style = stroke)
+            }
         }
 }
 
@@ -1154,27 +1171,26 @@ internal fun Modifier.steadyRowKeys(
     count: Int,
     requesterAt: (Int) -> androidx.compose.ui.focus.FocusRequester
 ): Modifier {
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     return onPreviewKeyEvent { e ->
         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-        val target = when (e.key) {
-            androidx.compose.ui.input.key.Key.DirectionLeft -> index - 1
-            androidx.compose.ui.input.key.Key.DirectionRight -> index + 1
+        val right = when (e.key) {
+            androidx.compose.ui.input.key.Key.DirectionLeft -> false
+            androidx.compose.ui.input.key.Key.DirectionRight -> true
             else -> return@onPreviewKeyEvent false
         }
-        // Never let Right search diagonally for a control above a short row.
-        // A fresh Left press at the first item may still open the side menu.
-        if (target >= count) return@onPreviewKeyEvent true
+        val target = index + if (right != rtl) 1 else -1
+        // A fresh press at the leading edge can still open the side menu.
         if (target < 0) return@onPreviewKeyEvent e.nativeKeyEvent.repeatCount > 0
-        if (state.layoutInfo.visibleItemsInfo.any { it.index == target }) {
-            requesterAt(target).tryRequestFocus()
-        } else {
-            scope.launch {
-                state.scrollToItem(target)
-                runCatching { requesterAt(target).requestFocus() }
-            }
-            true
-        }
+        if (target >= count) return@onPreviewKeyEvent true
+        if (state.layoutInfo.visibleItemsInfo.any { it.index == target } &&
+            requesterAt(target).tryRequestFocus()) return@onPreviewKeyEvent true
+        // LazyRow can lay out the next focus candidate just beyond its visible bounds.
+        // Its existing bring-into-view motion retargets on each key, even on reversal.
+        focus.moveFocus(if (right) androidx.compose.ui.focus.FocusDirection.Right
+            else androidx.compose.ui.focus.FocusDirection.Left)
+        true
     }
 }
 

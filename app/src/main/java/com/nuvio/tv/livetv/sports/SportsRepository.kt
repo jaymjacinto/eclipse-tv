@@ -1827,6 +1827,8 @@ class SportsRepository constructor(
             }
         }
         if (due.isEmpty()) return
+        // Only the optional future schedule yields. Current scores and manual refreshes stay immediate.
+        if (!force) BackgroundWork.awaitRemoteQuiet()
         val fmt = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("America/New_York") }
         val singleDays = (2..DAYS_AHEAD).map { d -> fmt.format(java.util.Date(now + d * DAY)) }
         val gate = Semaphore(if (smallMemory) 1 else 3)

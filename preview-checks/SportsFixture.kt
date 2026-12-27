@@ -19,6 +19,7 @@ internal class RemoteFixture {
     val entry = FocusRequester()
     var following by mutableStateOf(false)
     var focused: String? = null
+    val followingRows = mutableMapOf<String, LazyListState>()
     var columns by mutableIntStateOf(2)
     var target by mutableStateOf<String?>("football/nfl:SEA")
 }
@@ -91,10 +92,10 @@ private fun FollowingDemo(remote: RemoteFixture, games: List<SportsEvent>, now: 
         }
         MyTeamsPage(games, rows)
     }
-    val states = remember { mutableMapOf<String, LazyListState>() }
+    val states = remote.followingRows
     val focus = remember { mutableMapOf<String, FocusRequester>() }
-    val window = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(.40f, .32f) }
-    val vertical = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(1f, 1f) }
+    val window = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(.40f, .40f) }
+    val vertical = remember { androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(.55f, .55f) }
     Box(Modifier.fillMaxSize().padding(top=55.dp).nightField()) {
         MyTeamsRows(page = page, sport = null, follows = SportsFollows(), settings = SportsSettings(),
             matches = emptyMap(), now = now, use24h = false, playingKey = null,

@@ -583,22 +583,28 @@ data class SportsFollows(
         else -> copy(listingSources = listingSources + (leagueId to source))
     }
 
+    // Schedules, alerts and standings share this snapshot. Keep a direct scan for
+    // small lists, and preserve follow order when team IDs overlap across sports.
+    private val teamsById = if (teams.size > 8) teams.groupBy { it.teamId } else null
+
+    private fun findFollow(leagueId: String, teamId: String): FollowedTeam? {
+        val candidates = if (teamsById == null) teams else teamsById[teamId] ?: return null
+        val family = SportsCatalog.teamFamily(leagueId)
+        return candidates.firstOrNull {
+            it.teamId == teamId && (it.leagueId == leagueId || SportsCatalog.teamFamily(it.leagueId) == family)
+        }
+    }
+
     /**
      * Following [teamId]: in its own league, and in every competition it plays in (a football
      * club's id is the same in the Premier League, the Champions League and the cups; a country's
      * in the World Cup, qualifiers and friendlies).
      */
-    fun followsTeam(leagueId: String, teamId: String?): Boolean {
-        if (teamId == null) return false
-        val family = SportsCatalog.teamFamily(leagueId)
-        return teams.any { it.teamId == teamId && (it.leagueId == leagueId || SportsCatalog.teamFamily(it.leagueId) == family) }
-    }
+    fun followsTeam(leagueId: String, teamId: String?): Boolean =
+        teamId != null && findFollow(leagueId, teamId) != null
 
     /** The followed team [team] is, if any. */
-    fun followedTeam(team: TeamInfo): FollowedTeam? {
-        val family = SportsCatalog.teamFamily(team.leagueId)
-        return teams.firstOrNull { it.teamId == team.id && (it.leagueId == team.leagueId || SportsCatalog.teamFamily(it.leagueId) == family) }
-    }
+    fun followedTeam(team: TeamInfo): FollowedTeam? = findFollow(team.leagueId, team.id)
 
     internal fun withExcludedGuideTitle(previous: String?, value: String): SportsFollows {
         val title = value.trim()

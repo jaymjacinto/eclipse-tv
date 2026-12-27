@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import coil3.request.ImageRequest
+import com.nuvio.tv.ui.screens.settings.MemoryBudget
 import java.net.URI
 
 /**
@@ -76,6 +77,29 @@ internal object SportsImages {
     }
 }
 
+// The same badges appear in Schedule, Following and standings. Cache only immutable
+// request descriptions for this screen. Coil still owns the single bitmap cache.
+internal class SportsLogoRequests(context: android.content.Context, capacity: Int) {
+    private val app = context.applicationContext
+    private val requests = android.util.LruCache<Pair<String, Int>, ImageRequest>(capacity)
+
+    fun get(data: String, px: Int): ImageRequest {
+        val key = data to px
+        return requests.get(key) ?: SportsImages.request(app, data, px).also { requests.put(key, it) }
+    }
+}
+
+private val LocalLogoRequests = androidx.compose.runtime.staticCompositionLocalOf<SportsLogoRequests?> { null }
+
+@Composable
+internal fun WithSportsLogos(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val requests = remember(context) {
+        SportsLogoRequests(context, if (MemoryBudget.isLowRamTier) 64 else 192)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalLogoRequests provides requests, content = content)
+}
+
 /**
  * A logo for a [size] slot, loaded at about that size (see [SportsImages]). If the smaller
  * copy can't be had, the full image is loaded instead, so a logo never goes missing because of this.
@@ -97,13 +121,16 @@ internal fun SportsLogoImage(
      */
     exactSize: Boolean = false,
 ) {
-    val px = with(LocalDensity.current) { size.roundToPx() }
+    val px = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
     val small = remember(url, px) { SportsImages.sized(url, px) }
     var smallFailed by remember(small) { mutableStateOf(false) }
     val data = if (small != null && !smallFailed) small else SportsImages.secure(url)
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ctx = LocalContext.current
+    val requests = LocalLogoRequests.current
     // Always decoded at about the slot's size, so a big crest never sits in memory at full size.
-    val model = remember(ctx, data, px) { SportsImages.request(ctx, data, px.coerceAtLeast(1)) }
+    val model = remember(requests, ctx, data, px) {
+        requests?.get(data, px) ?: SportsImages.request(ctx, data, px)
+    }
     AsyncImage(
         model = model,
         contentDescription = contentDescription,

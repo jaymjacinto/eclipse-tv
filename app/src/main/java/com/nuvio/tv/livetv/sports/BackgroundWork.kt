@@ -116,6 +116,9 @@ object BackgroundWork {
     /** Drop overlapping speculative requests and leave visible artwork outside this slot. */
     internal suspend fun prefetchArtworkWhenIdle(load: suspend () -> Unit) {
         if (nuvioPlaying.value || liveHold.value || liveTuneUntil?.hasNotPassedNow() == true) return
+        // Home can move to another row while waiting. collectLatest cancels obsolete work.
+        awaitRemoteQuiet()
+        if (remoteInputActive() || nuvioPlaying.value || liveHold.value || liveTuneUntil?.hasNotPassedNow() == true) return
         if (!artworkPrefetchSlot.tryAcquire()) return
         try {
             load()
