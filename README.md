@@ -5,11 +5,11 @@
 <p align="center">
   <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1203.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.3.1 APK (145 MB)"></a>
   &nbsp;
-  <a href="#new-in-eclipse-tv-131"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.3.1, build 1203"></a>
+  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.3.1"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.3.1, build 1203"></a>
 </p>
 <p align="center">
   <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1203.apk">Download 1.3.1</a></strong> &nbsp; · &nbsp;
-  <a href="#new-in-eclipse-tv-131">What’s new</a> &nbsp; · &nbsp;
+  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.3.1">Release notes</a> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
 
@@ -19,7 +19,7 @@
 
 ## Eclipse TV
 
-Pick up an episode from **Continue Watching**, browse your Xperience collections in their own tab, or switch profiles with your remote. Each viewer can choose a background, an accent color and card sizes that are easy to read from the couch.
+Pick up an episode from **Continue Watching**, tune in to your own channels in **Live TV**, follow your teams in **Sports** or browse your Xperience collections in their own tab. Each viewer can choose a background, an accent color and card sizes that are easy to read from the couch.
 
 Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
 
@@ -84,18 +84,20 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 
 ## Explore the interface
 
+<p><a href="assets/eclipse/Sports.png"><img src="assets/eclipse/Sports.png" width="100%" alt="Sports schedule in graphite with live games, scores and time remaining"></a><br><strong>Sports</strong> · See what’s on and open a game on one of your channels.</p>
+
 <table>
 <tr>
+<td width="50%"><a href="assets/eclipse/Following.png"><img src="assets/eclipse/Following.png" width="100%" alt="Following page with a featured live game above rows of followed teams"></a><br><strong>Following</strong> · Keep your teams’ games together.</td>
 <td width="50%"><a href="assets/eclipse/Home.png"><img src="assets/eclipse/Home.png" width="100%" alt="Home with a featured title above the Continue Watching row"></a><br><strong>Home</strong> · See what’s left to watch.</td>
-<td width="50%"><a href="assets/eclipse/Collections.png"><img src="assets/eclipse/Collections.png" width="100%" alt="Collections arranged in separate Streaming and Genres rows"></a><br><strong>Collections</strong> · Browse your Xperience rows.</td>
 </tr>
 <tr>
-<td><a href="assets/eclipse/Movie.png"><img src="assets/eclipse/Movie.png" width="100%" alt="Movie details with a synopsis, playback controls and cast portraits"></a><br><strong>Movies</strong> · Explore the cast or watch a trailer.</td>
+<td><a href="assets/eclipse/Collections.png"><img src="assets/eclipse/Collections.png" width="100%" alt="Collections arranged in separate Streaming and Genres rows"></a><br><strong>Collections</strong> · Browse your Xperience rows.</td>
 <td><a href="assets/eclipse/Series.png"><img src="assets/eclipse/Series.png" width="100%" alt="Series details with season selection and episode thumbnails"></a><br><strong>Series</strong> · Choose a season or resume an episode.</td>
 </tr>
 </table>
 
-*Design concepts from development. The released interface and available artwork can vary.*
+*The Sports screens are from 1.3.1 with sample games and scores. The others are design concepts. The released interface and available artwork can vary.*
 
 ## Install on your TV
 
@@ -104,7 +106,6 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 1. Open **Downloader** on your Android TV or Google TV.
 2. Enter **[9396881](https://aftv.news/9396881)** in the URL field and select **Go**.
 3. When `Eclipse-Latest.apk` finishes downloading, select **Install**, then **Open**.
-4. If Eclipse shows an older version than 1.3.1 under **About**, choose **Check for updates** there.
 
 You can also [download the signed 1.3.1 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1203.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
