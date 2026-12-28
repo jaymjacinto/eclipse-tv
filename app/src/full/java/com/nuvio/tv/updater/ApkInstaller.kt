@@ -42,7 +42,8 @@ object ApkInstaller {
         context: Context,
         apkFile: File,
         background: Boolean,
-        withDexMetadata: Boolean = true
+        withDexMetadata: Boolean = true,
+        metadataDirectory: File? = apkFile.parentFile
     ) {
         val packageInstaller = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -55,7 +56,7 @@ object ApkInstaller {
             }
         }
         val dexMetadata = if (withDexMetadata) {
-            UpdateDexMetadata.extract(apkFile, Build.VERSION.SDK_INT, File(apkFile.parentFile, "update.dm"))
+            UpdateDexMetadata.extract(apkFile, Build.VERSION.SDK_INT, File(metadataDirectory, "update.dm"))
         } else {
             null
         }
@@ -80,6 +81,18 @@ object ApkInstaller {
         } finally {
             dexMetadata?.delete()
         }
+    }
+
+    /**
+     * Installs the running APK over itself with its profile, so Android compiles it now. Data is kept. Returns false
+     * when this build carries no profile for the device, because a plain reinstall would change nothing.
+     */
+    fun reinstallCompiled(context: Context): Boolean {
+        val apk = File(context.applicationInfo.sourceDir)
+        val probe = UpdateDexMetadata.extract(apk, Build.VERSION.SDK_INT, File(context.cacheDir, "probe.dm")) ?: return false
+        probe.delete()
+        install(context, apk, background = false, metadataDirectory = context.cacheDir)
+        return true
     }
 
     /** Hands the APK to the system installer screen, used when the session install cannot be completed. */

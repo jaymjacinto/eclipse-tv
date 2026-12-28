@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.tmdb
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -270,7 +271,7 @@ private fun TmdbEntityBrowseContent(
                 CompositionLocalProvider(LocalBringIntoViewSpec provides railsBringIntoViewSpec) {
                     LazyColumn(
                         state = railsListState,
-                        modifier = Modifier
+                        modifier = Modifier.dpadHoldScroll(railsListState)
                             .fillMaxWidth()
                             .weight(1f),
                         contentPadding = PaddingValues(top = NuvioTheme.spacing.sm, bottom = railsTailPadding),

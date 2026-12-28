@@ -25,7 +25,7 @@ internal val gradients = listOf(
 )
 // IDs 0 through 6 are persisted in existing profiles. 5 keeps the original
 // default for each surface. 7 exposes the other surface's wallpaper.
-internal val accentNames = listOf("Mint","Ice blue","Purple","Red","Gold")
+internal val accentNames = listOf("Mint","Ice blue","Purple","Red","Gold","Graphite")
 internal val tintNames = listOf("Original","Match accent") + accentNames
 internal val sceneOrder = listOf(5,6,7,8,0,1,2,3,4)
 internal fun sceneName(id: Int, profile: Boolean = false) = when(id) {
@@ -88,17 +88,25 @@ internal fun Wallpaper(id:Int, modifier:Modifier=Modifier, filter: ColorFilter? 
 // channels to the chosen hue, preserving neutral highlights and black levels.
 // This is a draw-time filter. Original bypasses it and no images are rewritten.
 private fun sceneFilter(color: Color): ColorFilter {
+    val m = sceneMatrix(color)
+    return ColorFilter.colorMatrix(ColorMatrix(m))
+}
+
+internal fun sceneMatrix(color: Color): FloatArray {
     val m = FloatArray(20)
     val lowest = minOf(color.red,color.green,color.blue)
     val highest = maxOf(color.red,color.green,color.blue)
+    // A near-grey accent has no hue to stretch, so it turns the plate grey. Every other accent is unchanged.
+    val hue = ((highest-lowest) / .25f).coerceAtMost(1f)
     listOf(color.red,color.green,color.blue).forEachIndexed { i,channel ->
-        val amount = .13f + .87f * (channel-lowest)/(highest-lowest).coerceAtLeast(.001f)
+        val vivid = .13f + .87f * (channel-lowest)/(highest-lowest).coerceAtLeast(.001f)
+        val amount = .9f + (vivid-.9f) * hue
         m[i*5] = 1f-amount
         m[i*5+1] = .76f*amount
         m[i*5+2] = .24f*amount
     }
     m[18] = 1f
-    return ColorFilter.colorMatrix(ColorMatrix(m))
+    return m
 }
 
 @Composable
@@ -115,14 +123,7 @@ internal fun EclipseScene(index:Int, profile:Boolean=false) {
     }
     // Existing profiles may restore scene 5 from sync before the chooser opens.
     if (profile && index == 5) {
-        val shade = color ?: Color(0xFF455379)
-        val wash = remember(shade) {
-            Brush.verticalGradient(listOf(
-                androidx.compose.ui.graphics.lerp(Color(0xFF10121B), shade, .12f),
-                Color(0xFF06070C)
-            ))
-        }
-        Box(Modifier.fillMaxSize().background(wash))
+        Dusk(color ?: Color(0xFF455379))
         return
     }
     if (index >= 5) {
@@ -146,10 +147,18 @@ internal fun EclipseScene(index:Int, profile:Boolean=false) {
 }
 
 @Composable
-internal fun SetupBackdrop() {
-    Box(Modifier.fillMaxSize()) {
-        Wallpaper(R.drawable.b3_corona)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            listOf(Color(0x55141416), Color(0xD9141416)))))
+private fun Dusk(shade: Color) {
+    val wash = remember(shade) {
+        // The blue-black base would turn graphite navy, so that one gets a neutral base.
+        val grey = shade == accents[GRAPHITE]
+        Brush.verticalGradient(listOf(
+            androidx.compose.ui.graphics.lerp(if (grey) Spotlight.ink else Color(0xFF10121B), shade, .12f),
+            if (grey) Color(0xFF080809) else Color(0xFF06070C)
+        ))
     }
+    Box(Modifier.fillMaxSize().background(wash))
 }
+
+/** The profile page's gradient, in graphite, behind a new profile's first choices. */
+@Composable
+internal fun SetupBackdrop() = Dusk(accents[GRAPHITE])

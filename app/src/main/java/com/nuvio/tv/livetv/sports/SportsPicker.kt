@@ -1,6 +1,7 @@
 // Eclipse TV Sports port, 2026-12-24. See SPORTS-HUB.md for attribution and modifications.
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -187,7 +188,8 @@ fun SportsPicker(viewModel: SportsViewModel, onClose: () -> Unit) {
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxSize()) {
                 // ---- sports
-                LazyColumn(Modifier.width(190.dp).fillMaxHeight().background(SportsLook.Card,SportsLook.Shape).padding(6.dp).keepFocusWhileHeld(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).width(190.dp).fillMaxHeight().background(SportsLook.Card,SportsLook.Shape).padding(6.dp).keepFocusWhileHeld(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     items(sports, key = { it.name }) { s ->
                         val count = follows.teams.count { SportsCatalog.league(it.leagueId)?.sport == s } +
                             follows.pins.count { SportsCatalog.league(it)?.sport == s }
@@ -415,7 +417,8 @@ internal fun ExcludedGuideTitlesDialog(
                 color = SportsLook.Dim, size = 13.sp, maxLines = 2)
             Spacer(Modifier.height(8.dp))
             SportsMenuRow(stringResource(R.string.iptv_sports_add_a_title), Modifier.focusRequester(first)) { editing = true }
-            LazyColumn(Modifier.heightIn(max = 300.dp)) {
+            val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+            LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).heightIn(max = 300.dp)) {
                 items(titles) { word -> SportsMenuRow(word) { selected = word } }
             }
             LaunchedEffect(Unit) { first.requestFocus() }
@@ -639,9 +642,11 @@ private fun TeamGrid(
     }
     // The teams in the first row (three across): Up from them leaves the list.
     val topRow = remember(groups) { (if (teams.size > 24) groups.values.firstOrNull().orEmpty() else groups.values.flatten()).take(3).map { it.key }?.toSet().orEmpty() }
+    val holdState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
     LazyVerticalGrid(
+        state = holdState,
         columns = GridCells.Fixed(3),
-        modifier = modifier.keepFocusWhileHeld(),
+        modifier = modifier.dpadHoldScroll(holdState).keepFocusWhileHeld(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(bottom = 40.dp, end = 8.dp, top = 4.dp)

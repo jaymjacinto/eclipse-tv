@@ -5,6 +5,15 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import com.nuvio.tv.ui.screens.home.EclipseBrowse
 
+/** Profiles made on this TV and not opened yet. Ids are reused, so the first opening clears what a deleted profile left. */
+internal object NewProfiles {
+    private fun waiting(context: Context) = context.getSharedPreferences("eclipse_new_profiles",0)
+    fun add(context: Context, id: Int) = waiting(context).edit().putBoolean("$id",true).apply()
+    fun remove(context: Context, id: Int) = waiting(context).edit().remove("$id").apply()
+    fun clear(context: Context) = waiting(context).edit().clear().apply()
+    fun take(context: Context, id: Int) = waiting(context).getBoolean("$id",false).also { if (it) remove(context,id) }
+}
+
 internal val LocalStyle = staticCompositionLocalOf<EclipseStyle> { error("Eclipse profile unavailable") }
 
 internal class EclipseStyle(context: Context, val account: String?, val id: Int) {
@@ -63,7 +72,11 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
         }
     }
     init {
-        if (!prefs.contains("_migrated")) {
+        if (NewProfiles.take(context,id)) {
+            val edit = prefs.edit()
+            prefs.all.keys.filter { StyleRules.part(it) != null }.forEach { edit.remove(it) }
+            edit.putInt("accent",GRAPHITE).putBoolean("_created",true).putBoolean("_migrated",true).apply()
+        } else if (!prefs.contains("_migrated")) {
             val legacy = context.getSharedPreferences("eclipse_rows",0)
             val claimed = legacy.getString("_firstOwner",null)
             if (account != null && claimed == null) legacy.edit().putString("_firstOwner",owner).apply()
@@ -73,8 +86,10 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
             }
             if (claimed == null || claimed == owner) {
                 val colors = context.getSharedPreferences("eclipse_profiles",0)
-                copy("accent",colors.getInt("spotlight_accent_$id",colors.getInt("accent_$id",0)))
                 val sky = context.getSharedPreferences("halo_scenery",0)
+                val upgraded = colors.all.isNotEmpty() || sky.all.isNotEmpty() ||
+                    legacy.all.keys.any { it in StyleRules.limits || it in StyleRules.flags }
+                copy("accent",colors.getInt("spotlight_accent_$id",colors.getInt("accent_$id",if (upgraded) 0 else GRAPHITE)))
                 copy("gradient_profiles",sky.getInt("gradient_profiles",5))
                 copy("gradient_collections",sky.getInt("gradient_collections",5))
                 legacy.all.forEach { (k,v) ->
@@ -91,7 +106,7 @@ internal class EclipseStyle(context: Context, val account: String?, val id: Int)
                             copy(k.substringBefore('_')+"_"+styleId(k.substringAfter('_')),v)
                     }
                 }
-            }
+            } else edit.putInt("accent",GRAPHITE)
             edit.putBoolean("_migrated",true).apply()
         }
     }

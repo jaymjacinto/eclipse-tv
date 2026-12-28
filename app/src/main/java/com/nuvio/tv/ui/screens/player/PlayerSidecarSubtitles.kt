@@ -284,6 +284,7 @@ internal fun PlayerRuntimeController.renderSidecarCuesAtCurrentPosition() {
 
 private fun PlayerRuntimeController.showSidecarCues(view: SubtitleView, cues: List<Cue>) {
     view.setCues(cues)
+    subtitleCueLifter.show(cues)
     subtitleCueTracker.update(cues)
 }
 

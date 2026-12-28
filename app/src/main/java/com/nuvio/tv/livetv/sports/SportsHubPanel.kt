@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -261,7 +262,9 @@ private fun MiniTable(table: Standings, marked: Set<String>, league: League?, mo
                 } else if (wi > 0) {
                     LiveText("···", color = SportsLook.Faint, size = 10.sp, weight = FontWeight.Black, modifier = Modifier.padding(start = 12.dp))
                 }
+                // Keyed by place: when the table moves to other teams, the rows still showing are kept.
                 w.rows.forEach { r ->
+                    key(r.pos, r.id) {
                     StandingsLine(
                         table = table, columns = columns, row = r,
                         mine = false, marked = r.id in marked,
@@ -270,6 +273,7 @@ private fun MiniTable(table: Standings, marked: Set<String>, league: League?, mo
                         onFocus = {}, onClick = {},
                         selectable = false, height = rowH
                     )
+                    }
                 }
             }
         }

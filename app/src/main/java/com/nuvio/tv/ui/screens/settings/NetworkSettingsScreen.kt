@@ -3,6 +3,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.core.network.NetworkConnectionKind
 import com.nuvio.tv.core.network.NetworkTransport
 import com.nuvio.tv.core.network.networkConnectionKind
@@ -410,7 +411,7 @@ fun AdvancedSettingsContent(
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = networkListState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.dpadHoldScroll(networkListState).fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "header") {

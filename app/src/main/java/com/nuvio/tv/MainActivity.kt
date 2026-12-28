@@ -113,6 +113,7 @@ import com.nuvio.tv.ui.components.LocalStartupLoadingState
 import com.nuvio.tv.ui.components.LocalStartupSplashEnabled
 import com.nuvio.tv.ui.components.StartupLoadingState
 import com.nuvio.tv.ui.components.StartupDestination
+import com.nuvio.tv.ui.components.holdsStartupOpening
 import com.nuvio.tv.ui.components.shouldShowStartupSplash
 import com.nuvio.tv.ui.components.startupDestinationForRoute
 import com.nuvio.tv.core.runtime.PluginRuntimeHooks
@@ -373,6 +374,9 @@ open class MainActivity : ComponentActivity() {
         }
     }
 
+    private var opening = com.nuvio.tv.ui.components.StartupOpening(allowed = false)
+    private var openingCovers = false
+
     @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -407,6 +411,9 @@ open class MainActivity : ComponentActivity() {
         val launchEpisode = intent?.getIntExtra("episode", -1)?.takeIf { it >= 0 }
         val launchEpisodeTitle = intent?.getStringExtra("episodeTitle")
         captureDeepLinkIntent(intent)
+        opening = com.nuvio.tv.ui.components.StartupOpening(
+            allowed = isFreshLaunch && launchContentId == null && pendingDeepLinkUrl.value == null
+        )
 
         setContent {
             EclipseCloudHost(authManager,profileManager,eclipseCloud) {
@@ -1287,7 +1294,8 @@ open class MainActivity : ComponentActivity() {
                             }
                             if (actualRoute == Screen.Home.route && currentRoute == actualRoute &&
                                 autoNextOverlay == null && !updateBannerState.showBanner &&
-                                !updateState.showUnknownSourcesDialog && startupLoadingState.complete) {
+                                !updateState.showUnknownSourcesDialog && startupLoadingState.complete &&
+                                !(startupSplashEnabled && opening.running)) {
                                 EclipseWhatsNew()
                             }
                             BrowseFramePolicy(this@MainActivity.window,
@@ -1312,14 +1320,25 @@ open class MainActivity : ComponentActivity() {
                             startupLoadingState.complete = true
                         }
                     }
-                    val showSplash = shouldShowStartupSplash(
+                    val appLoading = shouldShowStartupSplash(
                         enabled = startupSplashEnabled,
                         complete = startupLoadingState.complete,
                         destination = startupDestination
                     )
+                    // The opening plays to its end over a screen that is already waiting behind it.
+                    val showSplash = appLoading || holdsStartupOpening(
+                        enabled = startupSplashEnabled,
+                        running = opening.running,
+                        destination = startupDestination
+                    )
+                    LaunchedEffect(startupDestination, startupSplashEnabled) {
+                        if (startupDestination == StartupDestination.Content ||
+                            (!startupSplashEnabled && startupDestination != StartupDestination.Loading)) opening.skip()
+                    }
+                    androidx.compose.runtime.SideEffect { openingCovers = showSplash }
                     val animatedSplashAlpha = animateFloatAsState(
                         targetValue = if (showSplash) 1f else 0f,
-                        animationSpec = tween(if (showSplash) 0 else 150),
+                        animationSpec = tween(if (showSplash) 0 else 220),
                         label = "startupSplashAlpha"
                     )
                     val splashVisible by androidx.compose.runtime.remember(animatedSplashAlpha, showSplash) {
@@ -1340,7 +1359,8 @@ open class MainActivity : ComponentActivity() {
                             backgroundCacheKey = splashBackground.backgroundCacheKey,
                             skipGradient = splashBackground.skipGradient,
                             brandWordmarkRes = splashBackground.brandWordmarkRes,
-                            modifier = Modifier.graphicsLayer { alpha = if (showSplash) 1f else animatedSplashAlpha.value }
+                            modifier = Modifier.graphicsLayer { alpha = if (showSplash) 1f else animatedSplashAlpha.value },
+                            opening = opening
                         )
                     }
                     }
@@ -1423,6 +1443,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (opening.consumeKey(event, openingCovers)) return true
         if (ambientIdleController.consumeKeyEvent(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
             com.nuvio.tv.livetv.data.BackgroundWork.noteRemoteInput(android.os.SystemClock.uptimeMillis())

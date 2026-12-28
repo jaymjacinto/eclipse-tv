@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.compose.foundation.layout.*
 import com.nuvio.tv.ui.components.BrowseButton
 import com.nuvio.tv.ui.components.BrowsePicker
@@ -326,7 +327,7 @@ fun LibraryScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(if (viewMode == LibraryViewMode.Saved) columns else 1),
                     state = gridState,
-                    modifier = Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+                    modifier = Modifier.dpadHoldScroll(gridState).fillMaxSize().onPreviewKeyEvent { event ->
                         val native = event.nativeKeyEvent
                         if (native.action == AndroidKeyEvent.ACTION_DOWN && native.repeatCount > 0 &&
                             native.keyCode in AndroidKeyEvent.KEYCODE_DPAD_UP..AndroidKeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -961,8 +962,10 @@ private fun CloudFilePickerDialog(
         width = 860.dp,
         suppressFirstKeyUp = false
     ) {
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(
-            modifier = Modifier
+            state = holdState,
+            modifier = Modifier.dpadHoldScroll(holdState)
                 .fillMaxWidth()
                 .heightIn(max = 420.dp),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm)

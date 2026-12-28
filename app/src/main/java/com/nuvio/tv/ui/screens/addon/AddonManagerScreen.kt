@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.addon
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -321,7 +322,7 @@ fun AddonManagerScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
+            modifier = Modifier.dpadHoldScroll(listState)
                 .fillMaxSize()
                 .focusRestorer(
                     when (pendingFocusRestore) {

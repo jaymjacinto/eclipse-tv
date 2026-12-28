@@ -4,13 +4,11 @@ package com.nuvio.tv.ui.screens.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -135,28 +133,6 @@ internal fun SettingsNote(
                 top = NuvioTheme.spacing.xxs,
                 bottom = NuvioTheme.spacing.xs
             )
-    )
-}
-
-@Composable
-internal fun SettingsRailDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = SettingsRowContentInset, end = SettingsRowContentInset, bottom = 10.dp)
-            .height(NuvioTheme.spacing.hairline)
-            .background(NuvioTheme.colors.Border)
-    )
-}
-
-@Composable
-internal fun SettingsTopBarDivider() {
-    Box(
-        modifier = Modifier
-            .padding(end = NuvioTheme.spacing.sm)
-            .width(NuvioTheme.spacing.hairline)
-            .height(20.dp)
-            .background(NuvioTheme.colors.Border)
     )
 }
 

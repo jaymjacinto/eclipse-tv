@@ -1,6 +1,7 @@
 // Nuvio + IPTV by homelessbrian and contributors, GPL-3.0. Eclipse integration 2026-12-21. See LIVE-TV-PORT.md.
 package com.nuvio.tv.livetv.ui
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.eclipseGlass
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
@@ -388,7 +389,7 @@ internal fun LiveTvPlayerScreen(
                     LiveText(formatClock(now,settings.use24HourClock),size=13.sp,color=slate)
                 }
                 Spacer(Modifier.height(9.dp))
-                LazyColumn(Modifier.weight(1f),state=state,verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                LazyColumn(Modifier.dpadHoldScroll(state).weight(1f),state=state,verticalArrangement=Arrangement.spacedBy(3.dp)) {
                     items(zapList,key={it.key}){ch->
                         val events=programs[ch.key].orEmpty()
                         val event=events.atTime(now)
@@ -672,7 +673,8 @@ private fun TrackDialog(
         if (options.isEmpty() && !allowOff) {
             LiveText("No tracks available", color = slate)
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (allowOff) {
                 item {
                     LiveFocusRow(modifier = Modifier.fillMaxWidth().focusRequester(first), onClick = { onPick(null) }) { f ->

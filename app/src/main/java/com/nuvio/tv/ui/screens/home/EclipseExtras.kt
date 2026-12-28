@@ -38,7 +38,7 @@ internal fun EclipseExtras(rows: List<CatalogRow>) {
     var idle by remember { mutableStateOf(false) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val view = androidx.compose.ui.platform.LocalView.current
-    if (ambient && Look.read("idle") == 0 && !EclipseBrowse.open && !EclipseBrowse.quick && rows.isNotEmpty()) {
+    if (ambient && Look.read("idle") == 0 && !EclipseBrowse.quick && rows.isNotEmpty()) {
         LaunchedEffect(Unit) {
             EclipseBrowse.lastInput = android.os.SystemClock.elapsedRealtime()
             while (true) {

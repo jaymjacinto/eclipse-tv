@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -53,7 +54,8 @@ internal fun LibraryRail(
                 .then(if (content != FocusRequester.Default) Modifier.focusRequester(content) else Modifier),
                 Icons.Outlined.Menu, iconOnly = true, onClick = onToggle)
         }
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             items(modes, key = { "mode:$it" }) { tab ->
                 val (name, icon) = when (tab) {
                     LibraryViewMode.Saved -> R.string.library_source_saved to Icons.Outlined.BookmarkBorder

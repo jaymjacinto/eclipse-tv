@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -379,7 +380,7 @@ private fun SupportersTabContent(
 
                 LazyColumn(
                     state = supportersListState,
-                    modifier = Modifier
+                    modifier = Modifier.dpadHoldScroll(supportersListState)
                         .fillMaxSize()
                         .padding(14.dp)
                         .focusRestorer(firstRequester),
@@ -450,7 +451,7 @@ private fun SponsorsTabContent(
 
                 LazyColumn(
                     state = sponsorsListState,
-                    modifier = Modifier
+                    modifier = Modifier.dpadHoldScroll(sponsorsListState)
                         .fillMaxSize()
                         .padding(14.dp)
                         .focusRestorer(firstRequester),
@@ -521,7 +522,7 @@ private fun ContributorsTabContent(
 
                 LazyColumn(
                     state = contributorsListState,
-                    modifier = Modifier
+                    modifier = Modifier.dpadHoldScroll(contributorsListState)
                         .fillMaxSize()
                         .padding(14.dp)
                         .focusRestorer(firstRequester),

@@ -92,7 +92,7 @@ import androidx.media3.common.Tracks
 
 
 private const val MPV_AFR_SETTLE_DELAY_MS = 2_000L
-private const val AUDIO_DELAY_REFRESH_DEBOUNCE_MS = 120L
+
 private const val PLAYER_RELEASE_TIMEOUT_MS = 3000L
 private const val PLAYER_REBUILD_SETTLE_DELAY_MS = 120L
 private const val ADAPTIVE_QUALITY_INCREASE_MIN_DURATION_MS = 2_000
@@ -954,7 +954,10 @@ internal fun PlayerRuntimeController.initializePlayer(
                     applyCenterMixLevel(_uiState.value.centerMixLevelDb)
                     updateAudioControlAvailability()
                 },
-                onCuesShown = subtitleCueTracker::update
+                onCuesShown = { cues ->
+                    subtitleCueLifter.show(cues)
+                    subtitleCueTracker.update(cues)
+                }
             ).setExtensionRendererMode(effectiveDecoderPriority)
                 .setEnableDecoderFallback(true)
                 .setMediaCodecSelector(codecSelector)
@@ -1089,6 +1092,8 @@ internal fun PlayerRuntimeController.initializePlayer(
                     .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                     .build()
                 setAudioAttributes(audioAttributes, true)
+                // Full-speed Wi-Fi while something is playing.
+                setWakeMode(C.WAKE_MODE_NETWORK)
                 setPlaybackSpeed(_uiState.value.playbackSpeed)
                 if (applyPcmFallbackOnStartup) {
                     pendingAudioPcmFallbackRebuild = false
@@ -2641,15 +2646,6 @@ private fun createDolbyVisionFallbackCodecSelector(
         }
     }
     return MediaCodecSelector.DEFAULT
-}
-
-private fun describeExtensionRendererMode(mode: Int): String {
-    return when (mode) {
-        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF -> "off"
-        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON -> "on"
-        DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER -> "prefer"
-        else -> mode.toString()
-    }
 }
 
 private fun DefaultRenderersFactory.applyMapDv7ToHevcIfSupported(enabled: Boolean): DefaultRenderersFactory {

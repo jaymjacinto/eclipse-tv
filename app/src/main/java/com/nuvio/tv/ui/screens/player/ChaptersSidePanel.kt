@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,7 +104,7 @@ internal fun ChaptersSidePanel(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
                 contentPadding = PaddingValues(vertical = NuvioTheme.spacing.xs),
-                modifier = Modifier.fillMaxHeight()
+                modifier = Modifier.dpadHoldScroll(listState).fillMaxHeight()
             ) {
                 itemsIndexed(chapters, key = { _, chapter -> chapter.startMs }) { index, chapter ->
                     val endMs = chapters.getOrNull(index + 1)?.startMs ?: durationMs

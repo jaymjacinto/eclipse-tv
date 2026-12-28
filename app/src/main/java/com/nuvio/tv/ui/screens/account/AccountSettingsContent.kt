@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.account
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.contentTextDirection
@@ -74,8 +75,10 @@ fun AccountSettingsContent(
         return
     }
 
+    val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        state = holdState,
+        modifier = Modifier.dpadHoldScroll(holdState).fillMaxSize(),
         contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -141,7 +144,7 @@ private fun SignedInAccountSettingsContent(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
+            modifier = Modifier.dpadHoldScroll(listState)
                 .fillMaxWidth()
                 .weight(1f),
             contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xs),
@@ -222,23 +225,6 @@ private fun SyncOverviewCard(overview: SyncOverview) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SyncStatChip(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = NuvioTheme.colors.Secondary,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = label,
-            fontSize = 9.sp,
-            color = NuvioTheme.colors.TextTertiary
-        )
     }
 }
 

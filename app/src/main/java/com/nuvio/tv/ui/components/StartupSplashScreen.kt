@@ -34,10 +34,14 @@ fun StartupSplashScreen(
     backgroundCacheKey: String? = null,
     skipGradient: Boolean = false,
     brandWordmarkRes: Int? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    opening: StartupOpening? = null
 ) {
     val preferences = com.nuvio.tv.LocalStyle.current.prefs
     val animate = remember { preferences.getBoolean("introMotion", true) && preferences.getInt("view_speed", 2) != 0 }
+    val firstLight = remember { opening?.takeIf { it.running && animate } }
+    // Later in the same launch, or with the animation turned off, the simpler splash stands in.
+    if (firstLight == null) androidx.compose.runtime.LaunchedEffect(opening) { opening?.skip() }
     val orbit = remember { androidx.compose.animation.core.Animatable(if (animate) 0f else 1f) }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (animate) orbit.animateTo(1f,androidx.compose.animation.core.tween(if (preferences.getInt("view_speed", 2) == 1) 310 else 620))
@@ -54,6 +58,14 @@ fun StartupSplashScreen(
             } finally { tone?.release() }
         }
     }
+    if (firstLight != null) {
+        FirstLightOpening(
+            opening = firstLight,
+            description = stringResource(R.string.eclipse_launcher_title),
+            modifier = modifier
+        )
+        return
+    }
     val accent = com.nuvio.tv.Lagoon
     Box(modifier = modifier.fillMaxSize().background(Brush.radialGradient(
         listOf(lerp(NuvioPrimitives.neutral900,accent,.18f),NuvioPrimitives.neutral950)
@@ -65,6 +77,8 @@ fun StartupSplashScreen(
         ) {
             BrandWordmark(
                 modifier = Modifier.height(86.dp).graphicsLayer {
+                    // Fading in a buffer of its own would cut the glow off at the logo's edges.
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
                     val progress = orbit.value
                     alpha = .48f + .52f * progress
                     translationY = 9.dp.toPx() * (1f - progress)

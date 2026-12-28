@@ -1,3 +1,22 @@
+# Eclipse TV 1.3.1 (1203)
+
+This release brings the betas and the Sports Hub previews to both update channels. It keeps the `com.jaymjacinto.eclipse.tv` package. Sign it with the existing production certificate. Nothing is published automatically.
+
+The release build is optimized for the first time. `app/proguard-eclipse.pro` limits that to the interface code and the libraries that draw it. Everything an external plugin, saved data or a request can look up by name is kept as compiled, and nothing is renamed.
+
+```sh
+bash ./gradlew :app:assembleFullRelease -PeclipseUniversalOnly=true -PeclipseUnsigned=true
+```
+
+The build stops when `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID` or `MDBLIST_CLIENT_ID` is missing. Set `ECLIPSE_WORKER` too, or sign-in recovery and TMDB artwork are off. Give Gradle a 9 GB heap.
+
+## Before distribution
+
+- Install it over 1161 on a TV with the same certificate. Check profiles, colors, playlists, history, tracking accounts and the chosen app icon.
+- Open an external plugin and play from it. Connect Trakt, SIMKL and MDBList.
+- Push the matching source to `release/1.3.1-1203` before the update feeds change. The release notes in the app link to it.
+- Older versions report an unsupported backup for a profile that uses Graphite until they are updated.
+
 # Eclipse TV 1.3.1 Beta 5 (1161)
 
 This replacement starts from build 1159. It recreates the Discover and Library changes and the collection artwork fix using the published Beta 3 project, available implementation excerpts and the behavior of build 1160. The original build 1160 commit could not be recovered. This branch is for 1161 only.

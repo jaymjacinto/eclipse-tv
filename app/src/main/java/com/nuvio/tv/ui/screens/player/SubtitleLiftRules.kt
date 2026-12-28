@@ -101,3 +101,7 @@ internal fun effectiveSubtitleControlsClearancePx(
     if (!clearsTitle || progressBarClearancePx <= 0f) return fullClearancePx
     return minOf(fullClearancePx, progressBarClearancePx)
 }
+
+/** Subtitles that are images, by the names mpv uses for them. */
+internal fun isPictureSubtitleCodec(codec: String): Boolean =
+    "pgs" in codec || "dvd_sub" in codec || "dvb_sub" in codec || "vobsub" in codec || "xsub" in codec

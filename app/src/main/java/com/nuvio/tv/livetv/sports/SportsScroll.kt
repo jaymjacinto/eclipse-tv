@@ -9,33 +9,40 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.nuvio.tv.ui.components.NuvioScrollDefaults
 
-/** Move just enough to show the focused card and its outline. Do not chase an oversized card. */
-internal fun edgeScrollDistance(
-    offset: Float, size: Float, viewport: Float, leading: Float, trailing: Float
-): Float {
+/** Home's resting place for a row: its start stays [leading] from the viewport's edge. */
+internal fun pinnedScrollDistance(offset: Float, size: Float, viewport: Float, leading: Float): Float {
     if (viewport <= 0f || size <= 0f) return 0f
-    val room = (viewport - size).coerceAtLeast(0f)
-    val start = leading.coerceAtMost(room)
-    val end = viewport - size - trailing.coerceAtMost(room - start)
-    // A card that fills the viewport can stay anywhere between the two edges.
-    val distance = offset - offset.coerceIn(minOf(start, end), maxOf(start, end))
+    val distance = offset - leading.coerceAtMost((viewport - size).coerceAtLeast(0f))
     return if (kotlin.math.abs(distance) < 1f) 0f else distance
 }
 
+/**
+ * Sports lists move the way Home does: the focused card holds its place and the list glides
+ * under it, on Home's own spring. A held key can then never carry the highlight off screen.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun SportsEdgeScrolling(
-    leading: Dp = 6.dp, trailing: Dp = 6.dp, content: @Composable () -> Unit
-) {
+internal fun SportsPinnedScrolling(leading: Dp = 6.dp, content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    val spec = remember(density, leading, trailing) {
-        val start = with(density) { leading.roundToPx().toFloat() }
-        val end = with(density) { trailing.roundToPx().toFloat() }
+    val start = with(density) { leading.roundToPx().toFloat() }
+    val spec = remember(start) {
         object : BringIntoViewSpec {
+            @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+            override val scrollAnimationSpec = NuvioScrollDefaults.smoothScrollSpec.scrollAnimationSpec
             override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) =
-                edgeScrollDistance(offset, size, containerSize, start, end)
+                pinnedScrollDistance(offset, size, containerSize, start)
         }
     }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec,
+        LocalCardText provides (LocalCardText.current ?: rememberCardText()), content = content)
+}
+
+/** For a single column of rows: Home's glide and its 42% resting line. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun SportsGlideScrolling(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides NuvioScrollDefaults.smoothScrollSpec,
+        LocalCardText provides (LocalCardText.current ?: rememberCardText()), content = content)
 }

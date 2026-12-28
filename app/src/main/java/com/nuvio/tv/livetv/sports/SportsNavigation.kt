@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import com.nuvio.tv.ui.components.NuvioScrollDefaults
 import com.nuvio.tv.ui.util.LocalFastHorizontalNavigationEnabled
 import com.nuvio.tv.ui.util.scrollDpadFrames
 import kotlinx.coroutines.CoroutineScope
@@ -42,11 +43,17 @@ internal class SportsRepeatGate {
     }
 }
 
+/** How far a row is from where a single press would leave it: the top, or Home's 42% line. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun restingDistance(pinned: Boolean, offset: Float, size: Float, viewport: Float): Float =
+    if (pinned) offset else NuvioScrollDefaults.smoothScrollSpec.calculateScrollDistance(offset, size, viewport)
+
 /** A single held direction drives one drag. Only composed, playable rows register a landing. */
 @Stable
 internal class SportsNavigation(
     private val list: LazyListState,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val pinned: Boolean
 ) {
     private val targets = HashMap<Any, () -> Boolean>()
     private val gate = SportsRepeatGate()
@@ -67,25 +74,20 @@ internal class SportsNavigation(
         }
     }
 
-    // Prefer the furthest fully visible playable row in the direction of travel.
-    // In a small video layout only clipped rows may fit. Pick the most visible one.
+    // Land on the row nearest its resting place, ahead of it in the direction of travel, so the
+    // final glide carries on instead of reversing. At either end that is the outermost row.
     private fun land(sign: Int): Boolean {
         val info = list.layoutInfo
-        val rows = info.visibleItemsInfo
-        var best = 0
-        var candidate: (() -> Boolean)? = null
-        for (i in if (sign > 0) rows.indices.reversed() else rows.indices) {
-            val item = rows[i]
-            val request = targets[item.key] ?: continue
-            val pixels = minOf(item.offset + item.size, info.viewportEndOffset) -
-                maxOf(item.offset, info.viewportStartOffset)
-            if (pixels > 0 && pixels == item.size && request()) return true
-            if (pixels > best) {
-                best = pixels
-                candidate = request
-            }
+        val viewport = info.viewportEndOffset - info.viewportStartOffset
+        val atEnd = if (sign > 0) !list.canScrollForward else !list.canScrollBackward
+        val rows = info.visibleItemsInfo.filter {
+            targets.containsKey(it.key) && it.offset + it.size > info.viewportStartOffset && it.offset < info.viewportEndOffset
         }
-        return candidate?.invoke() == true
+        fun away(offset: Int, size: Int) = sign * restingDistance(
+            pinned, (offset - info.viewportStartOffset).toFloat(), size.toFloat(), viewport.toFloat())
+        val ordered = if (atEnd) (if (sign > 0) rows.asReversed() else rows)
+            else rows.sortedBy { away(it.offset, it.size).let { d -> if (d >= -1f) d else viewport - d } }
+        return ordered.any { targets[it.key]?.invoke() == true }
     }
 
     fun cancel() {
@@ -167,9 +169,9 @@ internal class SportsNavigation(
 }
 
 @Composable
-internal fun rememberSportsNavigation(list: LazyListState): SportsNavigation {
+internal fun rememberSportsNavigation(list: LazyListState, pinned: Boolean = false): SportsNavigation {
     val scope = rememberCoroutineScope()
-    val nav = remember(list) { SportsNavigation(list, scope) }
+    val nav = remember(list, pinned) { SportsNavigation(list, scope, pinned) }
     DisposableEffect(nav) { onDispose { nav.cancel() } }
     return nav
 }

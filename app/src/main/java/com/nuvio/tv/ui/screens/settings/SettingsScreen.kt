@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.screens.party.PartySettingsContent
 import com.nuvio.tv.ui.screens.party.PartyViewModel
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -553,6 +554,7 @@ private fun IntegrationSettingsContent(
                     val integrationHubState = rememberSettingsListState()
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
+                            modifier = Modifier.dpadHoldScroll(integrationHubState),
                             state = integrationHubState,
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {

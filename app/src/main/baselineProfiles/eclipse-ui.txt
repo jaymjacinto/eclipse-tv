@@ -1,0 +1,21 @@
+# Eclipse's own screens. The recorded profile was made on Home and Details, so Sports, Live TV,
+# Library, Search and Settings used to run uncompiled until Android learned them from use.
+HPLcom/nuvio/tv/*->**(**)**
+Lcom/nuvio/tv/*;
+HPLcom/nuvio/tv/livetv/**->**(**)**
+Lcom/nuvio/tv/livetv/**;
+HPLcom/nuvio/tv/live/**->**(**)**
+Lcom/nuvio/tv/live/**;
+HPLcom/nuvio/tv/ui/**->**(**)**
+Lcom/nuvio/tv/ui/**;
+# What those screens scroll and draw with.
+HPLandroidx/compose/foundation/**->**(**)**
+Landroidx/compose/foundation/**;
+HPLandroidx/compose/ui/focus/**->**(**)**
+Landroidx/compose/ui/focus/**;
+HPLandroidx/compose/ui/relocation/**->**(**)**
+Landroidx/compose/ui/relocation/**;
+HPLandroidx/tv/material3/**->**(**)**
+Landroidx/tv/material3/**;
+HPLdev/chrisbanes/haze/**->**(**)**
+Ldev/chrisbanes/haze/**;

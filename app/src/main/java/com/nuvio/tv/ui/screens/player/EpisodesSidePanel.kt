@@ -5,6 +5,7 @@
 
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -426,7 +427,7 @@ private fun EpisodeStreamsView(
                 state = streamListState,
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
                 contentPadding = PaddingValues(top = NuvioTheme.spacing.xs),
-                modifier = Modifier
+                modifier = Modifier.dpadHoldScroll(streamListState)
                     .fillMaxHeight()
                     .onFocusChanged { listHasFocus = it.hasFocus }
                     .onKeyEvent { event ->
@@ -614,7 +615,7 @@ private fun EpisodesListView(
                     state = episodesListState,
                     verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                     contentPadding = PaddingValues(top = NuvioTheme.spacing.xs),
-                    modifier = Modifier
+                    modifier = Modifier.dpadHoldScroll(episodesListState)
                         .fillMaxHeight()
                         .focusProperties { up = seasonTabFocusRequester }
                 ) {

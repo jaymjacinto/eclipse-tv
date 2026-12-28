@@ -92,7 +92,8 @@ internal class ParallelRangeDataSource(
             }
         }
 
-        private val activeInstances = java.util.concurrent.atomic.AtomicInteger(0)
+        /** Sources between open and close. A source is reused for many seeks, so each open counts again. */
+        private val openInstances = java.util.concurrent.atomic.AtomicInteger(0)
         private val globalBufferPool = ConcurrentHashMap<Long, ConcurrentLinkedDeque<PooledBuffer>>()
 
         private fun freeDirectBuffer(buffer: ByteBuffer) {
@@ -309,11 +310,11 @@ internal class ParallelRangeDataSource(
                 try { ds.close() } catch (_: Exception) {}
             }
             session.activeSources.clear()
-            val indices = session.futures.keys.toList()
-            for (index in indices) {
-                evictFuture(session, index, poolCap)
+            // A chunk that is being scheduled right now can still join the map. Clearing the map instead
+            // would lose track of its memory.
+            while (true) {
+                evictFuture(session, session.futures.keys.firstOrNull() ?: break, poolCap)
             }
-            session.futures.clear()
             session.lastTouch.clear()
             session.inFlight.clear()
         }
@@ -469,19 +470,16 @@ internal class ParallelRangeDataSource(
             }
         }
 
+        // A download that is just ending may still add to these pools. Empty them but keep them: memory
+        // added to a pool that had been dropped could never be freed.
         private fun clearGlobalPool() {
             globalBufferPool.values.forEach { pool ->
                 while (true) {
                     freeBuffer(pool.pollFirst() ?: break)
                 }
             }
-            globalBufferPool.clear()
             Log.d(TAG, "Cleared global buffer pool as all ParallelRangeDataSource instances are closed")
         }
-    }
-
-    init {
-        activeInstances.incrementAndGet()
     }
 
     // Readers lease the memory per copy; it is recycled once, after release and the last lease.
@@ -543,7 +541,7 @@ internal class ParallelRangeDataSource(
     private var totalFileLength: Long = C.LENGTH_UNSET.toLong()
     private var position: Long = 0
     private var bytesRemaining: Long = C.LENGTH_UNSET.toLong()
-    private val closed = AtomicBoolean(false)
+    private val closed = AtomicBoolean(true)
 
     private val effectivePrefetchDepth: Int =
         prefetchDepthChunks.coerceAtLeast(parallelConnections + 1)
@@ -576,7 +574,7 @@ internal class ParallelRangeDataSource(
     override fun open(dataSpec: DataSpec): Long {
         val isSubtitle = dataSpec.uri.getQueryParameter("nuvio_type") == "subtitle"
         if (isSubtitle) {
-            closed.set(false)
+            markOpen()
             resetLocalReadState()
 
             val cleanedUri = dataSpec.uri.buildUpon().clearQuery().let { builder ->
@@ -612,7 +610,7 @@ internal class ParallelRangeDataSource(
                        position == dataSpec.position &&
                        totalFileLength != C.LENGTH_UNSET.toLong()
 
-        closed.set(false)
+        markOpen()
 
         if (isReopen) {
             position = dataSpec.position
@@ -878,7 +876,7 @@ internal class ParallelRangeDataSource(
         if (currentChunkIndex != chunkIndex || currentChunk == null) {
             val activeSession = session ?: return C.RESULT_END_OF_INPUT
             ensureChunkScheduled(chunkIndex)
-            val future = activeSession.futures[chunkIndex] ?: return C.RESULT_END_OF_INPUT
+            val future = activeSession.futures[chunkIndex] ?: return missingChunk(chunkIndex)
             activeSession.noteRead(chunkIndex)
 
             if (!future.isDone) {
@@ -1168,6 +1166,15 @@ internal class ParallelRangeDataSource(
             }
             future
         }
+        // Another thread ended the session while this chunk was joining it. Nobody else will free it.
+        if (activeSession.abandoned.get()) evictFuture(activeSession, chunkIndex, 0)
+    }
+
+    /** The chunk was taken away between scheduling and reading. The loader retries an error, but would
+     *  take an end of input for the end of the movie. */
+    private fun missingChunk(chunkIndex: Long): Int {
+        if (closed.get()) return C.RESULT_END_OF_INPUT
+        throw IOException("Chunk $chunkIndex was released before it was read")
     }
 
     private fun downloadChunk(activeSession: ChunkSession, chunkIndex: Long, future: CompletableFuture<*>): DownloadedChunk {
@@ -1529,7 +1536,8 @@ internal class ParallelRangeDataSource(
     }
 
     private fun releaseBuffer(buffer: PooledBuffer) {
-        releaseSessionBuffer(buffer, chunkSize, maxPoolSize)
+        // Once the player has closed, nothing will reuse the memory. Give it back to the TV.
+        releaseSessionBuffer(buffer, chunkSize, if (openInstances.get() > 0) maxPoolSize else 0)
     }
 
     private fun resetLocalReadState() {
@@ -1539,6 +1547,10 @@ internal class ParallelRangeDataSource(
         bootstrapChunk = null
         bootstrapStartPosition = C.TIME_UNSET
         inFlightServeLogged = false
+    }
+
+    private fun markOpen() {
+        if (closed.compareAndSet(true, false)) openInstances.incrementAndGet()
     }
 
     override fun close() {
@@ -1553,8 +1565,7 @@ internal class ParallelRangeDataSource(
             resetLocalReadState()
             session = null
 
-            val active = activeInstances.decrementAndGet()
-            if (active <= 0) {
+            if (openInstances.decrementAndGet() <= 0) {
                 clearGlobalPool()
             }
         }
@@ -1643,7 +1654,7 @@ internal class ParallelRangeDataSource(
         if (currentChunkIndex != chunkIndex || currentChunk == null) {
             val activeSession = session ?: return C.RESULT_END_OF_INPUT
             ensureChunkScheduled(chunkIndex)
-            val future = activeSession.futures[chunkIndex] ?: return C.RESULT_END_OF_INPUT
+            val future = activeSession.futures[chunkIndex] ?: return missingChunk(chunkIndex)
             activeSession.noteRead(chunkIndex)
             try {
 

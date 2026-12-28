@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.animation.animateColorAsState
@@ -167,12 +168,14 @@ fun AvatarPickerGrid(
                 ).toInt()
             )
 
+            val holdState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
             LazyVerticalGrid(
+                state = holdState,
                 columns = GridCells.Adaptive(minSize = minCellWidth),
                 contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.sm, vertical = NuvioTheme.spacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.dpadHoldScroll(holdState).fillMaxWidth()
             ) {
                 itemsIndexed(filteredAvatars, key = { _, avatar -> avatar.id }) { index, avatar ->
                     AvatarGridItem(

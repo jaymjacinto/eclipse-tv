@@ -292,7 +292,7 @@ class EclipseCloud @Inject constructor(
         try {
             val (copy,plan,planBefore) = withTimeout(25000L) {
                 withContext(Dispatchers.IO) {
-                    val base = previous?.let {
+                    val saved = previous?.let {
                         try { decodeStyle(Json.parseToJsonElement(it).jsonObject) }
                         catch (_: Exception) {
                             if (action == SyncAction.MERGE) throw StyleConflict()
@@ -301,12 +301,14 @@ class EclipseCloud @Inject constructor(
                     }.orEmpty()
                     val remote = pull(style,PLATFORM)
                     val current = remote?.let { decodeStyle(it.settingsJson) }.orEmpty()
+                    val created = prefs.getBoolean("_created",false)
+                    val base = if (created) StyleRules.leftOver(saved,current) else saved
                     // An explicit review must see the same legacy candidates as the
                     // subsequent action. Never let an old backup replace a newer group.
                     val candidates = when {
                         action == null || review != null -> SyncPart.entries.toList()
                         action == SyncAction.UPLOAD -> emptyList()
-                        action == SyncAction.MERGE -> selected - imported
+                        action == SyncAction.MERGE -> if (created) emptyList() else selected - imported
                         else -> selected
                     }.filter { it !in current && it !in base }
                     val old = if (candidates.isNotEmpty()) pull(style,LEGACY_PLATFORM) else null
@@ -379,7 +381,7 @@ class EclipseCloud @Inject constructor(
                 val receipt = prefs.edit()
                 (accepted.keys - plan.baseline.keys).forEach { receipt.putBoolean("_imported_$it",true) }
                 if (copy.current != planBefore && copy.sender == style.tvCode) receipt.putString("_sent",copy.stamp!!)
-                receipt.putString("_baseline",baseline).putLong("_last",System.currentTimeMillis()).apply()
+                receipt.remove("_created").putString("_baseline",baseline).putLong("_last",System.currentTimeMillis()).apply()
             }
             style.verified = true
             style.message = syncSummary(action,selected,accepted,local,planBefore)

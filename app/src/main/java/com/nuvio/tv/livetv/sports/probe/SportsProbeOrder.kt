@@ -23,10 +23,6 @@ internal fun probeHealthRank(result: SportsProbeResult?): Int = when (result?.st
     else -> 1
 }
 
-internal fun selectCheckedFeed(
-    feeds: List<com.nuvio.tv.livetv.model.LiveChannel>, checks: Map<String, SportsProbeResult>
-) = feeds.minByOrNull { probeHealthRank(checks[it.key]) }
-
 /** Health takes priority. Compare like-status rows by quality when Best Channel First is on. */
 internal fun sportsProbeChannelRows(
     groups: List<List<ChannelMatch>>,

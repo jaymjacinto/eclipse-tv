@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -480,7 +481,7 @@ private fun TabbedGridContent(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Adaptive(minSize = if (globalLandscape) posterCardStyle.height else posterCardStyle.width),
-                modifier = Modifier
+                modifier = Modifier.dpadHoldScroll(gridState)
                     .fillMaxSize()
                     .onFocusChanged { gridHasFocus = it.hasFocus }
                     .focusRestorer {

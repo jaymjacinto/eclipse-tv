@@ -76,6 +76,34 @@ class LocalReplay29Test {
         check(closes.get() == 1)
     }
 
+    @Test fun aLongTimeInTheBackgroundMakesTheFeedOld() {
+        val raw = ByteArrayDataSource(ByteArray(10_000))
+        val upstream = object : DataSource by raw {
+            override fun open(dataSpec: DataSpec): Long {
+                raw.open(dataSpec)
+                return C.LENGTH_UNSET.toLong()
+            }
+        }
+        val source = SessionReplay(upstream) { File(checkNotNull(System.getProperty("java.io.tmpdir"))) }
+        try {
+            source.open(DataSpec(android.net.Uri.parse("https://example.invalid/live.ts")))
+            check(source.read(ByteArray(512),0,512) == 512)
+            source.start()
+            val cache = checkNotNull(source.cache)
+            source.background(true)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+            source.background(false)
+            check(!cache.stale) { "A quick look at the home screen keeps the connection" }
+            source.background(true)
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(5))
+            check(!cache.stale)
+            source.background(false)
+            check(cache.stale) { "Going live needs a new connection" }
+        } finally {
+            source.release()
+        }
+    }
+
     private fun exercise(disk: Boolean) {
         val bytes = File(checkNotNull(System.getProperty("eclipse.ts"))).readBytes()
         val opens = AtomicInteger()

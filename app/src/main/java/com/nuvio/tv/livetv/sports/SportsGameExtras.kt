@@ -3,17 +3,12 @@ package com.nuvio.tv.livetv.sports
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -154,37 +148,6 @@ internal fun gameExtrasTabs(
 
 private fun teamColor(side: Side?, fallback: Color): Color =
     side?.team?.takeIf { it.color != null || it.altColor != null }?.let { bandColor(teamColor(it)) }?.takeIf { it.alpha > 0f } ?: fallback
-
-/** A panel's frame, filling the space it's given (and leaving it out when that's too small to read). */
-@Composable
-internal fun RowScope.ExtrasBox(panel: ExtrasPanel, weight: Float = 1f) {
-    BoxWithConstraints(Modifier.weight(weight).fillMaxHeight()) {
-        if (maxHeight < 96.dp) return@BoxWithConstraints
-        // A panel that opens more (the Table panel: the whole table) can be highlighted.
-        var focused by remember { mutableStateOf(false) }
-        val click = panel.onClick
-        Column(
-            Modifier.fillMaxSize()
-                .sportsFrame(focused, accent = NuvioTheme.colors.Secondary)
-                .then(
-                    if (click == null) Modifier
-                    else Modifier
-                        .onFocusChanged { focused = it.isFocused }
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = click)
-                )
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-        ) { panel.content() }
-    }
-}
-
-/** Panels side by side in [modifier]'s space. */
-@Composable
-internal fun ExtrasRow(panels: List<ExtrasPanel>, modifier: Modifier) {
-    if (panels.isEmpty()) return
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        panels.forEach { ExtrasBox(it) }
-    }
-}
 
 @Composable
 private fun PanelTitle(text: String) {

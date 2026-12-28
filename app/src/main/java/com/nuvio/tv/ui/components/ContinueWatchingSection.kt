@@ -79,7 +79,6 @@ import coil3.request.ImageRequest
 import coil3.request.transformations
 import coil3.request.crossfade
 import kotlin.math.roundToInt
-import java.util.concurrent.TimeUnit
 import com.nuvio.tv.ui.util.recompositionHighlighter
 import com.nuvio.tv.ui.util.localizeEpisodeTitle
 import com.nuvio.tv.ui.util.rememberLongPressKeyTracker
@@ -1163,21 +1162,4 @@ private fun isSelectKey(keyCode: Int): Boolean {
 
 private fun firstNonBlank(vararg candidates: String?): String? {
     return candidates.firstOrNull { !it.isNullOrBlank() }?.trim()
-}
-
-internal fun formatRemainingTime(
-    remainingMs: Long,
-    strHoursMinLeft: String,
-    strMinLeft: String,
-    strAlmostDone: String
-): String {
-    val totalMinutes = TimeUnit.MILLISECONDS.toMinutes(remainingMs)
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-
-    return when {
-        hours > 0 -> strHoursMinLeft.format(hours, minutes)
-        minutes > 0 -> strMinLeft.format(minutes)
-        else -> strAlmostDone
-    }
 }

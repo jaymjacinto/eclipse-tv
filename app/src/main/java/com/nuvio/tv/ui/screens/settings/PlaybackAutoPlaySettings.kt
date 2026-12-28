@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.view.KeyEvent
@@ -610,8 +611,10 @@ private fun StreamAutoPlayProviderSelectionDialog(
                     color = NuvioTheme.colors.TextSecondary
                 )
             } else {
+                val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 300.dp),
+                    state = holdState,
+                    modifier = Modifier.dpadHoldScroll(holdState).heightIn(max = 300.dp),
                     verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.sm),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = NuvioTheme.spacing.xs)
                 ) {

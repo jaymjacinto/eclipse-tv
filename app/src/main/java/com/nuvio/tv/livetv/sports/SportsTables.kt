@@ -3,6 +3,7 @@
 
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -416,7 +417,7 @@ private fun TableView(
             if (showForm) LiveText(stringResource(R.string.iptv_sports_last_5), color = SportsLook.Dim, size = 9.sp, weight = FontWeight.Black, align = TextAlign.End, modifier = Modifier.width(FORM_W + 8.dp))
         }
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f).keepFocusWhileHeld(horizontal = false),
+            Modifier.dpadHoldScroll(listState).fillMaxWidth().weight(1f).keepFocusWhileHeld(horizontal = false),
             state = listState,
             contentPadding = PaddingValues(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -932,7 +933,8 @@ private fun resultOf(us: Side?, them: Side?): Char? {
 private fun PlayerList(roster: Roster, first: FocusRequester, onPick: (Player) -> Unit) {
     val groups = remember(roster) { SportsPlayers.grouped(roster.players) }
     val firstId = remember(roster) { groups.firstOrNull()?.second?.firstOrNull()?.let { it.id + it.name } }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).fillMaxWidth().heightIn(max = 380.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         groups.forEach { (pos, list) ->
             // The group key is the position as written in the data; only "Others" is our own
             // fallback word, so only it gets translated (the key itself stays English).
@@ -988,7 +990,7 @@ internal fun PlayerProfile(p: Player, team: TeamInfo, photo: String? = p.smallPh
 private fun AllGames(team: TeamInfo, games: List<SportsEvent>, hide: Boolean, now: Long, use24h: Boolean, first: FocusRequester, onOpen: (SportsEvent) -> Unit) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (games.indexOfFirst { it.state != GameState.POST }.takeIf { it >= 0 } ?: games.size) .minus(2).coerceAtLeast(0))
     val firstAhead = games.indexOfFirst { it.state != GameState.POST }.takeIf { it >= 0 } ?: (games.size - 1)
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp).keepFocusWhileHeld(horizontal = false), state = state, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    LazyColumn(Modifier.dpadHoldScroll(state).fillMaxWidth().heightIn(max = 380.dp).keepFocusWhileHeld(horizontal = false), state = state, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         items(games.size, key = { games[it].id }) { i ->
             val ev = games[i]
             var focused by remember { mutableStateOf(false) }

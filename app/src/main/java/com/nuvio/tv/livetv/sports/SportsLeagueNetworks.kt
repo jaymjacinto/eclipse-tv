@@ -1,6 +1,7 @@
 // Eclipse TV Sports port, 2026-12-24. See SPORTS-HUB.md for attribution and modifications.
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -238,8 +239,10 @@ internal fun LeagueNetworksPage(
     }
 
     val list: @Composable (Modifier) -> Unit = { m ->
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(
-            m.fillMaxWidth().keepFocusWhileHeld(horizontal = false),
+            state = holdState,
+            modifier = m.dpadHoldScroll(holdState).fillMaxWidth().keepFocusWhileHeld(horizontal = false),
             verticalArrangement = Arrangement.spacedBy(SportsSpace.Card)
         ) {
             val bySport = tiles.groupBy { it.network.sport }
@@ -397,7 +400,8 @@ private fun NetworkMenu(
                 LiveText(stringResource(R.string.iptv_sports_network_ok_uses_copy), color = SportsLook.Dim, size = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 val list = listOf(lead) + tile.others
-                LazyColumn(Modifier.heightIn(max = 330.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+                LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).heightIn(max = 330.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(list, key = { _, ch -> ch.key }) { i, ch ->
                         ChannelLine(
                             channel = ch,

@@ -28,8 +28,8 @@ private fun digestStyleId(raw: String): String {
 
 internal object StyleRules {
     val limits = mapOf("collection_scale" to 2, "collection_banner" to 2, "art_style" to 4, "art_banner" to 5, "art_poster" to 5,
-        "nav_style" to 3, "nav_opacity" to 100, "accent" to 4, "gradient_profiles" to 8, "gradient_collections" to 8,
-        "gradient_profiles_tint" to 6, "gradient_collections_tint" to 6,
+        "nav_style" to 3, "nav_opacity" to 100, "accent" to 5, "gradient_profiles" to 8, "gradient_collections" to 8,
+        "gradient_profiles_tint" to 7, "gradient_collections_tint" to 7,
         "view_palette" to 1, "view_idle" to 3, "view_veil" to 3, "view_hide" to 1,
         "view_speed" to 2, "view_shade" to 3, "view_corners" to 3, "view_sort" to 1)
     val flags = setOf("ambient","introMotion","introChime","cinema")
@@ -69,6 +69,14 @@ internal object StyleRules {
     fun needsLegacy(selected: List<SyncPart>, base: Map<SyncPart,StyleValues>,
                     current: Map<SyncPart,StyleValues>, action: SyncAction) =
         action != SyncAction.UPLOAD && selected.any { it !in current && it !in base }
+
+    /**
+     * A new profile can take a deleted one's id. A cloud group that still equals the deleted profile's
+     * baseline is its leftover, so the new profile's values replace it. Any other baseline is dropped:
+     * then the cloud copy was made for the new profile, or there is none yet.
+     */
+    fun leftOver(base: Map<SyncPart,StyleValues>, current: Map<SyncPart,StyleValues>) =
+        base.filter { (group,values) -> current[group] == values }
 
     fun plan(selected: List<SyncPart>, base: Map<SyncPart,StyleValues>, local: StyleValues,
              current: Map<SyncPart,StyleValues>, legacy: Map<SyncPart,StyleValues>,

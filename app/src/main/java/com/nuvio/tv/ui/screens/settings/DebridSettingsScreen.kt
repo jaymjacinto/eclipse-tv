@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import android.content.Context
@@ -139,7 +140,7 @@ fun DebridSettingsContent(
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = state,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.dpadHoldScroll(state).fillMaxSize(),
                         contentPadding = PaddingValues(bottom = NuvioTheme.spacing.sm),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {

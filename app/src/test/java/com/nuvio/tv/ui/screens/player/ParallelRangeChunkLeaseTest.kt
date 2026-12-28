@@ -302,6 +302,41 @@ class ParallelRangeChunkLeaseTest {
         assertEquals(0, memory.badFrees.get())
     }
 
+    @Test
+    fun `memory given back while the player closes is still freed`() {
+        val rounds = 20_000
+        val clear = ParallelRangeDataSource.Companion.javaClass.declaredMethods
+            .single { it.name == "clearGlobalPool" }.apply { isAccessible = true }
+        val done = AtomicBoolean(false)
+        val closing = Thread { while (!done.get()) clear.invoke(ParallelRangeDataSource.Companion) }.apply { start() }
+        try {
+            repeat(rounds) { releaseSessionBuffer(pooledBuffer(memory.allocate(16)), 4) }
+        } finally {
+            done.set(true)
+            closing.join(5_000)
+        }
+        drainPool()
+        assertEquals(rounds, memory.freed.get())
+        assertEquals(0, memory.badFrees.get())
+    }
+
+    @Test
+    fun `a source that is reopened for a seek counts as open until it closes`() {
+        serve()
+        val open = ParallelRangeDataSource::class.java.getDeclaredField("openInstances").apply { isAccessible = true }
+            .get(null) as AtomicInteger
+        val before = open.get()
+        val reader = Reader(source())
+        repeat(3) { seek ->
+            reader.position = seek * 4 * CHUNK
+            reader.readTo(reader.position + 1_000)
+            assertEquals(before + 1, open.get())
+            reader.close()
+            assertEquals(before, open.get())
+        }
+        assertAllMemoryReturned()
+    }
+
     private fun sessionTornDownUnderReader(viaByteBuffer: Boolean) {
         serve()
         val reader = Reader(source(), viaByteBuffer)

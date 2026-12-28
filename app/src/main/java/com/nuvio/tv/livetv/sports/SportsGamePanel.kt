@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +52,6 @@ import androidx.compose.ui.unit.sp
 import com.nuvio.tv.R
 import com.nuvio.tv.livetv.ui.LiveText
 import com.nuvio.tv.ui.theme.NuvioTheme
-import kotlinx.coroutines.delay
 @Composable
 internal fun EventsView(moments: List<GameMoment>, incidents: List<MatchIncident>, plays: List<ScoringPlay>, home: TeamInfo?, away: TeamInfo?, sport: Sport?) {
     if (moments.isNotEmpty()) {
@@ -70,30 +68,6 @@ internal fun EventsView(moments: List<GameMoment>, incidents: List<MatchIncident
     // Other sports: the scoring plays (touchdowns, goals, runs…), newest first.
     EventsHeading(stringResource(R.string.iptv_sports_scoring_newest_first))
     plays.asReversed().forEach { p -> PlayRow(p, sport) }
-}
-
-/**
- * The game panel's Events tab as list rows, newest first, the same as [EventsView]. Each row is
- * keyed by its place counted from the oldest, so a refresh that adds new plays only builds those.
- */
-private fun LazyListScope.eventRows(moments: List<GameMoment>, incidents: List<MatchIncident>, plays: List<ScoringPlay>, home: TeamInfo?, away: TeamInfo?, sport: Sport?) {
-    if (moments.isNotEmpty()) {
-        val rows = withExtraMoments(moments, incidents, home?.id)
-        item(key = "ev:head") { EventsHeading(stringResource(R.string.iptv_sports_newest_first)) }
-        items(rows.size, key = { "ev:m" + (rows.size - 1 - it) }) { i ->
-            val m = rows[rows.size - 1 - i]
-            MomentRow(m, if (m.home == true) home else if (m.home == false) away else null)
-        }
-        return
-    }
-    if (incidents.isNotEmpty()) {
-        val rows = incidents.takeLast(MAX_EVENT_ROWS)
-        item(key = "ev:head") { EventsHeading(stringResource(R.string.iptv_sports_newest_first)) }
-        items(rows.size, key = { "ev:i" + (incidents.size - 1 - it) }) { i -> rows[rows.size - 1 - i].let { IncidentRow(it, teamOf(it, home, away), sport) } }
-        return
-    }
-    item(key = "ev:head") { EventsHeading(stringResource(R.string.iptv_sports_scoring_newest_first)) }
-    items(plays.size, key = { "ev:p" + (plays.size - 1 - it) }) { i -> PlayRow(plays[plays.size - 1 - i], sport) }
 }
 
 private fun teamOf(i: MatchIncident, home: TeamInfo?, away: TeamInfo?): TeamInfo? =
@@ -121,15 +95,6 @@ private fun PlayRow(p: ScoringPlay, sport: Sport?) {
             LiveText(sport.scoreText(p.awayScore, p.homeScore), color = Color.White, size = 12.sp, weight = FontWeight.Black)
         }
     }
-}
-
-/** A tab held back by Score Delay: its details show once they're as old as the delay. */
-@Composable
-private fun CatchingUp() {
-    LiveText(
-        stringResource(R.string.iptv_sports_catching_up_delay),
-        color = SportsLook.Dim, size = 13.sp, modifier = Modifier.padding(6.dp)
-    )
 }
 
 @Composable

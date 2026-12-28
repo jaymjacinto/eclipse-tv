@@ -34,10 +34,10 @@ internal fun settingsScrollDistance(offset: Float, size: Float, viewport: Float)
 
 @OptIn(ExperimentalFoundationApi::class)
 internal object SettingsScroll : BringIntoViewSpec {
-    // The installed Compose Foundation uses this spring to track the
-    // latest focus bounds. No queue of separate animateScrollToItem jobs.
+    // Home's spring. The installed Compose Foundation uses it to track the latest focus
+    // bounds. No queue of separate animateScrollToItem jobs.
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override val scrollAnimationSpec = spring<Float>(dampingRatio = 1f, stiffness = 920f, visibilityThreshold = .5f)
+    override val scrollAnimationSpec = spring<Float>(dampingRatio = .95f, stiffness = 150f, visibilityThreshold = .5f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) =
         settingsScrollDistance(offset, size, containerSize)
 }

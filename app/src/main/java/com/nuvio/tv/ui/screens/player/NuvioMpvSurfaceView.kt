@@ -453,7 +453,14 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             // In background-box mode, sub-shadow-offset controls the box padding/margin
             val shadowOffset = if (backgroundAlpha > 0) 5.0 else 0.0
 
-            mpv.setPropertyDouble("sub-scale", scale)
+            // mpv leaves images and ASS dialogue where the file puts them. While the controls are open,
+            // let it move them too. ASS signs with their own position still stay.
+            val lifted = subtitleLiftFraction > 0.0
+            val pictures = lifted && isPictureSubtitleSelectedNow()
+            val placedByFile = pictures || (lifted && isAssOrSsaSubtitleSelectedNow())
+            mpv.setPropertyString("sub-ass-override", if (placedByFile) "yes" else "no")
+            // The text size setting has never applied to images. Keep it that way while they are moved.
+            mpv.setPropertyDouble("sub-scale", if (pictures) 1.0 else scale)
             mpv.setPropertyBoolean("sub-bold", style.bold)
             mpv.setPropertyDouble("sub-outline-size", outlineSize)
             val liftedSubPos = if (subtitleLiftFraction > 0.0) {
@@ -513,10 +520,16 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
 
     private fun subtitleScale(style: SubtitleStyleSettings): Double = (style.size / 100.0).coerceIn(0.5, 3.0)
 
-    private fun isAssOrSsaSubtitleSelectedNow(): Boolean {
-        if (!initialized) return false
-        val trackCount = mpv.getPropertyInt("track-list/count") ?: return false
-        if (trackCount <= 0) return false
+    private fun isAssOrSsaSubtitleSelectedNow(): Boolean =
+        selectedSubtitleCodecNow()?.let { it.contains("ass") || it.contains("ssa") } == true
+
+    private fun isPictureSubtitleSelectedNow(): Boolean =
+        selectedSubtitleCodecNow()?.let(::isPictureSubtitleCodec) == true
+
+    private fun selectedSubtitleCodecNow(): String? {
+        if (!initialized) return null
+        val trackCount = mpv.getPropertyInt("track-list/count") ?: return null
+        if (trackCount <= 0) return null
 
         val selectedSubtitleId = mpv.getPropertyString("sid")?.toIntOrNull()
             ?: mpv.getPropertyInt("current-tracks/sub/id")
@@ -530,13 +543,9 @@ class NuvioMpvSurfaceView @JvmOverloads constructor(
             val isSelected = isSelectedByFlag || (selectedSubtitleId != null && trackId == selectedSubtitleId)
             if (!isSelected) continue
 
-            val codec = mpv.getPropertyString("track-list/$i/codec")
-                ?.trim()
-                ?.lowercase(Locale.US)
-                ?: return false
-            return codec.contains("ass") || codec.contains("ssa")
+            return mpv.getPropertyString("track-list/$i/codec")?.trim()?.lowercase(Locale.US)
         }
-        return false
+        return null
     }
 
     fun selectAudioTrackById(trackId: Int): Boolean {

@@ -109,10 +109,11 @@ val trackerIds = listOf("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "MDBLIST_CLIENT_ID
 }
 val missingTrackers = trackerIds.filterValues { it.isBlank() }.keys.joinToString()
 val uiPreview = providers.gradleProperty("eclipseUiPreview").orNull == "true"
-// Use the existing test installation's Android sandbox for a data-preserving update.
+// Slot 31 starts a separate installation with its own preview signing key. Keep this slot and
+// that key for later previews, so they update in place. Slot 23 holds Previews 26 to 30.
 // A developer can target an older test build only with its matching signing key.
-val previewSlot = providers.gradleProperty("eclipsePreviewSlot").orNull ?: "23"
-require(!uiPreview || previewSlot in (20..24).map { it.toString() }) { "Unknown preview installation" }
+val previewSlot = providers.gradleProperty("eclipsePreviewSlot").orNull ?: "31"
+require(!uiPreview || previewSlot in ((20..24) + 31).map { it.toString() }) { "Unknown preview installation" }
 val previewId = "tv.eclipse.preview.sportshub.test$previewSlot"
 val allowIncompletePreview = uiPreview && providers.gradleProperty("eclipseOfflinePreview").orNull == "true"
 // Only the public origin belongs in the app. The TMDB credential stays on the Worker.
@@ -169,12 +170,17 @@ android {
 
     defaultConfig {
         applicationId = if (uiPreview) previewId else "com.jaymjacinto.eclipse.tv"
-        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 30 Test" else "Eclipse TV"
+        manifestPlaceholders["eclipseTitle"] = if (uiPreview) "Eclipse Sports Hub 31 Test" else "Eclipse TV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = if (uiPreview) 1194 else 1161
-        versionName = if (uiPreview) "1.3.1-sportshub.30" else "1.3.1-beta.5"
+        versionCode = 1203
+        versionName = if (uiPreview) "1.3.1-sportshub.31" else "1.3.1"
+        // TVs run ARM code. Leaving the desktop versions out of a preview takes about 55 MB off the
+        // download. -PeclipseAllAbis=true puts them back for an emulator.
+        if (uiPreview && providers.gradleProperty("eclipseAllAbis").orNull != "true") {
+            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        }
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -289,12 +295,14 @@ android {
             buildConfigField("String", "SPONSOR_NAMES", buildConfigString(sponsorNames))
         }
         release {
-            // Match RC3 code and resource retention for external plugins.
-            isMinifyEnabled = false
+            // Optimize only the interface code (proguard-eclipse.pro), and keep everything an external
+            // plugin can reach. Unit tests run the plain classes, so they skip the slow optimizing step.
+            isMinifyEnabled = gradle.startParameter.taskNames.none { it.contains("UnitTest") }
             isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
+                "proguard-eclipse.pro"
             )
             signingConfig = when {
                 providers.gradleProperty("eclipseUnsigned").orNull == "true" -> null
@@ -450,6 +458,12 @@ configurations.all {
     exclude(group = "androidx.media3", module = "media3-datasource-okhttp")
     exclude(group = "androidx.media3", module = "media3-exoplayer-hls")
     exclude(group = "androidx.media3", module = "media3-extractor")
+}
+
+// jackson-databind 2.17.0 was published with Byte Buddy, a desktop test tool, as a dependency by
+// mistake. Nothing uses it on a TV. The unit tests get their own copy from MockK.
+configurations.configureEach {
+    if (name.endsWith("Classpath") && !name.contains("Test")) exclude(group = "net.bytebuddy")
 }
 
 baselineProfile {

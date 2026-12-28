@@ -50,6 +50,15 @@ class StartupLoadingPolicyTest {
     }
 
     @Test
+    fun `opening finishes over waiting screens but never delays a title opened directly`() {
+        listOf(StartupDestination.Loading, StartupDestination.ProfileSelection, StartupDestination.Setup, StartupDestination.Home)
+            .forEach { assertTrue(holdsStartupOpening(enabled = true, running = true, destination = it)) }
+        assertFalse(holdsStartupOpening(enabled = true, running = true, destination = StartupDestination.Content))
+        assertFalse(holdsStartupOpening(enabled = true, running = false, destination = StartupDestination.ProfileSelection))
+        assertFalse(holdsStartupOpening(enabled = false, running = true, destination = StartupDestination.ProfileSelection))
+    }
+
+    @Test
     fun `disabled splash leaves home responsible for its spinner`() {
         StartupDestination.entries.forEach { destination ->
             assertFalse(shouldShowStartupSplash(false, false, destination))

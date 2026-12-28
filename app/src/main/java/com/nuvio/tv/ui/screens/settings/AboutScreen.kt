@@ -172,6 +172,8 @@ fun AboutSettingsContent(
                                 }
                             )
 
+                            com.nuvio.tv.updater.ui.SpeedSetupRow()
+
                             val reading = remember { mutableStateOf(false) }
                             SettingsActionRow(
                                 title = "What’s new in Eclipse 1.3",

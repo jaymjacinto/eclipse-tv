@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.stream
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.eclipseGlass
 import android.content.Intent
 import android.net.Uri
@@ -1225,7 +1226,7 @@ private fun StreamsList(
 
     LazyColumn(
         state = streamListState,
-        modifier = Modifier
+        modifier = Modifier.dpadHoldScroll(streamListState)
             .fillMaxSize()
             .onFocusChanged { onFocusChanged(it.hasFocus) }
             .onKeyEvent { event ->

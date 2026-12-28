@@ -16,15 +16,20 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLivePlaybackSpeedControl
 import okhttp3.OkHttpClient
+import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.core.network.PlaybackSocketFactory
 import com.nuvio.tv.ui.screens.player.PlayerMediaSourceFactory
 import java.util.concurrent.TimeUnit
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.upstream.DefaultAllocator
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.nuvio.tv.ui.screens.player.PlayerLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.cancel
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -105,6 +110,9 @@ class LiveTvPlaybackController @Inject constructor(
     private var played=false
     private var addonActive=false
     @Volatile private var segmentedAddon=false
+    // Direct channels only. HLS pieces already arrive ahead of time.
+    @Volatile private var startUs=0L
+    private var cushionHost:String?=null
     private var previousBitrateLimit:Int?=null
     private var suppressStepDownUntil=0L
     private var activeUrl:String?=null
@@ -113,7 +121,22 @@ class LiveTvPlaybackController @Inject constructor(
     // Reuse HLS segment connections. No guide downloads or poster requests share this pool.
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS).readTimeout(14,TimeUnit.SECONDS)
-            .followSslRedirects(false).retryOnConnectionFailure(true).build()
+            .followSslRedirects(false).retryOnConnectionFailure(true)
+            // The same connection settings as movies: a working IPv4 route first, and room for fast bursts.
+            .dns(IPv4FirstDns()).socketFactory(PlaybackSocketFactory).build()
+    }
+
+    /** Lets another thread end this channel's connection without waiting for a timeout. */
+    private class Line(private val client: okhttp3.Call.Factory) : okhttp3.Call.Factory {
+        @Volatile private var call: okhttp3.Call? = null
+        override fun newCall(request: okhttp3.Request) = client.newCall(request).also { call = it }
+        fun hangUp() { call?.cancel() }
+    }
+
+    /** A feed that couldn't be brought back needs a new source. Trying the old one again only shows a spinner. */
+    private class FeedPolicy(private val other: LoadErrorHandlingPolicy) : LoadErrorHandlingPolicy by other {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo) =
+            if (info.exception is FeedLost) C.TIME_UNSET else other.getRetryDelayMsFor(info)
     }
 
     private val addonHttp by lazy { addonTransport(http) }
@@ -252,6 +275,7 @@ class LiveTvPlaybackController @Inject constructor(
         reconnectJob?.cancel()
         _player?.stop()
         _player?.clearMediaItems()
+        if(!tileMode)LivePriority.needed=false
         localReplay = null
         currentChannel = null
         replayStartMs = null
@@ -317,9 +341,13 @@ class LiveTvPlaybackController @Inject constructor(
     internal fun goLive() {
         val p = _player ?: return
         val replay = localReplay
+        if (replay?.stale == true || replay?.oneWay == true) return retry()
         if (replay?.active == true) {
             val edge = replay.windowMs()?.last ?: return p.play()
-            if (edge > p.currentPosition) p.seekTo(edge)
+            if (edge > p.currentPosition) {
+                suppressStepDownUntil = android.os.SystemClock.elapsedRealtime() + 5_000L
+                p.seekTo(edge)
+            }
         } else p.seekToDefaultPosition()
         p.play()
     }
@@ -328,6 +356,7 @@ class LiveTvPlaybackController @Inject constructor(
         if (_state.value.catchupTitle != null) return true
         val p = _player ?: return false
         localReplay?.takeIf { it.active }?.let {
+            if (it.stale) return true
             return !p.playWhenReady || (it.windowMs()?.last ?: 0) > p.currentPosition + 1_000
         }
         return p.isCurrentMediaItemLive && (!p.playWhenReady || p.currentLiveOffset > 15_000 ||
@@ -440,13 +469,16 @@ class LiveTvPlaybackController @Inject constructor(
         ) {
             override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean =
                 AddonPlaybackPolicy.fastStart(segmentedAddon, parameters.rebuffering,
-                    parameters.bufferedDurationUs) || super.shouldStartPlayback(parameters)
+                    parameters.bufferedDurationUs) || super.shouldStartPlayback(parameters) &&
+                    (parameters.rebuffering || parameters.bufferedDurationUs >= startUs)
         }
         return ExoPlayer.Builder(context, renderers)
             .setLoadControl(loadControl)
             .setLivePlaybackSpeedControl(DefaultLivePlaybackSpeedControl.Builder()
                 .setTargetLiveOffsetIncrementOnRebufferMs(2000)
                 .setFallbackMaxPlaybackSpeed(1.015f).build())
+            // Keep Wi-Fi from dozing between bursts, and only while something plays.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
             .apply {
                 if(tileMode) {
@@ -500,7 +532,12 @@ class LiveTvPlaybackController @Inject constructor(
                 reconnectAttempt = if (playbackState == Player.STATE_READY) 0 else _state.value.reconnectAttempt
             )
             stallJob?.cancel()
-            if(playbackState==Player.STATE_BUFFERING) armTimeout()
+            if(!tileMode)LivePriority.needed=playbackState==Player.STATE_BUFFERING && _player?.playWhenReady==true
+            if(playbackState==Player.STATE_BUFFERING) {
+                if(played && !background && _player?.playWhenReady==true &&
+                    android.os.SystemClock.elapsedRealtime()>=suppressStepDownUntil)LiveCushion.ranDry(cushionHost)
+                armTimeout()
+            }
             if (playbackState == Player.STATE_ENDED && _state.value.catchupTitle == null) {
                 // A live stream should never end; treat it as a dropped connection.
                 scheduleReconnect("Stream ended")
@@ -522,6 +559,8 @@ class LiveTvPlaybackController @Inject constructor(
                     activeUrl?.let { tried.add(it) }
                     addonRequest?.let { tried.add(it.url) }
                     restoreBitrate()
+                    delay(255_000)
+                    LiveCushion.steady(cushionHost)
                 }
             }
         }
@@ -658,7 +697,7 @@ class LiveTvPlaybackController @Inject constructor(
         }
     }
 
-    private fun buildMediaSource(url:String,headers:Map<String,String>,isLive:Boolean):androidx.media3.exoplayer.source.MediaSource {
+    private fun buildMediaSource(url:String,headers:Map<String,String>,isLive:Boolean):MediaSource {
         activeHeaders=headers
         val channel=currentChannel
         val addon=isLive && (addonRequest!=null || channel?.tvgId?.startsWith("addon-")==true)
@@ -669,15 +708,20 @@ class LiveTvPlaybackController @Inject constructor(
         segmentedAddon = addon && (forceHls == true || url.substringBefore('?').endsWith(".mpd",true))
         val item = buildMediaItem(url,isLive,forceHls,segmentedAddon)
         val config = checkNotNull(item.localConfiguration)
-        val replay = if (isLive && !tileMode && channel?.catchup == null &&
-            androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(config.uri, config.mimeType) == C.CONTENT_TYPE_OTHER
-        ) LocalReplay() else null
+        val type = androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(config.uri, config.mimeType)
+        val replay = if (isLive && type == C.CONTENT_TYPE_OTHER)
+            LocalReplay(rewinds = !tileMode && channel?.catchup == null, small = tileMode) else null
+        cushionHost = if (replay != null && !tileMode) config.uri.host else null
+        startUs = if (cushionHost != null) LiveCushion.startMs(cushionHost) * 1_000 else 0L
+        replay?.headroomMs = startUs / 1_000 + 500
         localReplay = replay
-        val source = sourceFactory(headers, if(addon) url else null, replay).createMediaSource(item)
+        val source = sourceFactory(headers, if(addon) url else null, replay, isLive && !tileMode && type == C.CONTENT_TYPE_HLS)
+            .createMediaSource(item)
         return replay?.wrap(source) ?: source
     }
 
-    private fun sourceFactory(headers:Map<String,String>, addonUrl:String?=null, replay:LocalReplay?=null):DefaultMediaSourceFactory {
+    private fun sourceFactory(headers:Map<String,String>, addonUrl:String?=null, replay:LocalReplay?=null,
+        hls:Boolean=false):MediaSource.Factory {
         val addon = addonUrl != null
         val transport = when {
             !addon -> http
@@ -686,15 +730,18 @@ class LiveTvPlaybackController @Inject constructor(
         }
         val agent=headers.entries.firstOrNull { it.key.equals("User-Agent",true) }?.value
             ?: if (addon) PlayerMediaSourceFactory.DEFAULT_USER_AGENT else "Eclipse TV"
-        val dataSource = OkHttpDataSource.Factory(transport)
+        val line = Line(transport)
+        val dataSource = OkHttpDataSource.Factory(line)
                 .setUserAgent(agent)
                 .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent",true) })
-        return (if (replay == null) DefaultMediaSourceFactory(dataSource)
-            else DefaultMediaSourceFactory(replay.dataSource(dataSource) { context.cacheDir }, replay)).apply {
-            // Match catalog playback: exclude a broken rendition when possible
-            // and return expired link errors to the add-on resolver promptly.
-            if (addon) setLoadErrorHandlingPolicy(PlayerLoadErrorHandlingPolicy())
-        }
+        // Match catalog playback for add-ons: exclude a broken rendition when possible
+        // and return expired link errors to the add-on resolver promptly.
+        val policy = if (addon) PlayerLoadErrorHandlingPolicy() else DefaultLoadErrorHandlingPolicy()
+        return when {
+            hls -> liveHls(dataSource, if (addon) 16.0 else 14.0)
+            replay == null -> DefaultMediaSourceFactory(dataSource)
+            else -> DefaultMediaSourceFactory(replay.dataSource(dataSource, line::hangUp) { context.cacheDir }, replay)
+        }.setLoadErrorHandlingPolicy(if (replay == null) policy else FeedPolicy(policy))
     }
 
     // Metadata only. A single short-lived request at a time, never a second decoder.
@@ -745,10 +792,14 @@ class LiveTvPlaybackController @Inject constructor(
             builder.setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder().apply {
                     // Leave more headroom for delayed segments without waiting for
-                    // that much buffered video before the first frame.
-                    if (segmented && !tileMode) setTargetOffsetMs(16_000)
-                        .setMinPlaybackSpeed(0.98f).setMaxPlaybackSpeed(1.0f)
-                    else setTargetOffsetMs(14_000)
+                    // that much buffered video before the first frame. An HLS playlist
+                    // says how long its segments are, so liveHls decides the distance there.
+                    val hls = !tileMode && (forceHls == true || androidx.media3.common.util.Util.inferContentTypeForUriAndMimeType(
+                        Uri.parse(url), builder.build().localConfiguration?.mimeType) == C.CONTENT_TYPE_HLS)
+                    if (!hls) setTargetOffsetMs(if (segmented && !tileMode) 16_000 else 14_000)
+                    if (segmented && !tileMode) setMinPlaybackSpeed(0.98f).setMaxPlaybackSpeed(1.0f)
+                    // Never speed up to get closer to live. That spends what covers the next late segment.
+                    else if (hls) setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f)
                 }.build()
             )
         }
@@ -765,6 +816,7 @@ class LiveTvPlaybackController @Inject constructor(
         reconnectJob?.cancel()
         _player?.removeListener(listener)
         _player?.release()
+        if(!tileMode)LivePriority.needed=false
         _player = null
         localReplay = null
         currentChannel = null

@@ -82,9 +82,11 @@ internal data class Choices(
 }
 
 private class Limited(input: InputStream, var left: Long) : FilterInputStream(input) {
+    private var waited = 0L
     override fun read(): Int { check(left-- > 0); return super.read() }
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         check(left > 0)
+        waited = com.nuvio.tv.livetv.player.LivePriority.yieldTo(waited)
         return super.read(b,off,len).also { if (it > 0) left -= it }
     }
 }

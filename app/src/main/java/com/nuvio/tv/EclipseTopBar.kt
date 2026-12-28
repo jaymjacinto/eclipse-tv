@@ -27,7 +27,9 @@ internal val LocalSettingsHome = compositionLocalOf { 0 }
 internal val LocalEclipseMenu = staticCompositionLocalOf<(() -> Unit)?> { null }
 internal val LocalViewerId = staticCompositionLocalOf { 1 }
 internal val LocalViewer = staticCompositionLocalOf { "" }
-internal val accents = listOf(Spotlight.mint, Color(0xFF8CD6FF),Color(0xFFCCAAFF),Color(0xFFFF8989),Color(0xFFFFD279))
+internal val accents = listOf(Spotlight.mint, Color(0xFF8CD6FF),Color(0xFFCCAAFF),Color(0xFFFF8989),Color(0xFFFFD279),Color(0xFFC8CBCE))
+/** New profiles start with this accent. A profile without a saved accent is an older one and stays mint. */
+internal const val GRAPHITE = 5
 internal var Lagoon by mutableStateOf(accents.first())
 @Composable
 internal fun EclipseChoice(label: String, modifier: Modifier = Modifier, selected: Boolean = false, action: () -> Unit) {

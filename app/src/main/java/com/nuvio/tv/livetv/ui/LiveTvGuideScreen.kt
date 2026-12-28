@@ -1,9 +1,9 @@
 // Nuvio + IPTV by homelessbrian and contributors, GPL-3.0. Eclipse integration 2026-12-21. See LIVE-TV-PORT.md.
 package com.nuvio.tv.livetv.ui
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.eclipseGlass
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawBehind
@@ -115,6 +115,8 @@ import kotlinx.coroutines.launch
 
 private const val SLOT_MS = 30L * 60L * 1000L
 private const val WINDOW_MS = 2L * 60L * 60L * 1000L
+
+private const val GUIDE_REPEAT_MS = 60L
 
 private enum class GuideColumn { CHANNEL, PROGRAM }
 
@@ -410,28 +412,22 @@ internal fun LiveTvGuideScreen(
     }
 
     val selectedBlock = rememberUpdatedState(focusedBlock)
-    val scrollMotion = remember(channels) { arrayOfNulls<kotlinx.coroutines.Job>(1) }
-    DisposableEffect(scrollMotion) { onDispose { scrollMotion[0]?.cancel() } }
-    fun ensureRowVisible(target: Int) {
+    val lastRowRepeat = remember { longArrayOf(0L) }
+    val glide = remember(channels) { GuideGlide(listState, scope) }
+    DisposableEffect(glide) { onDispose { glide.cancel() } }
+    fun ensureRowVisible(target: Int, held: Boolean = false, jump: Boolean = false) {
         val info = listState.layoutInfo
-        val visible = info.visibleItemsInfo
-        val top = visible.firstOrNull() ?: return
+        val top = info.visibleItemsInfo.firstOrNull() ?: return
         val height = top.size.coerceAtLeast(1)
         val count = ((info.viewportEndOffset - info.viewportStartOffset) / height).coerceAtLeast(1)
-        val inMotion = scrollMotion[0]?.isActive == true
-        scrollMotion[0]?.cancel()
-        val destination = guideScrollTop(top.index, count, target, top.offset < 0)
-        val distance = (destination - top.index) * height - top.offset
-        if (distance == 0) return
-        if (kotlin.math.abs(distance) <= (if (inMotion) 2 * height else height)) {
-            scrollMotion[0] = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                listState.animateScrollBy(distance.toFloat(),
-                    androidx.compose.animation.core.tween(if (inMotion) 75 else 105, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
-            }
-        } else {
-            // Jump for paging, wraparound or repeats that have outrun the animation.
+        val destination = if (held) guideHoldTop(count, target).coerceAtMost((channels.size - count).coerceAtLeast(0))
+            else glide.heading?.let { guideScrollTop(it, count, target, false) }
+                ?: guideScrollTop(top.index, count, target, top.offset < 0)
+        // Jump for paging and wraparound. Every other move joins the same glide.
+        if (jump) {
+            glide.cancel()
             listState.requestScrollToItem(destination)
-        }
+        } else glide.to(destination, target)
     }
     LaunchedEffect(numberBuffer) {
         if (numberBuffer.isEmpty()) return@LaunchedEffect
@@ -442,7 +438,7 @@ internal fun LiveTvGuideScreen(
             val idx = if(channels is ChannelRows) channels.numberIndex(n) else channels.indexOfFirst { it.number == n }
             if (idx >= 0) {
                 row = idx
-                ensureRowVisible(idx)
+                ensureRowVisible(idx, jump = true)
             } else {
                 viewModel.channelByNumber(n)?.let { target ->
                     viewModel.selectGroup(ui.groupFor(target))
@@ -477,15 +473,16 @@ internal fun LiveTvGuideScreen(
         }
     }
 
-    fun moveRow(delta: Int) {
+    fun moveRow(delta: Int, held: Boolean = false) {
         if (channels.isEmpty()) return
+        val from = row
         row = when {
             // One step past the end wraps around; paging stops at the ends.
             delta == 1 && row == channels.lastIndex -> 0
             delta == -1 && row == 0 -> channels.lastIndex
             else -> (row + delta).coerceIn(0, channels.lastIndex)
         }
-        ensureRowVisible(row)
+        ensureRowVisible(row, held = held, jump = kotlin.math.abs(row - from) > 1)
     }
 
     // The cursor is always on a program. "CHANNEL" now just means "resting on what's on now"
@@ -670,6 +667,14 @@ internal fun LiveTvGuideScreen(
                                 if (gridFocused) {groupsOpen=false;pendingGroupId=null} else press.cancel()
                             }
                             .onPreviewKeyEvent { event ->
+                                // A held key steps evenly, whatever rate the remote repeats at.
+                                val held = event.nativeKeyEvent.repeatCount > 0
+                                if (held && event.type == KeyEventType.KeyDown &&
+                                    (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) {
+                                    val at = android.os.SystemClock.uptimeMillis()
+                                    if (at - lastRowRepeat[0] < GUIDE_REPEAT_MS) return@onPreviewKeyEvent true
+                                    lastRowRepeat[0] = at
+                                }
                                 val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
                                 if (visibilityMode) {
                                     // OK: show/hide · Left: hide all · Right: show all · Back: save and return
@@ -681,8 +686,8 @@ internal fun LiveTvGuideScreen(
                                             }
                                         }
                                         !down -> Unit
-                                        event.key == Key.DirectionUp -> moveRow(-1)
-                                        event.key == Key.DirectionDown -> moveRow(1)
+                                        event.key == Key.DirectionUp -> moveRow(-1, held)
+                                        event.key == Key.DirectionDown -> moveRow(1, held)
                                         event.key == Key.PageUp || event.key == Key.ChannelUp -> moveRow(-8)
                                         event.key == Key.PageDown || event.key == Key.ChannelDown -> moveRow(8)
                                         event.key == Key.DirectionLeft -> pendingHidden = channels.map { it.key }.toSet()
@@ -703,8 +708,8 @@ internal fun LiveTvGuideScreen(
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 val code = event.nativeKeyEvent.keyCode
                                 when {
-                                    event.key == Key.DirectionUp -> { if(row==0 || channels.isEmpty()) { runCatching{filterFocus.requestFocus()} } else moveRow(-1); true }
-                                    event.key == Key.DirectionDown -> { moveRow(1); true }
+                                    event.key == Key.DirectionUp -> { if(row==0 || channels.isEmpty()) { runCatching{filterFocus.requestFocus()} } else moveRow(-1, held); true }
+                                    event.key == Key.DirectionDown -> { moveRow(1, held); true }
                                     event.key == Key.PageUp || event.key == Key.ChannelUp -> { moveRow(-8); true }
                                     event.key == Key.PageDown || event.key == Key.ChannelDown -> { moveRow(8); true }
                                     event.key == Key.DirectionRight -> { moveRight(); true }
@@ -1536,7 +1541,7 @@ private fun GroupColumn(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.dpadHoldScroll(listState).fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             itemsIndexed(regular, key = { _, g -> g.id }) { index, g ->
@@ -1979,7 +1984,7 @@ private fun EpgSidePanel(
         }
         LazyColumn(
             state = listState,
-            modifier = Modifier
+            modifier = Modifier.dpadHoldScroll(listState)
                 .fillMaxWidth()
                 .weight(1f)
                 .onPreviewKeyEvent { e ->

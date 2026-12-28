@@ -116,6 +116,29 @@ internal fun FaceOff(
 internal fun FixtureBody(ev: SportsEvent, follows: SportsFollows, now: Long, use24h: Boolean,
                          hide: Boolean, playing: Boolean, channel: String?, focused: Boolean) {
     val league = SportsCatalog.league(ev.leagueId)
+    val sides = remember(ev, league) { ev.ordered(league?.sport ?: Sport.OTHER) }
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    if (!plainFace(ev, sides, playing, hide, rtl)) {
+        FixturePieces(ev, follows, now, use24h, hide, playing, channel, focused)
+        return
+    }
+    val accent = NuvioTheme.colors.Secondary
+    val live = stringResource(R.string.home_hero_live)
+    val time = cardTime(ev, now, use24h, hide)
+    val content = remember(ev, league, sides, follows, time, hide, channel, accent, live,
+        teamColor(sides[0].team), teamColor(sides[1].team)) {
+        faceContent(ev, sides, follows, hide, wide = true, title = league?.short.orEmpty(), time = time, note = null,
+            channel = channel, badge = if (ev.state == GameState.LIVE) FaceBadge.LIVE else null, badgeText = live,
+            reminder = follows.reminders.any { it.eventId == ev.id }, accent = accent)
+    }
+    SportsCardFace(content, ev, league, sides[0].team, sides[1].team, focused, Modifier.fillMaxSize())
+}
+
+/** The Schedule card from separate pieces. See [FollowingCardPieces]. */
+@Composable
+internal fun FixturePieces(ev: SportsEvent, follows: SportsFollows, now: Long, use24h: Boolean,
+                         hide: Boolean, playing: Boolean, channel: String?, focused: Boolean) {
+    val league = SportsCatalog.league(ev.leagueId)
     val sport = league?.sport ?: Sport.OTHER
     val sides = remember(ev, sport) { ev.ordered(sport) }
     val accent = NuvioTheme.colors.Secondary

@@ -53,7 +53,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.tv.R
@@ -126,6 +125,7 @@ private val ROW_TOP_INSET = 33.dp
 /** The top half of My Sports: the big card (or the video window) and the table beside it. */
 private val TOP_HEIGHT = 172.dp
 internal const val ROW_PREVIEW_DELAY_MS = 160L
+internal const val GLIDE_TAIL_MS = 300L
 
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
@@ -182,7 +182,7 @@ internal fun MyTeamsRows(
     // A lazy row can be disposed while a vertical move is still animating.
     // Keep the last game ID for each row on the page, outside the recycled content.
     val lastOnRow = remember { HashMap<String, String>() }
-    val navigation = rememberSportsNavigation(columnState)
+    val navigation = rememberSportsNavigation(columnState, pinned = true)
     var previewId by remember { mutableStateOf<String?>(null) }
     val showVideo = videoOn && windowInUse
     // No big card while the window is in use: the highlight starts on the first row instead.
@@ -225,6 +225,8 @@ internal fun MyTeamsRows(
         FollowingPanel {
             val preview = previewId?.let { page.byId[it] }
             val shownEv = preview ?: hero
+            // The big card changes first and the table right behind it, so one frame never builds both.
+            val tableEv = shownEv?.let { oneFrameLater(it) }
             if (loading) {
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     com.nuvio.tv.livetv.ui.LoadingSpinner()
@@ -270,7 +272,7 @@ internal fun MyTeamsRows(
                 viewModel?.let { vm ->
                     Spacer(Modifier.width(16.dp))
                     GameTablePanel(
-                        shownEv, matches[shownEv.id].orEmpty(), settings, vm, Modifier.weight(1f).fillMaxHeight(),
+                        tableEv ?: shownEv, matches[(tableEv ?: shownEv).id].orEmpty(), settings, vm, Modifier.weight(1f).fillMaxHeight(),
                         rowH = 20.dp, channelsWhenHidden = true, now = now, use24h = use24h
                     )
                 }
@@ -293,7 +295,7 @@ internal fun MyTeamsRows(
             }
         }
         Spacer(Modifier.height(6.dp))
-        SportsEdgeScrolling(leading = ROW_TOP_INSET) {
+        SportsPinnedScrolling(leading = ROW_TOP_INSET) {
             LazyColumn(
                 state = columnState,
                 modifier = Modifier.weight(1f).sportsNavigation(navigation, 133.dp) { sign ->
@@ -329,7 +331,7 @@ internal fun MyTeamsRows(
                                 return card?.index?.takeIf { it in row.events.indices }?.let { requesterFor(keyAt(it)) }
                             }
                             navigation.Register(row.key) { landing()?.tryRequestFocus() == true }
-                            SportsEdgeScrolling {
+                            SportsPinnedScrolling {
                                 LazyRow(
                                     state = state,
                                     // Coming back to a row: the exact game you left it on; the first
@@ -418,6 +420,19 @@ private fun FollowingPanel(content: @Composable androidx.compose.foundation.layo
         content = content)
 }
 
+/** [value], one frame after it changes: heavy neighbours then never rebuild in the same frame. */
+@Composable
+private fun <T> oneFrameLater(value: T): T {
+    var shown by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (shown != value) {
+            androidx.compose.runtime.withFrameNanos { }
+            shown = value
+        }
+    }
+    return shown
+}
+
 // ------------------------------------------------------------------ cards
 
 /**
@@ -450,7 +465,10 @@ internal fun RowCard(
     if (highlighted) {
         LaunchedEffect(ev.id, columnState, rowState) {
             delay(ROW_PREVIEW_DELAY_MS)
-            snapshotFlow { !columnState.isScrollInProgress && !rowState.isScrollInProgress }.first { it }
+            // The glide's last stretch is under a couple of pixels. Do not hold the preview for it.
+            kotlinx.coroutines.withTimeoutOrNull(GLIDE_TAIL_MS) {
+                snapshotFlow { !columnState.isScrollInProgress && !rowState.isScrollInProgress }.first { it }
+            }
             if (focused) { settled = true; onPreview() }
         }
     }
@@ -480,7 +498,53 @@ internal fun RowCard(
 // The focus frame changes on every D-pad step. Keep the match artwork, score and labels
 // in a skippable scope until either the data changes or focus settles for a marquee.
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.FollowingCardBody(
+internal fun androidx.compose.foundation.layout.ColumnScope.FollowingCardBody(
+    ev: SportsEvent, league: League?, sport: Sport, sides: List<Side>, look: EventLook?,
+    follows: SportsFollows, now: Long, use24h: Boolean, hideScores: Boolean,
+    channel: String?, playing: Boolean, settled: Boolean
+) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    if (!plainFace(ev, sides, playing, hideScores, rtl)) {
+        FollowingCardPieces(ev, league, sport, sides, look, follows, now, use24h, hideScores, channel, playing, settled)
+        return
+    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val (round, place) = remember(ev.subtitle) { splitSubtitle(ev) }
+    val accent = NuvioTheme.colors.Secondary
+    val time = cardTime(ev, now, use24h, hideScores)
+    val content = remember(ev, league, sides, follows.teams, now, time, hideScores, channel, accent, context,
+        teamColor(sides[0].team), teamColor(sides[1].team)) {
+        val badge = when (ev.state) {
+            GameState.LIVE -> FaceBadge.LIVE
+            GameState.PRE -> when (dayDiff(ev.startMs, now)) { 0 -> FaceBadge.TODAY; 1 -> FaceBadge.TOMORROW; else -> null }
+            else -> null
+        }
+        faceContent(
+            ev, sides, follows, hideScores, wide = false,
+            title = listOfNotNull(league?.name, roundText(context, ev, round)).joinToString(" · "),
+            time = time, note = place ?: displayNote(context, ev), channel = channel.takeIf { !hideScores },
+            badge = badge, badgeText = when (badge) {
+                FaceBadge.LIVE -> context.getString(R.string.iptv_sports_live_badge)
+                FaceBadge.TODAY -> context.getString(R.string.iptv_sports_today_badge)
+                FaceBadge.TOMORROW -> context.getString(R.string.iptv_sports_tomorrow_badge)
+                null -> ""
+            }, reminder = false, accent = accent
+        )
+    }
+    SportsCardFace(content, ev, league, sides[0].team, sides[1].team, settled, Modifier.fillMaxSize())
+}
+
+// The round or week in the language on screen, from the event's own number when the feed gave
+// one; otherwise the part split out of the subtitle ("Matchday …" has no number to rebuild from).
+private fun roundText(context: Context, ev: SportsEvent, written: String?): String? = when {
+    ev.round != null -> context.getString(R.string.iptv_sports_round, ev.round)
+    ev.week != null -> context.getString(R.string.iptv_sports_week, ev.week)
+    else -> written
+}
+
+/** The same card from separate pieces: the look [SportsCardFace] matches, and the cards it leaves out. */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.FollowingCardPieces(
     ev: SportsEvent, league: League?, sport: Sport, sides: List<Side>, look: EventLook?,
     follows: SportsFollows, now: Long, use24h: Boolean, hideScores: Boolean,
     channel: String?, playing: Boolean, settled: Boolean
@@ -488,13 +552,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.FollowingCardBody(
     val premium = look?.premium == true
     val context = androidx.compose.ui.platform.LocalContext.current
     val (round, place) = remember(ev.subtitle) { splitSubtitle(ev) }
-    // The round or week in the language on screen, from the event's own number when the feed gave
-    // one; otherwise the part split out of the subtitle ("Matchday …" has no number to rebuild from).
-    val roundText = when {
-        ev.round != null -> context.getString(R.string.iptv_sports_round, ev.round)
-        ev.week != null -> context.getString(R.string.iptv_sports_week, ev.week)
-        else -> round
-    }
+    val roundText = roundText(context, ev, round)
     Row(Modifier.fillMaxWidth().height(21.dp).padding(start = 8.dp, end = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         EventMark(ev, league, 14.dp)
         Spacer(Modifier.width(6.dp))
@@ -678,12 +736,6 @@ internal fun LeagueChip(league: League, selected: Boolean, modifier: Modifier = 
         Spacer(Modifier.width(6.dp))
         LiveText(league.short.takeIf { it.length <= 8 } ?: league.name, color = if (selected) NuvioTheme.colors.OnSecondary else Color.White, size = 12.sp, weight = FontWeight.ExtraBold, maxLines = 1)
     }
-}
-
-/** The thin line between groups of buttons on the top bar. */
-@Composable
-internal fun ChipGap(width: Dp = 2.dp) {
-    Box(Modifier.padding(horizontal = width).width(1.dp).height(20.dp).background(SportsLook.Divider))
 }
 
 /** "Chelsea v Leeds United" (in the sport's order), or the event's own title (a race, a fight card). */

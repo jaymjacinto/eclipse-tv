@@ -67,17 +67,6 @@ data class PlaylistSource(
     }
 }
 
-/** A user-added XMLTV guide (plain or .gz). */
-data class EpgSource(
-    val id: String,
-    val name: String,
-    val url: String,
-    val enabled: Boolean = true,
-    val lastUpdatedMs: Long = 0L,
-    val lastError: String? = null,
-    val programCount: Int = 0
-)
-
 data class CatchupInfo(
     val type: String,
     val source: String?,

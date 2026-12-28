@@ -3,6 +3,7 @@
 
 package com.nuvio.tv.livetv.sports
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.R
 
 import androidx.activity.compose.BackHandler
@@ -76,15 +77,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -876,9 +874,6 @@ private fun SportsContent(
 /** How long the video window can have no spot on the page before its picture is let go. */
 private const val HIDE_PICTURE_AFTER_MS = 600L
 
-/** How far down the theme glow reaches (as in the guide). */
-private val SPORTS_GLOW_HEIGHT = 220.dp
-
 /** Where the video goes on a page: reports its place on screen, and clears it when it leaves. */
 @Composable
 private fun VideoSlot(modifier: Modifier, onBounds: (Rect?) -> Unit) {
@@ -1508,25 +1503,6 @@ private fun SportsHub(
     }
 }
 
-@Composable
-internal fun SportsScoresToggle(
-    hideScores: Boolean,
-    modifier: Modifier = Modifier,
-    labelPadding: Dp = 12.dp,
-    onToggle: () -> Unit
-) {
-    FilterIcon(
-        icon = "",
-        label = stringResource(if (hideScores) R.string.sports_hub_show_scores else R.string.sports_hub_hide_scores),
-        selected = hideScores,
-        modifier = modifier,
-        labelPadding = labelPadding,
-        vector = if (hideScores) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-        labelOnFocus = true,
-        onClick = onToggle
-    )
-}
-
 /** The top bar of every Sports page: the pages and buttons ([filters]), then the time. */
 @Composable
 internal fun SportsHubHeader(
@@ -1622,7 +1598,7 @@ internal fun GameList(
     }
     fun playing(ev: SportsEvent) = ev.id == playingId
     val navigation = rememberSportsNavigation(listState)
-    SportsEdgeScrolling(leading = SportsSpace.RowPad) {
+    SportsGlideScrolling {
         LazyColumn(
             state = listState,
             // Nothing to the right of the list (the video window isn't a button): Right stays put
@@ -1756,7 +1732,8 @@ private fun LeaguesPicker(
         }
         Spacer(Modifier.height(8.dp))
         if (searching && shown.isEmpty()) LiveText(stringResource(R.string.iptv_sports_no_leagues_match), color = SportsLook.Dim, size = 12.sp)
-        LazyColumn(Modifier.heightIn(max = 300.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).heightIn(max = 300.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             shown.forEachIndexed { gi, (sport, list) ->
                 val isOpen = searching || sport in open
                 item(key = "g_${sport.name}") {
@@ -2262,7 +2239,7 @@ private fun GamePage(
         SectionHeader(stringResource(R.string.iptv_sports_replays_highlights))
         when {
             replays.isNotEmpty() -> LazyColumn(
-                Modifier.heightIn(max = 170.dp).keepFocusWhileHeld(horizontal = false),
+                Modifier.dpadHoldScroll(replayList).heightIn(max = 170.dp).keepFocusWhileHeld(horizontal = false),
                 state = replayList,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
@@ -2363,7 +2340,7 @@ private fun GamePage(
                 matches.isNotEmpty() -> LazyColumn(
                     // The whole column (the rest scroll). Target the group: row 0 can be recycled after
                     // scrolling or returning from playback.
-                    Modifier.weight(1f, fill = false).focusRequester(first).keepFocusWhileHeld(horizontal = false),
+                    Modifier.dpadHoldScroll(channelListState).weight(1f, fill = false).focusRequester(first).keepFocusWhileHeld(horizontal = false),
                     state = channelListState,
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
@@ -3063,7 +3040,8 @@ internal fun FixChannelDialog(ev: SportsEvent, matches: List<ChannelMatch>, hide
             searchMessage = null
             searching = true
         }
-        LazyColumn(Modifier.heightIn(max = 260.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).heightIn(max = 260.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(matches.filter { it.channel.sourceId != SportsAddonSource.SOURCE_ID }, key = { it.channel.key }) { m ->
                 ChannelLine(
                     channel = m.channel,
@@ -3212,7 +3190,8 @@ internal fun ChannelPickerDialog(
         if (q.trim().length >= 2 && list.isEmpty() && !searching) {
             LiveText(stringResource(R.string.iptv_sports_no_channel_names_match), color = SportsLook.Dim, size = 12.sp)
         }
-        LazyColumn(Modifier.heightIn(max = 330.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(state = holdState, modifier = Modifier.dpadHoldScroll(holdState).heightIn(max = 330.dp).keepFocusWhileHeld(horizontal = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(list, key = { _, ch -> ch.key }) { i, ch ->
                 ChannelLine(channel = ch, detail = listOf(ch.sourceName, ch.group).filter { it.isNotBlank() }.joinToString(" · "), modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier, onClick = { onPick(ch) })
             }

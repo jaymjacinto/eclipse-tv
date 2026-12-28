@@ -1,6 +1,57 @@
-# Eclipse Sports Hub Preview 30 · Live TV session replay
+# Eclipse Sports Hub Preview 31 · Live TV session replay
 
 This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/ee68cfcb09f6cdc9d31c2d430b0d21747edf6910). It uses the Android TV Sports Hub from [Nuvio + IPTV by homelessbrian, ghbarker and contributors](https://github.com/homelessbrian/NuvioPlusIPTV/tree/7957175018b3de6ff0aca9a11f5ec609607ac1c2). See LICENSE for the GNU General Public License, version 3. Existing copyright notices apply.
+
+## Preview 31
+
+**Eclipse Sports Hub 31 Test** (1.3.1-sportshub.31, build 1203) installs beside Preview 30 as a separate app, `tv.eclipse.preview.sportshub.test31`. Preview 30's signing key is not available for updates, so this line starts with its own preview key. Keep Preview 30 and its data. The new app has its own local settings and history. Sign in with the same account to restore playlists, then compare **Settings → Live TV → Eclipse Sync** on both before retiring the older app. Sign later previews with the same preview key, never the official release key.
+
+- **Clock jumps.** Some channels restart or move their internal clock at ad breaks or after a provider restarts the feed. Session replay now keeps one continuous timeline across a jump of more than five seconds, for the player and the seek index. Audio and video move together. A channel without jumps is stored unchanged. This applies to channels that use the session file.
+- **Long pauses with little storage.** When the session file is full and the paused position is next to be replaced, Eclipse stops reading the channel and keeps that position. On resume it continues from there. If the wait lasted 30 seconds or more, **Go live** retunes the channel. The provider can close a connection that waits. Eclipse then plays what is saved and reconnects at the live position.
+- **Coming back from the TV's home screen.** Nothing reads the channel while Eclipse is hidden, so its connection holds old pictures. After 30 seconds or more away, returning to live opens a new connection. Before build 1199 it could carry on from the old one.
+- `Preview31Test` and two new cases in `BufferedControllerTest` cover restarts, forward and backward jumps, timestamp wrap, audio sync, a full file with a paused viewer and a channel change while waiting. These run on a desktop. TV testing is open.
+
+### Scrolling
+
+- `app/src/main/baselineProfiles/eclipse-ui.txt` adds every Eclipse screen to the ART profile. The recorded profile had no rules for Sports or Live TV, so those pages started uncompiled while Home did not.
+- Following rows and columns rest at their leading edge, and the Schedule rests at Home's 42% line, both on Home's spring. This replaces Preview 24's rule that a visible card never moves the list. A held key could carry the highlight past the edge on the softer spring.
+- `Modifier.dpadHoldScroll` gives other lists and grids Home's held Up and Down: focus waits, the list glides on the frame clock, and the highlight lands ahead of the resting line so the list does not reverse. It is not used on lists where Up and Down reorder items.
+- Settings, About has **Finish speed setup**. Android compiles a sideloaded app only when the device is idle, so this reinstalls the running APK with its own profile and Android compiles it during the install. Data is kept. It uses the updater's existing session installer, needs Android 9 and permission to install apps, and has not been run on a TV.
+- The guide uses one spring whose destination moves. Paging, wraparound and number entry still jump.
+- Live TV guide: `GuideGlide` measured the remaining distance with the wrong sign for a partly scrolled row, so in builds 1195 and 1196 the listings passed their row and kept bouncing. Fixed in 1197, with a test on a real list.
+- `SportsCardFace` paints a game card's text, badges and colour bands in one layout. Logos stay separate, and long names still scroll. `SportsCardFaceTest` compares it with the old card pixel by pixel. Right-to-left, playing and non-team cards keep the old pieces. On the desktop JVM, a new row of cards took about 30% less time. That is not a TV measurement.
+- The standings table changes one frame after the large card, and rows still showing are kept.
+- `HoldScroll31Test`, `Scrolling31Test` and `Capture` drive this with simulated remote keys. They check movement and landing, not frame rate. Only a TV can confirm 60 fps.
+
+### Opening
+
+- `FirstLightOpening` plays once for each fresh launch, for 2.5 seconds, over whatever is loading. It always runs at its own pace to the end, even when the app is ready first. Only a new press of OK or an arrow skips it, and that press does not reach the screen behind. Titles opened directly do not get it. **Animated eclipse** and the startup splash settings still turn it off.
+- `FirstLight31Test` checks its clock, keys and pictures. `Launch31Test` starts the real app signed out and watches the opening hand over to the first screen. Run `Launch31Test` separately from the drawing tests, because it leaves the app's background work running.
+- **Live TV that stops to buffer (1201).** On direct MPEG-TS channels, session replay read the provider through one connection and never opened another. When a provider closed or reset it, the picture ran dry and stayed on the spinner until the 20 second stall timer tuned again. The feed now reconnects underneath the player, finds the pictures it already has and continues after them, with the clock and packet counters kept in order. A connection that goes silent is replaced after five seconds once the player needs it. If a channel can't be brought back within 25 seconds, the normal retry and the other feeds take over. Catch-up channels and Multiview tiles use the same feed without session replay.
+- Replay no longer waits for storage. The newest video is played from memory and a second thread saves it. If storage can't keep up, Eclipse drops replay history instead of holding up the channel.
+- HLS channels stay at least three segments from live (14 seconds or more, less when the provider's window is shorter) and no longer speed up to get closer. A direct channel that runs dry starts with a little more video next time, up to five seconds. Guide downloads wait while a channel is buffering. Live TV and movies keep Wi-Fi at full speed while something plays.
+- `LiveStall32Test` runs the real player against a simulated provider that closes, resets, goes silent, restarts its clock or sends late segments. `LiveFeed32Test` covers the feed alone. Over four simulated minutes with a reset every 45 seconds, buffering fell from 62.9 seconds to none. This is a desktop simulation. TV testing is open.
+- The parallel downloader could lose track of a chunk that finished while its session ended, and could report the end of the movie when a chunk was taken away before it was read. The chunk is now freed, and the player gets an error it retries.
+- The movie player's controls no longer sit on a glass panel. The icons, title and progress line stay, and the selected icon keeps its accent circle.
+- **Subtitles and the controls (1202).** Text subtitles already moved above the open controls. Subtitles stored as pictures, as on Blu-ray, stayed under the title and progress line. `SubtitleCueLifter` now moves them, by as much as they need. In the MPV player, pictures and ASS dialogue move too. ASS subtitles drawn by libass in the default player stay where their author placed them, because the signs would move with the dialogue.
+- The official app is optimized the same way as the previews since 1202. See RELEASE-1.3.1.md.
+- Graphite is also the default app icon, TV banner and Android launch screen icon since 1200. An icon someone picked in Settings, Appearance, Theme, Themes stays. Mint is still there as Original.
+- New profiles start in graphite since 1200. Existing profiles keep their colors. A new profile that takes a deleted one's place no longer inherits its colors, layouts or cloud copy.
+- "Choose your Eclipse experience" and the layout choice after it use the profile page's gradient in graphite. The planet picture is still available in Appearance.
+- Graphite is the sixth profile accent. Older Eclipse versions report an unsupported backup when style sync sends them a profile that uses it, until they are updated.
+
+### Fixes found on the way
+
+- `ParallelRangeDataSource`, the movie player's parallel downloader, emptied its shared memory pools and then dropped them when the player closed. A download ending at that moment put its block of native memory into a dropped pool, where nothing could free it. The pools are now kept, a block that comes back after the player has closed goes straight back to the TV, and a source reopened for a seek is counted again. `ParallelRangeChunkLeaseTest` had been failing now and then because of this.
+- A Home page without add-ons had nothing to highlight, so Up did nothing and only Back reached the menu. The message now takes the highlight.
+- The Eclipse logo's glow is no longer cut off in a straight line above the ring, also while the loading screen fades in.
+
+### Optimized build
+
+- Preview release builds now go through R8 (`app/proguard-eclipse.pro`). Official releases still ship unoptimized code, as RC3 decided for external plugins. Names are never changed. Saved-data classes and every library a plugin can reach are kept whole. Only screens and the libraries that draw them are optimized and trimmed. That took the app code from about 119 MB to 56 MB. Test a plugin on a TV before giving official releases the same rules.
+- Byte Buddy, a desktop test library that jackson-databind 2.17.0 pulled in by mistake, is no longer in the app.
+- Previews contain ARM native code only, which takes about 55 MB off the download. Add `-PeclipseAllAbis=true` for an emulator.
+- About 3,000 lines that nothing called and 48 pictures that nothing showed are gone, including a browse sheet that could no longer be opened.
 
 ## Preview 30
 
@@ -14,7 +65,7 @@ This Android TV test build adds the Sports tab to [Eclipse TV 1.3.1 Beta 5](http
 
 ### How far back can I go?
 
-**Since tune-in** means Eclipse has saved the start of this stream. On direct, open-ended MPEG-TS feeds without provider catch-up, the single player keeps a temporary file for the current channel. Recording starts when the player identifies the transport stream, including the opening bytes. The same connection continues while paused or rewound. Short jumps use the samples in memory when possible. The session file is private and is released on a channel change, reconnect or player release. Multiview tiles do not create files.
+**Since tune-in** means Eclipse has saved the start of this stream. On direct, open-ended MPEG-TS feeds without provider catch-up, the single player keeps a temporary file for the current channel. Recording starts when the player identifies the transport stream, including the opening bytes. The same connection continues while paused or rewound, and Eclipse opens another when it drops. Short jumps use the samples in memory when possible. The session file is private and is released on a channel change, reconnect or player release. Multiview tiles do not create files.
 
 The file grows on demand. Eclipse reserves 512 MiB, uses at most 75% of the remaining free space up to 8 GiB, and checks free space as it grows. At the limit, recent video replaces the oldest video. With less than 576 MiB free at tune-in or no writable cache, the player keeps its short in-memory replay. Higher bitrates consume space faster. Storage and decoder constraints can reduce the available time.
 

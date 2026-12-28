@@ -1,6 +1,7 @@
 package com.nuvio.tv.core.profile
 
 import android.content.Context
+import com.nuvio.tv.NewProfiles
 import com.nuvio.tv.R
 import com.nuvio.tv.data.local.ProfileDataStore
 import com.nuvio.tv.data.local.ProfileDataStoreFactory
@@ -110,6 +111,7 @@ class ProfileManager @Inject constructor(
             avatarId = avatarId
         )
         factory.markProfileCreated(nextId)
+        NewProfiles.add(context, nextId)
         profileDataStore.upsertProfile(profile)
         profiles.first { entries -> entries.any { it.id == nextId } }
         return profile
@@ -139,6 +141,7 @@ class ProfileManager @Inject constructor(
     private suspend fun removeLocalProfileData(id: Int) {
         if (id == 1) return
         credentialStores.forEach { store -> store.removeProfile(id) }
+        NewProfiles.remove(context, id)
         deleteProfileDataAsync(id)
     }
 

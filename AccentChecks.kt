@@ -5,7 +5,7 @@ import com.nuvio.tv.domain.model.AppTheme
 import com.nuvio.tv.Spotlight
 
 fun main() {
-    val colors = listOf(Spotlight.mint, Color(0xFF8CD6FF), Color(0xFFCCAAFF), Color(0xFFFF8989), Color(0xFFFFD279))
+    val colors = listOf(Spotlight.mint, Color(0xFF8CD6FF), Color(0xFFCCAAFF), Color(0xFFFF8989), Color(0xFFFFD279), Color(0xFFC8CBCE))
     for (theme in AppTheme.entries) {
         val base = ThemeColors.getColorPalette(theme)
         val tints = colors.map { accent ->

@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.home
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.activity.compose.BackHandler
@@ -466,7 +467,7 @@ fun GridHomeContent(
         LazyVerticalGrid(
             state = gridState,
             columns = if(customGrid) GridCells.Fixed(24) else GridCells.Adaptive(minSize = gridColumnMinSize),
-            modifier = Modifier
+            modifier = Modifier.dpadHoldScroll(gridState)
                 .fillMaxSize()
                 .onFocusChanged {
                     contentHasFocus.value = it.hasFocus

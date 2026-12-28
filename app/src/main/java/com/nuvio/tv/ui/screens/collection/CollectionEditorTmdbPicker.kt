@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.collection
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -187,8 +188,10 @@ fun TmdbSourcePickerContent(
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
         }
 
+        val holdState = androidx.compose.foundation.lazy.rememberLazyListState()
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            state = holdState,
+            modifier = Modifier.dpadHoldScroll(holdState).fillMaxSize(),
             contentPadding = PaddingValues(top = 6.dp, bottom = NuvioTheme.spacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {

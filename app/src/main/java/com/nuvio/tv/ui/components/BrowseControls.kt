@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.components
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.eclipseGlass
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -77,7 +78,7 @@ internal fun BrowsePicker(
             Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             val state = rememberLazyListState(current)
-            LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(state = state, modifier = Modifier.dpadHoldScroll(state), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(options) { i, option ->
                     BrowseButton(option.second, Modifier.fillMaxWidth()
                         .then(if (i == current) Modifier.focusRequester(request) else Modifier),

@@ -2,19 +2,22 @@
   <img src="assets/eclipse/banner.png" width="100%" alt="Eclipse for Android TV and Google TV">
 </p>
 
-# Eclipse TV 1.3.1 Beta 5
+# Eclipse TV 1.3.1
 
-**Build 1161 · Android TV and Google TV**
+**Build 1203 · Android TV and Google TV**
 
-[Download this source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/beta/1.3.1-1161.zip) · [Test steps](RELEASE-1.3.1.md) · [Stable release](https://github.com/jaymjacinto/eclipse-tv/tree/main)
+[Download this source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/release/1.3.1-1203.zip) · [Build and test notes](RELEASE-1.3.1.md) · [Sports Hub notes](SPORTS-HUB.md)
 
-This is the replacement source for build 1161, based on [Beta 3](https://github.com/jaymjacinto/eclipse-tv/tree/beta/1.3.1-1159). The original build 1160 source commit is missing. This branch reconstructs the affected features and does not claim to reproduce that APK.
+This is the matching source for build 1203. It follows [Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/beta/1.3.1-1161) and the Sports Hub previews.
 
 ## Changes
 
-- Discover shows a preview next to eight posters. Moving the selection updates the artwork and details.
-- Library adds a collapsible sidebar, watch-status filters, playback progress and a layout switch. Cloud appears when enabled and configured.
-- The Collections carousel skips extra logos over custom covers. Fallback backdrops can still show a separate logo.
+- The Sports tab shows schedules and live scores, follows teams and opens games on your own channels.
+- Direct Live TV channels reconnect after a brief drop. You can pause, rewind and scan them.
+- Held scrolling is smoother in Home, Sports, the guide and Settings. Release builds are optimized, so the download is smaller.
+- Movie controls are just icons. Subtitles, including picture subtitles, move above them while they are open.
+- Discover previews the selected title. Library has a sidebar, watch-status filters and a layout switch.
+- Eclipse opens with a new animation. Graphite is a new accent and the color for new profiles and the app icon.
 
 Eclipse does not provide channels or subscriptions. Signed-in profiles share Live TV credentials. [See how source recovery works](worker/Setup-Sync.md#privacy-and-data-flow).
 
@@ -31,7 +34,7 @@ CI_USE_DEBUG_SIGNING=true bash ./gradlew :app:assembleFullRelease \
 
 The preview uses a separate application ID and disables in-app updates. For a connected build, supply your own public device app IDs for `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID` and `MDBLIST_CLIENT_ID`, plus `ECLIPSE_WORKER` with your HTTPS workers.dev origin. Set these in your environment or in an untracked `local.dev.properties` file. See [example configuration](local.example.properties) and [Worker setup](worker/Setup-Sync.md). Keep service secrets on the server.
 
-To build the unsigned universal APK for Eclipse TV 1.3.1 Beta 5 (1161), leave the local FFmpeg decoder option off and run
+To build the unsigned universal APK for Eclipse TV 1.3.1 (1203), leave the local FFmpeg decoder option off and run
 
 ```sh
 bash ./gradlew :app:assembleFullRelease -PeclipseUniversalOnly=true -PeclipseUnsigned=true

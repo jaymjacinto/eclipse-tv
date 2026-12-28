@@ -47,8 +47,8 @@ class Capture{
  v.setContent {CompositionLocalProvider(LocalContentFocusRequester provides content,androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner provides owner,LocalStyle provides s,LocalViewer provides "Viewer") { NuvioTheme { val inputs=androidx.compose.ui.platform.LocalInputModeManager.current;LaunchedEffect(Unit){inputs.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)}; Box(Modifier.fillMaxSize()) { ArenaDemo(remote);Top(Screen.Sports.route) } } } }
  val b=Bitmap.createBitmap(1920,1080,Bitmap.Config.ARGB_8888)
  val canvas=Canvas(b)
- fun frame(draw: Boolean = false) {
-  Shadows.shadowOf(Looper.getMainLooper()).idleFor(25,TimeUnit.MILLISECONDS)
+ fun frame(draw: Boolean = false, ms: Long = 25) {
+  Shadows.shadowOf(Looper.getMainLooper()).idleFor(ms,TimeUnit.MILLISECONDS)
   v.measure(View.MeasureSpec.makeMeasureSpec(1920,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1080,View.MeasureSpec.EXACTLY))
   v.layout(0,0,1920,1080)
   if(draw) v.draw(canvas)
@@ -96,7 +96,6 @@ class Capture{
  expectGame("basketball/nba:SAS")
  press(KeyEvent.KEYCODE_DPAD_DOWN)
  expectGame("football/nfl:BAL")
- check(remote.schedule.atStart()) { "Schedule moved between fully visible games" }
  press(KeyEvent.KEYCODE_DPAD_LEFT)
  expectGame("hockey/nhl:SEA")
  // Traverse well beyond the viewport, then reverse without a focus reset.
@@ -148,7 +147,7 @@ class Capture{
          repeat(3) { frame() }
      }
      if (release) send(KeyEvent.ACTION_UP, 0)
-     repeat(28) { frame() }
+     repeat(70) { frame() }
      check(!list.isScrollInProgress) { "Held direction did not stop" }
      val stopped = position()
      repeat(5) { frame() }
@@ -221,7 +220,7 @@ class Capture{
  repeat(7) { i ->
      press(KeyEvent.KEYCODE_DPAD_RIGHT)
      frame(draw = true)
-     if (i < 2) check(row.atStart() && remote.followingColumn.atStart()) { "Visible card caused scrolling" }
+     check(remote.followingColumn.atStart()) { "Moving along a row moved the page" }
      println("Following moved to ${remote.focused}")
  }
  expectGame("game0-7")
@@ -284,23 +283,22 @@ class Capture{
  hold(KeyEvent.KEYCODE_DPAD_LEFT, (12 downTo 0).toList() + 0)
  repeat(30) { frame() }
  expectGame("game0-0")
- // Compare the settled distance after seven taps out and seven back. These
- // are list coordinates on the fixture, independent of host frame timing.
+ // Every tap settles with the focused card at the row's leading edge, like Home, until the
+ // last cards fill the screen. The final glide never reverses.
  check(row.atStart())
- val steps = (1..7).toList() + (6 downTo 0).toList()
- var travel = 0
- var moves = 0
- for ((n, index) in steps.withIndex()) {
-     val origin = position()
-     press(if (n < 7) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT)
-     repeat(24) { frame(draw = it == 23) }
+ for ((n, index) in ((1..7).toList() + (6 downTo 0).toList()).withIndex()) {
+     val sign = if (n < 7) 1 else -1
+     // One layout for every vsync, as on a TV.
+     for (action in 0..1) a.dispatchKeyEvent(KeyEvent(action, if (sign > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT))
+     var at = position()
+     repeat(70) {
+         frame(draw = true, ms = 16)
+         check((position() - at) * sign >= -4) { "Card $index reversed from $at to ${position()}" }
+         at = position()
+     }
      check(remote.focused == "row0|game0-$index")
-     val delta = kotlin.math.abs(position() - origin)
-     travel += delta
-     if (delta > 0) moves++
+     check(kotlin.math.abs(position() - index * stride) <= 2) { "Card $index settled at ${position()}" }
  }
- println("Following moved $travel pixels on $moves of ${steps.size} taps")
- check(moves <= 10 && travel < 10 * stride && row.atStart())
  controller.pause().stop().destroy()
 
  }

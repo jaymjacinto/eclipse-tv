@@ -20,13 +20,13 @@ fun main() {
         SyncPart.COLORS to mapOf("gradient_profiles" to "3","accent" to "4"),
         SyncPart.MOTION to mapOf("view_idle" to "1","introMotion" to "true"))
     check(decodeStyle(Json.parseToJsonElement(encodeStyle(settings).toString()).jsonObject)==settings)
-    for ((k,v) in listOf("access_token" to "token","accent" to "5","home_raw" to "Large",
+    for ((k,v) in listOf("access_token" to "token","accent" to "6","home_raw" to "Large",
         "view_speed" to "-1","size_$row" to "OTHER","layout" to "unsupported","_auto" to "true","smart" to "true")) {
         check(!StyleRules.valid(k,v))
     }
     check(runCatching { decodeStyle(encodeStyle(mapOf(SyncPart.HOME to mapOf("accent" to "1")))) }.isFailure)
     check(runCatching { decodeStyle(buildJsonObject { put("features",JsonObject(emptyMap())) }) }.isFailure)
-    val options = listOf(emptyMap<String,String>()) + (0..4).map { mapOf("accent" to it.toString()) }
+    val options = listOf(emptyMap<String,String>()) + (0..5).map { mapOf("accent" to it.toString()) }
     for (b in options) for (l in options) for (r in options) {
         val result = runCatching { plan(b,l,r,SyncAction.MERGE) }
         if (l != b && r != b && l != r) check(result.exceptionOrNull() is StyleConflict)

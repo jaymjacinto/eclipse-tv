@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.search
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.eclipseGlass
 import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.screens.home.HeroBackdropState
@@ -617,7 +618,7 @@ fun SearchScreen(
         }
 
         LazyColumn(
-            modifier = Modifier
+            modifier = Modifier.dpadHoldScroll(listState, enabled = !isDiscoverMode)
                 .fillMaxSize()
                 .recompositionHighlighter()
                 .dpadRepeatThrottle(),

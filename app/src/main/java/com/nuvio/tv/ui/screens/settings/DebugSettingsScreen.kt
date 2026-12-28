@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.settings
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,7 @@ fun DebugSettingsContent(
         Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = debugListState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.dpadHoldScroll(debugListState).fillMaxSize(),
             contentPadding = PaddingValues(top = NuvioTheme.spacing.md, bottom = NuvioTheme.spacing.xxl),
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {

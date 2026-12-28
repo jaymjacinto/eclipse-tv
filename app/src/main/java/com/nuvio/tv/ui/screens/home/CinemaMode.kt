@@ -80,7 +80,7 @@ internal object Look {
 @Composable
 internal fun CinemaPause(available: Boolean, ratings: Boolean, preview: () -> HeroPreview?) {
     val timeout = cinemaDelay(Look.read("idle"))
-    if (!available || timeout == 0L || EclipseBrowse.open || EclipseBrowse.quick) return
+    if (!available || timeout == 0L || EclipseBrowse.quick) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = LocalView.current
     val latest = rememberUpdatedState(preview)

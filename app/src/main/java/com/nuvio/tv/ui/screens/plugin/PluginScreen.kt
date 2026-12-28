@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.plugin
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 
@@ -184,7 +185,7 @@ fun PluginScreenContent(
                 state = listState,
                 contentPadding = PaddingValues(bottom = NuvioTheme.spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
-                modifier = Modifier
+                modifier = Modifier.dpadHoldScroll(listState)
                     .fillMaxSize()
                     .focusRestorer(manageFromPhoneFocusRequester)
             ) {

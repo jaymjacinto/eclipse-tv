@@ -14,6 +14,8 @@
     <uses-permission android:name="com.android.providers.tv.permission.READ_EPG_DATA" />
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Keeps Wi-Fi awake while a video plays. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -34,8 +36,8 @@
     <application
         android:name=".NuvioApplication"
         android:allowBackup="false"
-        android:banner="@drawable/eclipse_banner"
-        android:icon="@drawable/eclipse_icon"
+        android:banner="@drawable/eclipse_banner_graphite"
+        android:icon="@drawable/eclipse_icon_graphite"
         android:label="${eclipseTitle}"
         android:largeHeap="true"
         android:extractNativeLibs="true"
@@ -108,7 +110,7 @@
             android:name=".launcher.AppIconDefault"
             android:banner="@drawable/eclipse_banner"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@drawable/eclipse_icon"
             android:label="${eclipseTitle}"
@@ -193,7 +195,7 @@
             android:name=".launcher.AppIconGraphite"
             android:banner="@drawable/eclipse_banner_graphite"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|keyboard|keyboardHidden|navigation|layoutDirection|fontScale|locale"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@drawable/eclipse_icon_graphite"
             android:label="${eclipseTitle}"

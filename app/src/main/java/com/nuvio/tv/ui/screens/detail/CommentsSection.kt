@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.util.dpadHoldScroll
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 import androidx.compose.animation.AnimatedContent
@@ -723,7 +724,7 @@ private fun EpisodeCommentPickerDialog(
                 }
             }
             LazyColumn(
-                modifier = Modifier
+                modifier = Modifier.dpadHoldScroll(episodeListState)
                     .fillMaxWidth()
                     .height(320.dp),
                 state = episodeListState,
@@ -1098,15 +1099,6 @@ private fun formatCommentTimestamp(createdAt: String?, updatedAt: String?): Stri
 
     val formatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
     return formatter.format(instant.atZone(ZoneId.systemDefault()))
-}
-
-private fun commentMaxLines(length: Int): Int = when {
-    length <= 160 -> 7
-    length <= 280 -> 10
-    length <= 420 -> 13
-    length <= 650 -> 17
-    length <= 900 -> 22
-    else -> 28
 }
 
 private fun selectedEpisodeLabel(video: Video): String {

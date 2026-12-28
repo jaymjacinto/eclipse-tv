@@ -6,5 +6,10 @@ enum class AppIconOption(val key: String) {
     EMERALD("emerald"),
     ROSE_GOLD("rose_gold"),
     COPPER("copper"),
-    GRAPHITE("graphite")
+    GRAPHITE("graphite");
+
+    companion object {
+        /** The icon the manifest enables until someone picks one. */
+        val DEFAULT = GRAPHITE
+    }
 }

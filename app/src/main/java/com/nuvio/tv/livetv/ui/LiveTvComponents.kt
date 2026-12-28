@@ -201,11 +201,6 @@ internal fun focusedTextColor(focused: Boolean): Color =
     if (focused && LocalLiveSolidHighlight.current) NuvioTheme.colors.OnSecondary else paper
 
 @Composable
-internal fun focusedSecondaryTextColor(focused: Boolean): Color =
-    if (focused && LocalLiveSolidHighlight.current) NuvioTheme.colors.OnSecondary.copy(alpha = 0.8f)
-    else slate
-
-@Composable
 internal fun ChannelLogo(channel:LiveChannel, size:Dp) {
     val ids=remember(channel.stationId,channel.tvgId){listOfNotNull(channel.stationId,channel.tvgId)}
     val labels=remember(channel.guideName,channel.tvgName,channel.name){

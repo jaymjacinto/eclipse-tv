@@ -16,17 +16,27 @@ import androidx.media3.extractor.ts.TsExtractor
 /**
  * Short skips move the original sample queue cursors. A longer seek reloads from
  * the private session file via Media3's normal progressive seek mechanism.
- * Native windows, guide archives and Multiview tiles bypass this.
+ * Native windows bypass this. Guide archives and Multiview tiles only keep their feed alive.
  */
 @OptIn(UnstableApi::class)
-internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtractorsFactory()) :
-    ExtractorsFactory by defaults {
+internal class LocalReplay(
+    private val defaults: ExtractorsFactory = DefaultExtractorsFactory(),
+    /** False keeps the feed alive through dropped connections without adding a rewind window. */
+    private val rewinds: Boolean = true,
+    private val small: Boolean = false
+) : ExtractorsFactory by defaults {
     @Volatile private var relay: SessionReplay? = null
+    /** How far behind the newest picture "live" sits, so there is something to play from. */
+    @Volatile var headroomMs = 1_500L
 
-    fun dataSource(factory: DataSource.Factory, directory: () -> java.io.File) = DataSource.Factory {
-        SessionReplay(factory.createDataSource(), directory).also { relay = it }
+    fun dataSource(factory: DataSource.Factory, hangUp: (() -> Unit)? = null, directory: () -> java.io.File) = DataSource.Factory {
+        SessionReplay(factory.createDataSource(), small, hangUp, if (rewinds) directory else null).also { relay = it }
     }
+    /** This feed can't be opened from its start again. Going live needs a new one. */
+    val oneWay get() = !rewinds && relay?.cache != null
     val hasSessionHistory get() = relay?.cache?.windowUs() != null
+    /** The channel moved on without us during a long pause. Only a new connection is live. */
+    val stale get() = relay?.cache?.stale == true
     fun background(value: Boolean) { relay?.background(value) }
 
     @Volatile private var tracks = emptyList<SampleQueue>()
@@ -49,7 +59,7 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
                     super.init(object : ExtractorOutput by output {
                         override fun seekMap(map: SeekMap) {
                             val file = relay?.cache
-                            if (file == null || map.isSeekable) return output.seekMap(map)
+                            if (!rewinds || file == null || map.isSeekable) return output.seekMap(map)
                             output.seekMap(object : ForwardingSeekMap(map) {
                                 override fun isSeekable() = true
                                 override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints =
@@ -73,7 +83,7 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
     fun wrap(source: MediaSource): MediaSource = object : WrappingMediaSource(source) {
         override fun onChildSourceInfoRefreshed(newTimeline: Timeline) {
             val info = newTimeline.getWindow(0, Timeline.Window())
-            active = tracks.isNotEmpty() && info.isLive && !info.isPlaceholder && (!info.isSeekable || relay?.cache != null)
+            active = rewinds && tracks.isNotEmpty() && info.isLive && !info.isPlaceholder && (!info.isSeekable || relay?.cache != null)
             if (!active) return super.onChildSourceInfoRefreshed(newTimeline)
             super.onChildSourceInfoRefreshed(object : ForwardingTimeline(newTimeline) {
                 override fun getWindow(index: Int, window: Window, projectionUs: Long): Window =
@@ -120,7 +130,7 @@ internal class LocalReplay(private val defaults: ExtractorsFactory = DefaultExtr
     fun windowMs(): LongRange? = availableUs()?.let {
         // Leave decoder headroom at the leading edge to avoid a rebuffer on +10.
         val start = (it.first + 999) / 1000
-        start..maxOf(start, it.last / 1000 - 1_500)
+        start..maxOf(start, it.last / 1000 - headroomMs)
     }
 
     private inner class BufferedPeriod(val child: MediaPeriod, val allocator: Allocator) : MediaPeriod by child {

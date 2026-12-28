@@ -24,6 +24,13 @@ fun shouldShowStartupSplash(
 ): Boolean = enabled && !complete &&
     (destination == StartupDestination.Loading || destination == StartupDestination.Home)
 
+/** The opening may finish over the profile, setup or home screen, but never delays a title opened directly. */
+fun holdsStartupOpening(
+    enabled: Boolean,
+    running: Boolean,
+    destination: StartupDestination
+): Boolean = enabled && running && destination != StartupDestination.Content
+
 fun shouldShowHomeStartupLoader(
     loading: Boolean,
     sharedSplashEnabled: Boolean,

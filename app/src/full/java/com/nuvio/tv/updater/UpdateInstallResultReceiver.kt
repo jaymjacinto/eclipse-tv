@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
+import android.widget.Toast
 import java.io.File
 
 private const val TAG = "UpdateInstall"
@@ -38,12 +39,21 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                             .onFailure {
                                 Log.w(TAG, "Install confirmation screen unavailable", it)
                                 runCatching { context.packageManager.packageInstaller.abandonSession(sessionId) }
-                                retryAfterFailure(context, apkFile, background = false, withDexMetadata = false)
+                                if (apkFile?.path != context.applicationInfo.sourceDir) {
+                                    retryAfterFailure(context, apkFile, background = false, withDexMetadata = false)
+                                }
                             }
                     }
                 }
             }
-            else -> retryAfterFailure(context, apkFile, background, withDexMetadata)
+            else -> {
+                if (apkFile?.path == context.applicationInfo.sourceDir) {
+                    // The speed setup reinstalls the running app. Without the profile there is nothing to retry.
+                    if (status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                        Toast.makeText(context, "Android could not finish the speed setup. Nothing was changed.", Toast.LENGTH_LONG).show()
+                    }
+                } else retryAfterFailure(context, apkFile, background, withDexMetadata)
+            }
         }
     }
 
