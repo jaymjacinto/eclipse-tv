@@ -99,7 +99,9 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 </tr>
 </table>
 
-*Screens from Eclipse TV 1.3.1 with sample titles, channels and scores. Colors depend on the accent you choose.*
+*Screens from Eclipse TV 1.3.1. The films are Creative Commons or public domain; channels and scores are samples. Colors depend on the accent you choose.*
+
+<sub>Film artwork: *Sintel*, *Tears of Steel* and *Big Buck Bunny* © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). *Cosmos Laundromat* © Blender Foundation, *Sol Levante* and *Meridian* © Netflix, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Artwork is cropped, and the posters for the last three are film stills with the title added. Posters for *Charade*, *His Girl Friday*, *The Gold Rush* and *Metropolis* are public domain, from Wikimedia Commons.</sub>
 
 ## Install on your TV
 
