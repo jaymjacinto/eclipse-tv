@@ -84,20 +84,22 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 
 ## Explore the interface
 
-<p><a href="assets/eclipse/Sports.png"><img src="assets/eclipse/Sports.png" width="100%" alt="Sports schedule in graphite with live games, scores and time remaining"></a><br><strong>Sports</strong> · See what’s on and open a game on one of your channels.</p>
-
 <table>
 <tr>
-<td width="50%"><a href="assets/eclipse/Following.png"><img src="assets/eclipse/Following.png" width="100%" alt="Following page with a featured live game above rows of followed teams"></a><br><strong>Following</strong> · Keep your teams’ games together.</td>
-<td width="50%"><a href="assets/eclipse/Home.png"><img src="assets/eclipse/Home.png" width="100%" alt="Home with a featured title above the Continue Watching row"></a><br><strong>Home</strong> · See what’s left to watch.</td>
+<td width="50%"><a href="assets/eclipse/Home.png"><img src="assets/eclipse/Home.png" width="100%" alt="Home with a featured movie above rows of titles"></a><br><strong>Home</strong> · See what’s new and what’s left to watch.</td>
+<td width="50%"><a href="assets/eclipse/LiveTV.png"><img src="assets/eclipse/LiveTV.png" width="100%" alt="Live TV guide with channels, a timeline and the selected program"></a><br><strong>Live TV</strong> · Browse the guide on your own channels.</td>
 </tr>
 <tr>
-<td><a href="assets/eclipse/Collections.png"><img src="assets/eclipse/Collections.png" width="100%" alt="Collections arranged in separate Streaming and Genres rows"></a><br><strong>Collections</strong> · Browse your Xperience rows.</td>
-<td><a href="assets/eclipse/Series.png"><img src="assets/eclipse/Series.png" width="100%" alt="Series details with season selection and episode thumbnails"></a><br><strong>Series</strong> · Choose a season or resume an episode.</td>
+<td width="50%"><a href="assets/eclipse/Sports.png"><img src="assets/eclipse/Sports.png" width="100%" alt="Sports schedule with live games, scores and time remaining"></a><br><strong>Sports</strong> · See what’s on and open a game.</td>
+<td width="50%"><a href="assets/eclipse/Following.png"><img src="assets/eclipse/Following.png" width="100%" alt="Following page with a featured live game above rows of followed teams"></a><br><strong>Following</strong> · Keep your teams’ games together.</td>
+</tr>
+<tr>
+<td width="50%"><a href="assets/eclipse/Discover.png"><img src="assets/eclipse/Discover.png" width="100%" alt="Discover with a preview of the selected movie beside a grid of posters"></a><br><strong>Discover</strong> · Preview a title before you open it.</td>
+<td width="50%"><a href="assets/eclipse/Settings.png"><img src="assets/eclipse/Settings.png" width="100%" alt="Settings with sections for appearance, playback, Live TV and accounts"></a><br><strong>Settings</strong> · Set up each profile your way.</td>
 </tr>
 </table>
 
-*The Sports screens are from 1.3.1 with sample games and scores. The others are design concepts. The released interface and available artwork can vary.*
+*Screens from Eclipse TV 1.3.1 with sample titles, channels and scores. Colors depend on the accent you choose.*
 
 ## Install on your TV
 
