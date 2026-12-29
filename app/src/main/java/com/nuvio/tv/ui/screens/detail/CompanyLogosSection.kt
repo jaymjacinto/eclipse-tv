@@ -51,6 +51,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -318,13 +320,21 @@ private fun CompanyLogoCard(
                     contentScale = ContentScale.Fit
                 )
             } else {
+                // Many smaller companies have no logo on TMDB, so the name stands in for it.
+                // The card is always white, so the text can't use the theme's light colours.
                 Text(
                     text = company.name,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = NuvioTheme.extendedColors.textSecondary,
-                    maxLines = 1,
+                    style = if (company.name.length > 26) {
+                        MaterialTheme.typography.labelMedium
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    color = Color(0xFF1C1C1E),
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = NuvioTheme.spacing.lg)
+                    modifier = Modifier.padding(horizontal = 10.dp)
                 )
             }
         }

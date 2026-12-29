@@ -151,6 +151,10 @@ fun HeroContentSection(
         }
     }
     var logoLoadFailed by remember(meta.logo) { mutableStateOf(false) }
+    // The description can only be focused while it is cut off, so Up leads there only then.
+    val descriptionFocusRequester = remember { FocusRequester() }
+    var descriptionTruncated by remember(meta.id, meta.description) { mutableStateOf(false) }
+    val heroActionUp = if (descriptionTruncated) descriptionFocusRequester else FocusRequester.Cancel
     val shouldShowLogo =
         !meta.logo.isNullOrBlank() &&
             !logoLoadFailed &&
@@ -300,10 +304,15 @@ fun HeroContentSection(
                         SynopsisDescription(
                             description = description,
                             onShowFullDescription = onShowFullDescription,
+                            focusRequester = descriptionFocusRequester,
+                            upFocusRequester = FocusRequester.Cancel,
                             downFocusRequester = playButtonFocusRequester,
                             maxLines = 3,
                             onFocused = onHeroActionFocused,
-                            onTruncationChanged = onTruncationChanged,
+                            onTruncationChanged = {
+                                descriptionTruncated = it
+                                onTruncationChanged(it)
+                            },
                             modifier = Modifier
                                 .fillMaxWidth(0.54f)
                                 .padding(bottom = NuvioTheme.spacing.md)
@@ -325,6 +334,7 @@ fun HeroContentSection(
                             },
                             onLongPress = onPlayLongPress,
                             focusRequester = playButtonFocusRequester,
+                            upFocusRequester = heroActionUp,
                             restoreFocusToken = restorePlayFocusToken,
                             onFocusRestored = {
                                 onHeroActionFocused()
@@ -343,7 +353,8 @@ fun HeroContentSection(
                             caption = if (isInLibrary) "Saved" else "My list",
                             onClick = onToggleLibrary,
                             onLongPress = onLibraryLongPress,
-                            onFocused = onHeroActionFocused
+                            onFocused = onHeroActionFocused,
+                            upFocusRequester = heroActionUp
                         )
 
                         if (meta.apiType == "movie") {
@@ -364,7 +375,8 @@ fun HeroContentSection(
                                 toggleable = true,
                                 selectedContainerColor = Color.White,
                                 selectedContentColor = Color.Black,
-                                onFocused = onHeroActionFocused
+                                onFocused = onHeroActionFocused,
+                                upFocusRequester = heroActionUp
                             )
                         }
 
@@ -373,7 +385,8 @@ fun HeroContentSection(
                                 painter = trailerPainter,
                                 contentDescription = stringResource(R.string.hero_play_trailer),
                                 onClick = onTrailerClick,
-                                onFocused = onHeroActionFocused
+                                onFocused = onHeroActionFocused,
+                                upFocusRequester = heroActionUp
                             )
                         }
 
@@ -385,7 +398,8 @@ fun HeroContentSection(
                                 ),
                                 onClick = { if (!shuffleActionPending) onRandomEpisodeClick() },
                                 focusRequester = randomEpisodeFocusRequester,
-                                onFocused = onHeroActionFocused
+                                onFocused = onHeroActionFocused,
+                                upFocusRequester = heroActionUp
                             )
                         }
                     }
@@ -410,6 +424,7 @@ internal fun PlayButton(
     modifier: Modifier = Modifier,
     onLongPress: (() -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    upFocusRequester: FocusRequester = FocusRequester.Cancel,
     restoreFocusToken: Int = 0,
     onFocusRestored: () -> Unit = {}
 ) {
@@ -472,7 +487,7 @@ internal fun PlayButton(
                 }
                 false
             }
-            .focusProperties { up = FocusRequester.Cancel }
+            .focusProperties { up = upFocusRequester }
             .then(
                 if (text == null) {
                     Modifier.semantics { this.contentDescription = playFallbackLabel }
@@ -533,6 +548,7 @@ private fun ActionIconButtonPainter(
     contentDescription: String,
     onClick: () -> Unit,
     onFocused: () -> Unit = {},
+    upFocusRequester: FocusRequester = FocusRequester.Cancel,
     enabled: Boolean = true
 ) {
     IconButton(
@@ -543,7 +559,7 @@ private fun ActionIconButtonPainter(
             .onFocusChanged { state ->
                 if (state.isFocused) onFocused()
             }
-            .focusProperties { up = FocusRequester.Cancel },
+            .focusProperties { up = upFocusRequester },
         colors = IconButtonDefaults.colors(
             containerColor = Color(0xE528282B),
             focusedContainerColor = com.nuvio.tv.Lagoon,
@@ -584,6 +600,7 @@ private fun ActionIconButton(
     selectedContainerColor: Color = com.nuvio.tv.Lagoon,
     selectedContentColor: Color = Color.Black,
     onFocused: () -> Unit = {},
+    upFocusRequester: FocusRequester = FocusRequester.Cancel,
     focusRequester: FocusRequester? = null
 ) {
     var longPressTriggered by remember { mutableStateOf(false) }
@@ -637,7 +654,7 @@ private fun ActionIconButton(
                 }
                 false
             }
-            .focusProperties { up = FocusRequester.Cancel }
+            .focusProperties { up = upFocusRequester }
             .semantics {
                 if (toggleable) {
                     role = Role.Checkbox
