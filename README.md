@@ -2,15 +2,22 @@
   <img src="assets/eclipse/banner.png" width="100%" alt="Eclipse for Android TV and Google TV">
 </p>
 
-# Eclipse TV 1.3.1
+# Eclipse TV 1.3.2
 
-**Build 1203 · Android TV and Google TV**
+**Build 1206 · Android TV and Google TV**
 
-[Download this source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/release/1.3.1-1203.zip) · [Build and test notes](RELEASE-1.3.1.md) · [Sports Hub notes](SPORTS-HUB.md)
+[Download this source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/release/1.3.2-1206.zip) · [Build and test notes](RELEASE-1.3.2.md) · [Sports Hub notes](SPORTS-HUB.md)
 
-This is the matching source for build 1203. It follows [Beta 5](https://github.com/jaymjacinto/eclipse-tv/tree/beta/1.3.1-1161) and the Sports Hub previews.
+This is the matching source for build 1206. It follows [1.3.1](https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.1-1203).
 
 ## Changes
+
+- One press of OK or Play/Pause pauses or resumes a movie or episode.
+- Up from the buttons on a movie or series page reaches Read more, which opens the full description.
+- The player shows the poster of a series instead of a picture from the episode.
+- Production companies without a logo show their name in dark text.
+
+## Changes in 1.3.1
 
 - The Sports tab shows schedules and live scores, follows teams and opens games on your own channels.
 - Direct Live TV channels reconnect after a brief drop. You can pause, rewind and scan them.
@@ -34,7 +41,7 @@ CI_USE_DEBUG_SIGNING=true bash ./gradlew :app:assembleFullRelease \
 
 The preview uses a separate application ID and disables in-app updates. For a connected build, supply your own public device app IDs for `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID` and `MDBLIST_CLIENT_ID`, plus `ECLIPSE_WORKER` with your HTTPS workers.dev origin. Set these in your environment or in an untracked `local.dev.properties` file. See [example configuration](local.example.properties) and [Worker setup](worker/Setup-Sync.md). Keep service secrets on the server.
 
-To build the unsigned universal APK for Eclipse TV 1.3.1 (1203), leave the local FFmpeg decoder option off and run
+To build the unsigned universal APK for Eclipse TV 1.3.2 (1206), leave the local FFmpeg decoder option off and run
 
 ```sh
 bash ./gradlew :app:assembleFullRelease -PeclipseUniversalOnly=true -PeclipseUnsigned=true
