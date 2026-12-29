@@ -184,6 +184,9 @@ class PlayerRuntimeController(
     internal val contentType: String? = navigationArgs.contentType
     internal val contentName: String? = navigationArgs.contentName
     internal val poster: String? = navigationArgs.poster
+    /** Poster beside the title. For an episode, [poster] can be its still, so wait for the show's own. */
+    internal val screenPoster = kotlinx.coroutines.flow.MutableStateFlow(
+        launchPoster(navigationArgs.poster, navigationArgs.contentType, navigationArgs.initialSeason))
     internal val backdrop: String? = navigationArgs.backdrop
     internal val logo: String? = navigationArgs.logo
     internal val videoId: String? = navigationArgs.videoId

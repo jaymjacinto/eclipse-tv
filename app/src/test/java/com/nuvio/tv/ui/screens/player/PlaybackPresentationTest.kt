@@ -16,6 +16,14 @@ class PlaybackPresentationTest {
         assertEquals(url, playbackPosterUrl("  $url "))
     }
 
+    @Test fun episodeStillIsNeverTheLaunchPoster() {
+        assertNull(launchPoster("https://example.org/still.jpg", "series", 1))
+        assertNull(launchPoster("https://example.org/still.jpg", "TV", null))
+        assertNull(launchPoster("https://example.org/still.jpg", "anime", 1))
+        assertEquals("https://example.org/film.jpg", launchPoster("https://example.org/film.jpg", "movie", null))
+        assertEquals("https://example.org/file.jpg", launchPoster("https://example.org/file.jpg", "cloud", 1))
+    }
+
     @Test fun clockRespectsSpeedAndMinuteBoundaries() {
         assertEquals(2L, playbackEndMinute(60_000, 10_000, 130_000, 2f))
         assertEquals(5L, playbackEndMinute(60_000, 10_000, 130_000, .5f))

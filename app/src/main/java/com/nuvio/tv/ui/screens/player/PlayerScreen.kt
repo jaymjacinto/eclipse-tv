@@ -263,6 +263,7 @@ fun PlayerScreen(
     var subtitleDelayFocusTarget by remember { mutableStateOf(SubtitleDelayFocusTarget.SLIDER) }
     val subtitleDelayResetFocusRequester = remember { FocusRequester() }
     val subtitleDelaySyncLineFocusRequester = remember { FocusRequester() }
+    val handledPress = remember { HandledPress() }
     var subtitleTimingConsumeNextConfirmKeyUp by remember { mutableStateOf(false) }
     var reportCodeVisible by remember { mutableStateOf(false) }
     var exitDispatched by remember { mutableStateOf(false) }
@@ -651,6 +652,10 @@ fun PlayerScreen(
             .focusRequester(containerFocusRequester)
             .focusable(enabled = uiState.error == null)
             .onPreviewKeyEvent { keyEvent ->
+                // Showing the controls focuses Play/Pause while OK is still down. Its release
+                // must not reach that button, or one press pauses and resumes at once.
+                if (handledPress.owns(keyEvent.nativeKeyEvent)) return@onPreviewKeyEvent true
+
                 // Consume the confirm KEY_UP that opened the subtitle timing dialog before
                 // the newly focused "Sync" button can treat it as a second click. Preview
                 // is required: after open, focus moves into the dialog so onKeyEvent on
@@ -851,6 +856,7 @@ fun PlayerScreen(
                             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                             KeyEvent.KEYCODE_MEDIA_PLAY -> {
                                 // Resume directly from pause overlay in one click.
+                                handledPress.claim(keyEvent.nativeKeyEvent)
                                 viewModel.onEvent(PlayerEvent.OnPlayPause)
                             }
                             KeyEvent.KEYCODE_MEDIA_PAUSE,
@@ -865,6 +871,7 @@ fun PlayerScreen(
                     when (keyEvent.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                             if (!uiState.showControls) {
+                                handledPress.claim(keyEvent.nativeKeyEvent)
                                 viewModel.onEvent(PlayerEvent.OnPlayPause)
                                 true
                             } else {
@@ -926,6 +933,7 @@ fun PlayerScreen(
                             }
                         }
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                            handledPress.claim(keyEvent.nativeKeyEvent)
                             viewModel.onEvent(PlayerEvent.OnPlayPause)
                             true
                         }
@@ -2842,7 +2850,7 @@ private fun PlayerControlsOverlay(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    if (!isLivePlayback) PlaybackArtwork(viewModel.controller.poster)
+                    if (!isLivePlayback) PlaybackArtwork(viewModel.controller.screenPoster.collectAsState().value)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         val displayName = if (uiState.currentSeason != null && uiState.currentEpisode != null) {
                             uiState.contentName ?: uiState.title

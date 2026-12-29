@@ -62,6 +62,8 @@ internal fun PlayerRuntimeController.applyMetaDetails(meta: Meta) {
     metaVideos = meta.videos
     metaGenres = meta.genres
     metaCountry = meta.country
+    // A film keeps the poster it was opened with.
+    if (isEpisode(contentType, currentSeason)) playbackPosterUrl(meta.poster)?.let { screenPoster.value = it }
     // Fill in content language from meta if not provided via navigation args.
     if (contentLanguage == null) {
         contentLanguage = meta.resolveContentLanguage()
@@ -126,6 +128,9 @@ private suspend fun PlayerRuntimeController.enrichDescriptionFromTmdb(id: String
             language = settings.language
         )
     }.getOrNull() ?: return
+
+    // Only when the add-on had no poster for the show.
+    if (isEpisode(type, currentSeason)) playbackPosterUrl(enrichment.poster)?.let { screenPoster.compareAndSet(null, it) }
 
     val isSeries = type.lowercase() in listOf("series", "tv")
     val season = currentSeason
