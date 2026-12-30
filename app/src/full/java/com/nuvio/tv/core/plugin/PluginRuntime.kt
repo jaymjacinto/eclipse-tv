@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.plugin
 
+import com.nuvio.tv.core.logging.hostForLog
 import android.util.Log
 import com.dokar.quickjs.binding.define
 import com.dokar.quickjs.binding.function
@@ -298,7 +299,7 @@ class PluginRuntime @Inject constructor() {
                         try {
                             performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects, inFlightCalls)
                         } catch (t: Throwable) {
-                            Log.e(TAG, "Async fetch bridge error for $method $url: ${t.message}")
+                            Log.e(TAG, "Async fetch bridge error for $method ${url.hostForLog()}: ${t.message}")
                             gson.toJson(
                                 mapOf(
                                     "ok" to false,
@@ -608,7 +609,7 @@ class PluginRuntime @Inject constructor() {
                             }
                         }
                     } catch (e: Exception) {
-                        Log.w(TAG, "Failed to read/decode response body for $url: ${e.message}")
+                        Log.w(TAG, "Failed to read/decode response body for ${url.hostForLog()}: ${e.message}")
                         BoundedReadResult(ByteArray(0), false)
                     }
 

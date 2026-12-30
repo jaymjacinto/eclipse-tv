@@ -881,10 +881,28 @@ open class MainActivity : ComponentActivity() {
                             !mainUiPrefs.addonSetupSkipped
                     val pendingDeepLink by pendingDeepLinkUrl.collectAsState()
 
-                    LaunchedEffect(pendingDeepLink) {
-                        val url = pendingDeepLink ?: return@LaunchedEffect
+                    // Any app or web page can open such a link, so nothing is installed unasked.
+                    var approvedAddonLink by remember { mutableStateOf<String?>(null) }
+                    val addonLink = remember(pendingDeepLink) {
+                        pendingDeepLink?.let(DeepLinkParser::parse) as? AppDeepLink.AddonInstall
+                    }
+                    if (addonLink != null && approvedAddonLink != pendingDeepLink) {
+                        com.nuvio.tv.ui.components.AddonLinkDialog(
+                            address = addonLink.manifestUrl,
+                            onInstall = { approvedAddonLink = pendingDeepLink },
+                            onDismiss = { pendingDeepLinkUrl.value = null }
+                        )
+                    }
+
+                    LaunchedEffect(pendingDeepLink, approvedAddonLink) {
+                        val url = pendingDeepLink
+                        if (url == null) {
+                            // The same link asks again next time.
+                            approvedAddonLink = null
+                            return@LaunchedEffect
+                        }
                         val deepLink = DeepLinkParser.parse(url)
-                        if (deepLink is AppDeepLink.AddonInstall && (needsEssentialAddonSetup || !layoutChosen)) {
+                        if (deepLink is AppDeepLink.AddonInstall && approvedAddonLink == url && (needsEssentialAddonSetup || !layoutChosen)) {
                             Toast.makeText(context, context.getString(R.string.addon_installing), Toast.LENGTH_SHORT).show()
                             val installResult = deepLinkHandler.installAddon(deepLink.manifestUrl)
                             if (pendingDeepLinkUrl.value == url) {
@@ -1037,7 +1055,7 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    LaunchedEffect(navController, layoutChosen, pendingDeepLink) {
+                    LaunchedEffect(navController, layoutChosen, pendingDeepLink, approvedAddonLink) {
                         val url = pendingDeepLink ?: return@LaunchedEffect
                         if (!layoutChosen) return@LaunchedEffect
                         when (val deepLink = DeepLinkParser.parse(url)) {
@@ -1059,6 +1077,7 @@ open class MainActivity : ComponentActivity() {
                                 }
                             }
                             is AppDeepLink.AddonInstall -> {
+                                if (approvedAddonLink != url) return@LaunchedEffect
                                 navController.navigate(Screen.AddonManager.route) {
                                     launchSingleTop = true
                                 }

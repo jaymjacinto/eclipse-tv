@@ -18,7 +18,7 @@ class AddonConfigServer(
     private val traktSearchProvider: ((TraktSourceSearchRequest) -> List<TraktSourceSearchResultInfo>)? = null,
     private val logoProvider: (() -> ByteArray?)? = null,
     port: Int = 8080
-) : NanoHTTPD(port) {
+) : PhoneSetupServer(port) {
 
     private val gson = Gson()
     private val pendingChanges = ConcurrentHashMap<String, PendingAddonChange>()
@@ -31,8 +31,7 @@ class AddonConfigServer(
         pendingChanges[id]?.status = AddonChangeStatus.REJECTED
     }
 
-    override fun serve(session: IHTTPSession): Response {
-        val uri = session.uri
+    override fun respond(session: IHTTPSession, uri: String): Response {
         val method = session.method
 
         return when {
@@ -52,11 +51,7 @@ class AddonConfigServer(
     }
 
     private fun serveWebPage(): Response {
-        return newFixedLengthResponse(
-            Response.Status.OK,
-            "text/html; charset=utf-8",
-            AddonWebPage.getHtml(context, webConfigMode)
-        )
+        return page(AddonWebPage.getHtml(context, webConfigMode))
     }
 
     private fun serveLogo(): Response {

@@ -214,27 +214,31 @@ class PluginDataStore @Inject constructor(
     }
 
     // Scraper code storage
+    /** The id comes from the repository: it names a file here, never a folder elsewhere. */
+    private fun codeFile(dir: File, scraperId: String) =
+        File(dir, scraperId.replace('/', '_').replace('\\', '_') + ".js")
+
     fun getScraperCodeFile(scraperId: String): File {
-        return File(codeDir, "$scraperId.js")
+        return codeFile(codeDir, scraperId)
     }
 
     suspend fun saveScraperCode(scraperId: String, code: String) {
         val dir = ensureCodeDir()
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            File(dir, "$scraperId.js").writeText(code)
+            codeFile(dir, scraperId).writeText(code)
         }
     }
 
     suspend fun getScraperCode(scraperId: String): String? {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val file = File(codeDir, "$scraperId.js")
+            val file = codeFile(codeDir, scraperId)
             if (file.exists()) file.readText() else null
         }
     }
 
     suspend fun deleteScraperCode(scraperId: String) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            File(codeDir, "$scraperId.js").delete()
+            codeFile(codeDir, scraperId).delete()
         }
     }
 

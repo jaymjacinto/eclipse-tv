@@ -11,6 +11,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.core.network.onlySecureCode
+import com.nuvio.tv.core.network.stringUpTo
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import javax.inject.Inject
@@ -43,6 +45,7 @@ class ExternalRepoParser @Inject constructor(
         .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
         .followRedirects(true)
+        .onlySecureCode()
         .build()
 
     private val repoManifestAdapter = moshi.adapter(ExternalRepoManifest::class.java)
@@ -124,7 +127,7 @@ class ExternalRepoParser @Inject constructor(
                     Log.e(TAG, "HTTP ${response.code} for $url")
                     return null
                 }
-                response.body?.string()
+                response.body?.stringUpTo(20L * 1024 * 1024)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch $url: ${e.message}")

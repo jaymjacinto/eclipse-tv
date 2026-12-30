@@ -1738,6 +1738,7 @@
     <string name="addon_install_placeholder">https://example.com</string>
     <string name="addon_installing">Installing</string>
     <string name="addon_install_btn">Install</string>
+    <string name="addon_link_message">A link wants to install an addon from %1$s. Only install it if you opened this link yourself.</string>
     <string name="addon_install_success">Installed %1$s</string>
     <string name="addon_error_invalid_url">Enter a valid addon URL</string>
     <string name="addon_error_invalid_scheme">Addon URL must start with http or https</string>

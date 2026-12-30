@@ -1,5 +1,6 @@
 package com.nuvio.tv.core.player
 
+import com.nuvio.tv.core.logging.hostForLog
 import android.app.Activity
 import android.content.Context
 import android.media.MediaExtractor
@@ -1317,7 +1318,7 @@ object FrameRateUtils {
             }
         } catch (e: Exception) {
             call.cancel()
-            Log.w(TAG, "fetchHttpRangeToFile failed for url=$url range=$rangeHeader: ${e.message}")
+            Log.w(TAG, "fetchHttpRangeToFile failed for url=${url.hostForLog()} range=$rangeHeader: ${e.message}")
             HttpRangeFetchResult(success = false)
         }
     }

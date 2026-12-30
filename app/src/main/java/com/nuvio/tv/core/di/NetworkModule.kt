@@ -139,7 +139,7 @@ object NetworkModule {
 
     /**
      * Permissive client for addon-provided URLs, including self-hosted servers with self-signed
-     * certificates. Uses a separate cache from first-party traffic.
+     * certificates (see KnownCertificates). Uses a separate cache from first-party traffic.
      *
      * Do not use for first-party endpoints.
      */
@@ -161,7 +161,7 @@ object NetworkModule {
         return okHttpClient.newBuilder()
             .cache(Cache(File(context.cacheDir, "addon_http_cache"), 50L * 1024 * 1024))
             .sslSocketFactory(sslContext.socketFactory, trustAllManager)
-            .hostnameVerifier { _, _ -> true }
+            .hostnameVerifier(com.nuvio.tv.core.network.KnownCertificates.shared.lenient)
             .build()
     }
 

@@ -17,6 +17,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.nuvio.tv.core.network.IPv4FirstDns
+import com.nuvio.tv.core.network.bytesUpTo
+import com.nuvio.tv.core.network.onlySecureCode
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -177,6 +179,7 @@ class ExternalExtensionLoader @Inject constructor(
         .connectTimeout(60, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
+        .onlySecureCode()
         .build()
 
     /** Cache of loaded MainAPI instances by scraper ID */
@@ -207,13 +210,6 @@ class ExternalExtensionLoader @Inject constructor(
         try {
             val targetFile = File(extensionsDir, "${safeFileName(scraperId)}.cs3")
 
-            // Remove existing read-only file before writing (DEX files are set
-            // read-only for API 28+ compat, so overwriting would fail with EACCES)
-            if (targetFile.exists()) {
-                targetFile.setWritable(true)
-                targetFile.delete()
-            }
-
             val request = Request.Builder()
                 .url(downloadUrl)
                 .header("User-Agent", "NuvioTV/1.0")
@@ -231,10 +227,13 @@ class ExternalExtensionLoader @Inject constructor(
                     return@withContext null
                 }
 
-                val bytes = response.body?.bytes() ?: return@withContext null
-                if (bytes.size > MAX_DEX_SIZE) {
-                    Log.w(TAG, "Extension $scraperId too large: ${bytes.size} bytes")
-                    return@withContext null
+                val bytes = response.body?.bytesUpTo(MAX_DEX_SIZE.toLong()) ?: return@withContext null
+
+                // Remove existing read-only file before writing (DEX files are set
+                // read-only for API 28+ compat, so overwriting would fail with EACCES)
+                if (targetFile.exists()) {
+                    targetFile.setWritable(true)
+                    targetFile.delete()
                 }
 
                 targetFile.writeBytes(bytes)

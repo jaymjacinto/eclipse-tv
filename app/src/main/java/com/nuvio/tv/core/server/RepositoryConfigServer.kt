@@ -14,7 +14,7 @@ class RepositoryConfigServer(
     private val onChangeProposed: (PendingRepoChange) -> Unit,
     private val logoProvider: (() -> ByteArray?)? = null,
     port: Int = 8090
-) : NanoHTTPD(port) {
+) : PhoneSetupServer(port) {
 
     data class RepositoryInfo(
         val url: String,
@@ -41,8 +41,7 @@ class RepositoryConfigServer(
         pendingChanges[id]?.status = ChangeStatus.REJECTED
     }
 
-    override fun serve(session: IHTTPSession): Response {
-        val uri = session.uri
+    override fun respond(session: IHTTPSession, uri: String): Response {
         val method = session.method
 
         return when {
@@ -56,7 +55,7 @@ class RepositoryConfigServer(
     }
 
     private fun serveWebPage(): Response {
-        return newFixedLengthResponse(Response.Status.OK, "text/html", RepositoryWebPage.getHtml(context))
+        return page(RepositoryWebPage.getHtml(context))
     }
 
     private fun serveLogo(): Response {

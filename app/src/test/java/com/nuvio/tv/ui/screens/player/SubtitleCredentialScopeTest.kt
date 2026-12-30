@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.player
 
+import com.nuvio.tv.core.network.KnownCertificates
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
@@ -269,12 +270,16 @@ class SubtitleCredentialScopeTest {
                 explicitHeaders = mapOf("X-Subtitle-Key" to "own")
             )
             // No connection retries, so request counts are exact.
+            // The app's own list trusts the system's authorities, which don't know this test's.
+            val known = KnownCertificates { tls.trustManager }
             val validated = subtitleHttpClient.newBuilder()
                 .dns(loopbackOnly)
                 .retryOnConnectionFailure(false)
                 .sslSocketFactory(tls.socketFactory, tls.trustManager)
+                .hostnameVerifier(known.strict)
                 .build()
             val permissive = subtitleUnvalidatedTlsHttpClient.newBuilder()
+                .hostnameVerifier(known.lenient)
                 .dns(loopbackOnly)
                 .retryOnConnectionFailure(false)
                 .build()

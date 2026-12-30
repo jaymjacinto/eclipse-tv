@@ -15,26 +15,22 @@ class DebridFormatterConfigServer(
     private val context: Context? = null,
     private val logoProvider: (() -> ByteArray?)? = null,
     port: Int = 8090
-) : NanoHTTPD(port) {
+) : PhoneSetupServer(port) {
     private val gson = Gson()
     private val settingsMapType = object : TypeToken<Map<String, Any?>>() {}.type
 
-    override fun serve(session: IHTTPSession): Response {
+    override fun respond(session: IHTTPSession, uri: String): Response {
         return when {
-            session.method == Method.GET && session.uri == "/" -> serveWebPage()
-            session.method == Method.GET && session.uri == "/logo.png" -> serveLogo()
-            session.method == Method.GET && session.uri == "/api/settings" -> serveSettings()
-            session.method == Method.POST && session.uri == "/api/settings" -> handleSettingsUpdate(session)
+            session.method == Method.GET && uri == "/" -> serveWebPage()
+            session.method == Method.GET && uri == "/logo.png" -> serveLogo()
+            session.method == Method.GET && uri == "/api/settings" -> serveSettings()
+            session.method == Method.POST && uri == "/api/settings" -> handleSettingsUpdate(session)
             else -> newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
         }
     }
 
     private fun serveWebPage(): Response {
-        return newFixedLengthResponse(
-            Response.Status.OK,
-            "text/html; charset=utf-8",
-            DebridFormatterWebPage.html(context)
-        )
+        return page(DebridFormatterWebPage.html(context))
     }
 
     private fun serveLogo(): Response {

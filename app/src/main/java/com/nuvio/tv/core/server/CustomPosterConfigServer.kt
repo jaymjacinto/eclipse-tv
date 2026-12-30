@@ -10,24 +10,20 @@ class CustomPosterConfigServer(
     private val onPatternChanged: (String) -> Unit,
     private val context: Context? = null,
     port: Int = 8092
-) : NanoHTTPD(port) {
+) : PhoneSetupServer(port) {
 
-    override fun serve(session: IHTTPSession): Response {
+    override fun respond(session: IHTTPSession, uri: String): Response {
         return when {
-            session.method == Method.GET && session.uri == "/" -> serveWebPage()
-            session.method == Method.GET && session.uri == "/api/pattern" -> serveCurrentPattern()
-            session.method == Method.POST && session.uri == "/api/pattern" -> handlePatternUpdate(session)
-            session.method == Method.POST && session.uri == "/api/clear" -> handleClear()
+            session.method == Method.GET && uri == "/" -> serveWebPage()
+            session.method == Method.GET && uri == "/api/pattern" -> serveCurrentPattern()
+            session.method == Method.POST && uri == "/api/pattern" -> handlePatternUpdate(session)
+            session.method == Method.POST && uri == "/api/clear" -> handleClear()
             else -> newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
         }
     }
 
     private fun serveWebPage(): Response =
-        newFixedLengthResponse(
-            Response.Status.OK,
-            "text/html; charset=utf-8",
-            CustomPosterWebPage.html(context)
-        )
+        page(CustomPosterWebPage.html(context))
 
     private fun serveCurrentPattern(): Response {
         val pattern = currentPatternProvider()

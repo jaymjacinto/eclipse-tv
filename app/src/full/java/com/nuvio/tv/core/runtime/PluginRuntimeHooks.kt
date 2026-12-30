@@ -55,6 +55,7 @@ object PluginRuntimeHooks {
                     .followRedirects(true)
                     .followSslRedirects(true)
                     .ignoreAllSSLErrors()
+                    .hostnameVerifier(com.nuvio.tv.core.network.KnownCertificates.shared.lenient)
                     .cache(Cache(
                         directory = File(currentApp.cacheDir, "http_cache"),
                         maxSize = 50L * 1024L * 1024L

@@ -25,7 +25,7 @@ class StreamBadgeConfigServer(
     private val context: Context? = null,
     private val logoProvider: (() -> ByteArray?)? = null,
     port: Int = 8091
-) : NanoHTTPD(port) {
+) : PhoneSetupServer(port) {
     private val gson = Gson()
     private val settingsMapType = object : TypeToken<Map<String, Any?>>() {}.type
     @OptIn(ExperimentalSerializationApi::class)
@@ -34,25 +34,21 @@ class StreamBadgeConfigServer(
         explicitNulls = false
     }
 
-    override fun serve(session: IHTTPSession): Response {
+    override fun respond(session: IHTTPSession, uri: String): Response {
         return when {
-            session.method == Method.GET && session.uri == "/" -> serveWebPage()
-            session.method == Method.GET && session.uri == "/logo.png" -> serveLogo()
-            session.method == Method.GET && session.uri == "/api/settings" -> serveSettings()
-            session.method == Method.POST && session.uri == "/api/settings" -> handleSettingsUpdate(session)
-            session.method == Method.POST && session.uri == "/api/badges/import" -> handleBadgeImport(session)
-            session.method == Method.POST && session.uri == "/api/badges/active" -> handleBadgeActive(session)
-            session.method == Method.POST && session.uri == "/api/badges/delete" -> handleBadgeDelete(session)
+            session.method == Method.GET && uri == "/" -> serveWebPage()
+            session.method == Method.GET && uri == "/logo.png" -> serveLogo()
+            session.method == Method.GET && uri == "/api/settings" -> serveSettings()
+            session.method == Method.POST && uri == "/api/settings" -> handleSettingsUpdate(session)
+            session.method == Method.POST && uri == "/api/badges/import" -> handleBadgeImport(session)
+            session.method == Method.POST && uri == "/api/badges/active" -> handleBadgeActive(session)
+            session.method == Method.POST && uri == "/api/badges/delete" -> handleBadgeDelete(session)
             else -> newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
         }
     }
 
     private fun serveWebPage(): Response =
-        newFixedLengthResponse(
-            Response.Status.OK,
-            "text/html; charset=utf-8",
-            StreamBadgeWebPage.html(context)
-        )
+        page(StreamBadgeWebPage.html(context))
 
     private fun serveLogo(): Response {
         val bytes = logoProvider?.invoke()

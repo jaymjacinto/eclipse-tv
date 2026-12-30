@@ -8,6 +8,8 @@ import com.nuvio.tv.core.plugin.cloudstream.ExternalExtensionRunner
 import com.nuvio.tv.core.plugin.cloudstream.ExternalRepoParser
 import com.nuvio.tv.data.local.PluginDataStore
 import com.nuvio.tv.data.local.PluginSyncProfile
+import com.nuvio.tv.core.network.onlySecureCode
+import com.nuvio.tv.core.network.stringUpTo
 import com.nuvio.tv.domain.model.ExternalPluginEntry
 import com.nuvio.tv.domain.model.LocalScraperResult
 import com.nuvio.tv.domain.model.PluginManifest
@@ -85,6 +87,7 @@ class PluginManager @Inject constructor(
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
+    private val codeClient = httpClient.newBuilder().onlySecureCode().build()
 
     private fun sha256Hex(text: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
@@ -1037,13 +1040,13 @@ class PluginManager @Inject constructor(
                 .header("User-Agent", "NuvioTV/1.0")
                 .build()
             
-            httpClient.newCall(request).execute().use { response ->
+            codeClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     Log.e(TAG, "Failed to fetch manifest: ${response.code}")
                     return@withContext null
                 }
 
-                val body = response.body?.string() ?: return@withContext null
+                val body = response.body?.stringUpTo(MAX_RESPONSE_SIZE) ?: return@withContext null
                 manifestAdapter.fromJson(body)
             }
             
@@ -1075,7 +1078,7 @@ class PluginManager @Inject constructor(
                     .head()
                     .build()
                 
-                val contentLength = httpClient.newCall(headRequest).execute().use { headResponse ->
+                val contentLength = codeClient.newCall(headRequest).execute().use { headResponse ->
                     headResponse.header("Content-Length")?.toLongOrNull() ?: 0
                 }
                 
@@ -1090,13 +1093,13 @@ class PluginManager @Inject constructor(
                     .header("User-Agent", "NuvioTV/1.0")
                     .build()
                 
-                val code = httpClient.newCall(codeRequest).execute().use { codeResponse ->
+                val code = codeClient.newCall(codeRequest).execute().use { codeResponse ->
                     if (!codeResponse.isSuccessful) {
                         Log.e(TAG, "Failed to download scraper ${info.name}: ${codeResponse.code}")
                         return@forEach
                     }
 
-                    codeResponse.body?.string() ?: return@forEach
+                    codeResponse.body?.stringUpTo(MAX_RESPONSE_SIZE) ?: return@forEach
                 }
 
                 try {
@@ -1105,7 +1108,7 @@ class PluginManager @Inject constructor(
                         code.contains("[Hrefli]", ignoreCase = false)
                     Log.d(
                         TAG,
-                        "Downloaded scraper code: ${info.name}(${info.id}) bytes=${code.toByteArray(Charsets.UTF_8).size} sha256=${sha.take(12)} hrefliLogs=$hasHrefliLogs url=$codeUrl"
+                        "Downloaded scraper code: ${info.name}(${info.id}) bytes=${code.toByteArray(Charsets.UTF_8).size} sha256=${sha.take(12)} hrefliLogs=$hasHrefliLogs"
                     )
                 } catch (_: Exception) {
                     // ignore
