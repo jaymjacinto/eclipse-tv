@@ -17,7 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.ComposeView
+import coil3.asImage
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.Density
@@ -343,4 +346,62 @@ class Menus33Test {
         press(left); press(left); press(left); save("menus-sports-tab-first")
         press(left); save("menus-sports-list")
     }
+
+    /** Jay, 2026-12-29: "Program posters aren't cropped well". Each picture has a red frame that must stay visible on all sides. */
+    @Test fun programPicturesAreShownWhole() {
+        val sizes = mapOf("poster" to (400 to 600), "tall" to (450 to 600), "square" to (500 to 500), "still" to (640 to 360), "banner" to (758 to 140))
+        fun picture(name: String): Bitmap {
+            val (w, h) = sizes.getValue(name)
+            val paint = android.graphics.Paint()
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+                val c = Canvas(b)
+                c.drawColor(android.graphics.Color.RED)
+                paint.color = android.graphics.Color.rgb(0, 160, 0)
+                val edge = w / 12f
+                c.drawRect(edge, edge, w - edge, h - edge, paint)
+            }
+        }
+        coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(activity).components {
+            add(coil3.intercept.Interceptor { chain ->
+                val name = chain.request.data.toString().substringAfterLast('/')
+                val full = picture(name)
+                val fit = minOf(300f / full.width, 240f / full.height)
+                val image = Bitmap.createScaledBitmap(full, (full.width * fit).toInt(), (full.height * fit).toInt(), true)
+                coil3.request.SuccessResult(image.asImage(), chain.request, coil3.decode.DataSource.MEMORY)
+            })
+        }.build())
+        val style = EclipseStyle(activity, null, 1)
+        val store = store(style)
+        val now = System.currentTimeMillis()
+        val channel = com.nuvio.tv.livetv.model.LiveChannel("a", "s", "Comedy", "", null, null, null, "all", "All", 1, "https://example.invalid/a")
+        val spots = mutableMapOf<String, androidx.compose.ui.geometry.Rect>()
+        show(style) {
+            CompositionLocalProvider(LocalLive provides store) {
+                Column(Modifier.fillMaxSize().background(Color(0xFF101030))) {
+                    for (small in listOf(false, true)) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        for (name in sizes.keys) Box(Modifier.onSpot { spots["$name $small"] = it }) {
+                            com.nuvio.tv.livetv.ui.ProgramCover(com.nuvio.tv.livetv.model.EpgProgram(title = name,
+                                startMs = now - 1000, stopMs = now + 100000, icon = "https://example.invalid/$name"), channel, small)
+                        }
+                    }
+                }
+            }
+        }
+        pause()
+        save("menus-posters")
+        val out = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        for ((name, spot) in spots) {
+            val inside = mutableListOf<Pair<Int, Int>>()
+            for (x in spot.left.toInt() until spot.right.toInt()) for (y in spot.top.toInt() until spot.bottom.toInt()) {
+                val p = out.getPixel(x, y)
+                if (android.graphics.Color.red(p) > 200 && android.graphics.Color.green(p) < 60) inside.add(x to y)
+            }
+            assertTrue("$name has no picture", inside.isNotEmpty())
+            val l = inside.minOf { it.first }; val r = inside.maxOf { it.first }; val t = inside.minOf { it.second }; val b = inside.maxOf { it.second }
+            val (w, h) = sizes.getValue(name.substringBefore(' '))
+            assertEquals("$name shape", w.toFloat() / h, (r - l + 1f) / (b - t + 1f), w.toFloat() / h * .04f)
+        }
+    }
+    private fun Modifier.onSpot(at: (androidx.compose.ui.geometry.Rect) -> Unit) =
+        this.then(Modifier.onGloballyPositioned { at(androidx.compose.ui.geometry.Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))) })
 }
