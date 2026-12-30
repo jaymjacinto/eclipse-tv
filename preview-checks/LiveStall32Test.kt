@@ -83,7 +83,8 @@ class LiveStall32Test {
     }
 
     private data class Result(var stalls: Int = 0, var stalledMs: Long = 0, var startMs: Long = -1, var errors: Int = 0,
-        var playedMs: Long = 0, var rewinds: Int = 0, var requests: Int = 0)
+        var playedMs: Long = 0, var rewinds: Int = 0, var requests: Int = 0,
+        var receivedMs: Long = 0)
 
     private fun watch(seconds: Int, provider: Provider, path: String): Result {
         ShadowMediaCodecList.reset()
@@ -137,6 +138,7 @@ class LiveStall32Test {
             }
             if (since >= 0) result.stalledMs += now() - since
             result.requests = provider.requests.get()
+            result.receivedMs = p.bufferedPosition - p.currentPosition + result.playedMs
         } finally {
             controller.close()
             provider.close()
@@ -214,4 +216,39 @@ class LiveStall32Test {
     @Test fun aBrokenConnectionIsNotNoticed() = check("ts-reset", watch(150, ts(8, dropEvery = 45, abrupt = true), "/live/1.ts"), requests = 4)
     @Test fun aSilentConnectionIsReplaced() = check("ts-silent", watch(150, ts(8, silentAfter = 60), "/live/1.ts"), stalledMs = 2_500, requests = 3)
     @Test fun aServerWithItsOwnClockContinues() = check("ts-own-clock", watch(150, ts(8, dropEvery = 45, ownClock = true), "/live/1.ts"), requests = 4)
+
+    /**
+     * Jay, 2026-12-29: channels jump back about 8 seconds. This server hangs up, then sends the last 8 seconds again,
+     * [speed] times faster than they play. [restamp] gives every connection its own clock.
+     */
+    private fun repeats(speed: Double, restamp: Boolean) = Provider { _, socket, count ->
+        val out = socket.getOutputStream()
+        val rate = feed.size / feedSeconds
+        out.head("video/mp2t")
+        val joined = at()
+        val from = joined / 1000.0 + 20
+        var sent = (from * rate).toInt() / 188 * 188
+        val shift = if (restamp) Math.floorMod((count * 977L - from.toLong()) * 90_000L, WRAP) else 0L
+        while (up) {
+            val t = at()
+            if (t - joined >= 45_000L) { socket.close(); break }
+            val live = (t / 1000.0 + 28) * rate
+            val quick = if (count == 1) live else (from + (t - joined) / 1000.0 * speed) * rate
+            val due = minOf(live, quick).toInt() / 188 * 188
+            if (due > sent) {
+                val part = feed.copyOfRange(sent, due)
+                out.write(if (restamp) shiftClock(part, shift) else part); out.flush(); sent = due
+            }
+            Thread.sleep(1)
+        }
+    }
+
+    private fun once(name: String, r: Result) {
+        println("$name received ${r.receivedMs}")
+        // 8 seconds ahead of the clock from the start. Showing them again after each drop would add 8 more.
+        assertTrue("$name: $r", r.receivedMs in 90_000L..110_500L)
+    }
+    @Test fun repeatedSecondsAreNotShownAgain() = watch(100, repeats(20.0, false), "/live/1.ts").let { check("ts-repeat", it, 500); once("ts-repeat", it) }
+    @Test fun repeatedSecondsWithANewClockAreNotShownAgain() = watch(100, repeats(20.0, true), "/live/1.ts").let { check("ts-restamp", it, 500); once("ts-restamp", it) }
+    @Test fun repeatedSecondsOnASlowLineAreNotShownAgain() = watch(100, repeats(2.2, true), "/live/1.ts").let { check("ts-slow", it, 4_000); once("ts-slow", it) }
 }

@@ -93,6 +93,41 @@ class LiveFeed32Test {
         }
     }
 
+    /** What each picture shows, without its time. */
+    private fun pictures(b: ByteArray) = (b.indices step 188).filter { b[it + 1].toInt() and 0x40 != 0 && pid(b, it) == 0x100 }.map { at ->
+        val p = at + 4 + if (b[at + 3].toInt() and 32 != 0) (b[at + 4].toInt() and 255) + 1 else 0
+        b.copyOfRange(p + 9 + (b[p + 8].toInt() and 255), at + 188).toList()
+    }
+
+    private fun onlyOnce(name: String, all: ByteArray, out: ByteArray) {
+        val want = pictures(all)
+        val got = pictures(out).let { list -> list.filterIndexed { i, x -> i == 0 || x != list[i - 1] } }
+        assertEquals("$name: pictures", want.size, got.size)
+        assertEquals(name, want, got)
+        for ((track, list) in times(out)) {
+            val steps = list.zipWithNext { a, b -> b - a }
+            assertTrue("$name $track: ${steps.min()}..${steps.max()}", steps.min() > -60_000 && steps.max() < 90_000)
+        }
+    }
+
+    // Jay, 2026-12-29: a channel plays for a while and then jumps back about 8 seconds.
+    @Test fun repeatedVideoWithAnotherClockIsSkipped() {
+        val all = signal()
+        for (shift in listOf(-32L, -5L, -2L, 0L, 3L, 4000L)) for (back in listOf(2.0, 8.0, 15.0)) {
+            val next = all.copyOfRange(cut(all, 40.0 - back) / 188 * 188, all.size)
+            onlyOnce("new connection $shift $back", all, joined(all.copyOf(cut(all, 40.0)), shiftClock(next, Math.floorMod(shift * 90_000L, WRAP))))
+        }
+    }
+
+    @Test fun videoRepeatedOnTheSameConnectionIsSkipped() {
+        val all = signal()
+        for (shift in listOf(0L, -32L)) for (back in listOf(3.0, 8.0, 15.0)) {
+            val next = all.copyOfRange(cut(all, 40.0 - back) / 188 * 188, all.size)
+            onlyOnce("same connection $shift $back", all,
+                joined(all.copyOf(cut(all, 40.0) / 188 * 188) + shiftClock(next, Math.floorMod(shift * 90_000L, WRAP))))
+        }
+    }
+
     @Test fun slowStorageNeverHoldsUpThePicture() {
         val all = signal()
         val dir = Files.createTempDirectory("eclipse-slow").toFile()

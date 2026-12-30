@@ -49,8 +49,20 @@ internal class TransportClock {
     private var guide = -1
     private var picture = false
     private var keyed = false
-    private val marks = LongArray(4096) { -1L }
+    // Recent pictures: when each one was sent, and a fingerprint of what it shows.
+    private val times = LongArray(4096) { -1L }
+    private val prints = LongArray(4096)
     private var mark = 0
+    private val open = BooleanArray(8192)
+
+    // Video that may repeat what was already sent. The caller holds it back until this is settled.
+    private var look = false
+    private var inside = false
+    private val jumped = BooleanArray(8192)
+    private var looks = 0
+    private var tail = 0
+    private var trails = ArrayList<Trail>()
+    private class Trail(var next: Int, val offset: Long, var run: Int, var last: Long, var distinct: Int)
     private var join = Join.NONE
     private var restart = false
     private var ticks = 0L
@@ -61,9 +73,12 @@ internal class TransportClock {
     /** Media received so far. A recording arrives far faster than it plays, a live channel can't. */
     val receivedMs get() = ticks / 90
     /** A new connection has not reached the first picture that continues the old one yet. */
-    val joining get() = join != Join.NONE && guide >= 0 && held[guide]
+    val joining get() = !inside && join != Join.NONE && guide >= 0 && held[guide]
+    /** Hold back every packet that [examine] returns true for, and pass them on once this turns false. */
+    val looking get() = look
 
     private enum class Join { NONE, SEARCH, OVERLAP, AHEAD, NEW }
+    private var overlapSince = -1L
 
     /** The next packet comes from a new connection to the same channel. */
     fun rejoin() {
@@ -71,19 +86,139 @@ internal class TransportClock {
         join = Join.SEARCH
         patience = 150
         for (i in held.indices) held[i] = sent[i] >= 0
+        overlapSince = -1L
+        startLooking(false)
+    }
+
+    private fun startLooking(sameConnection: Boolean) {
+        look = true
+        inside = sameConnection
+        looks = 0
+        tail = 0
+        trails.clear()
+        jumped.fill(!sameConnection)
     }
 
     /**
-     * A server that repeats a lot, slowly, would leave the viewer without a picture. Continue from here then,
-     * even if a few seconds repeat. [age] is how long the new connection has been open.
+     * Servers re-send the last seconds after a hiccup, on a new connection or in the middle of the same one, and
+     * often with a new clock. Compare the pictures themselves, so the viewer doesn't see those seconds twice.
+     * True means the packet is not decided yet and must be held back.
      */
-    fun settle(age: Long) {
-        if (join != Join.OVERLAP || age < 1_000) return
+    fun examine(data: ByteArray, at: Int): Boolean {
+        if (guide < 0) return false
+        val pid = ((data[at + 1].toInt() and 31) shl 8) or (data[at + 2].toInt() and 255)
+        val p = timed(data, at)
+        if (p < 0) return look && jumped[pid]
+        val time = decodeTime(data, at, p)
+        if (!look) {
+            if (sent[pid] < 0 || held[pid] || held[guide] || near(time, sent[pid], 90_000L) ||
+                near(time, sent[guide], 90_000L)) return false
+            startLooking(true)
+        }
+        if (!jumped[pid]) {
+            // The last packets from before the jump. Sound and picture cross it at slightly different bytes.
+            if (sent[pid] < 0 || near(time, sent[pid], 45_000L)) {
+                if (pid == guide && ++tail > MOST_LOOKS) settled(null)
+                return false
+            }
+            jumped[pid] = true
+        }
+        if (pid == guide) compare(time, content(data, at, p))
+        return true
+    }
+
+    // Captions can be silent for a while, so compare with the picture's clock as well.
+    private fun near(time: Long, last: Long, back: Long) = gap(time, last) in -back..JUMP
+
+    private fun compare(time: Long, print: Long) {
+        // The same picture at the same time already tells where a new connection continues.
+        if (!inside && looks == 0 && known(time, print)) return settled(null)
+        val from = maxOf(0, mark - times.size)
+        val still = trails.filterTo(ArrayList()) {
+            it.next < mark && prints[it.next and times.size - 1] == print &&
+                kotlin.math.abs(gap(gap(time, times[it.next and times.size - 1]), it.offset)) <= 180
+        }
+        for (t in still) { t.next++; t.run++; if (print != t.last) t.distinct++; t.last = print }
+        // A channel can loop a clip. Only the last half minute counts as sent again.
+        for (i in from until mark) if (prints[i and times.size - 1] == print &&
+            gap(sent[guide], times[i and times.size - 1]) <= 30 * 90_000L && still.none { it.next == i + 1 })
+            still.add(Trail(i + 1, gap(time, times[i and times.size - 1]), 1, print, 1))
+        trails = still
+        looks++
+        val sure = still.filter { it.run >= 8 && it.distinct >= 5 }
+        when {
+            sure.size == 1 -> settled(sure[0])
+            looks >= MOST_LOOKS || looks >= 12 && still.none { it.run >= 3 } -> settled(null)
+        }
+    }
+
+    /** Also when nothing more can be compared, such as at the end of the feed. */
+    fun giveUp() { if (look) settled(null) }
+
+    private fun settled(match: Trail?) {
+        look = false
+        trails.clear()
+        if (match == null) {
+            // Another programme or a restarted clock. Let the usual clock repair handle it.
+            if (inside) sent.fill(-1L)
+            return
+        }
+        val offset = match.offset
+        if (offset != 0L) {
+            for (i in sent.indices) if (sent[i] >= 0) sent[i] = (sent[i] + offset) and (CLOCK - 1)
+            for (i in times.indices) if (times[i] >= 0) times[i] = (times[i] + offset) and (CLOCK - 1)
+            shift -= offset
+            previous = shift
+        }
+        for (i in held.indices) held[i] = sent[i] >= 0
+        join = Join.OVERLAP
+        overlapSince = -1L
+        repeatAll = 0L
+    }
+
+    private fun known(time: Long, print: Long): Boolean {
+        for (i in times.indices) if (times[i] == time && prints[i] == print) return true
+        return false
+    }
+
+    /** Where the timed header starts inside the packet, or -1. */
+    private fun timed(data: ByteArray, at: Int): Int {
+        fun u(j: Int) = data[at + j].toInt() and 255
+        if (u(1) and 0xc0 != 0x40 || u(3) and 0xd0 != 0x10) return -1
+        val p = 4 + if (u(3) and 32 != 0) u(4) + 1 else 0
+        return if (p + 14 <= 188 && u(p) == 0 && u(p+1) == 0 && u(p+2) == 1 && u(p+6) and 0xc0 == 0x80 &&
+            u(p+7) and 128 != 0 && u(p+8) >= 5) p else -1
+    }
+
+    // Decode time when there is one: it always moves forward.
+    private fun decodeTime(data: ByteArray, at: Int, p: Int): Long {
+        fun u(j: Int) = data[at + j].toInt() and 255
+        return stamp(data, at + p + if (u(p+7) and 64 != 0 && u(p+8) >= 10 && p + 19 <= 188) 14 else 9)
+    }
+
+    private fun content(data: ByteArray, at: Int, p: Int): Long {
+        val from = p + 9 + (data[at + p + 8].toInt() and 255)
+        var print = 7L
+        for (j in minOf(188, from) until minOf(188, from + 96)) print = print * 31 + (data[at + j].toInt() and 255)
+        return print
+    }
+
+    /**
+     * Skipping repeated video takes as long as the server needs to send it. The player shows what it has saved up
+     * meanwhile ([spare] ms). If that can't last, continue from here, even if a few seconds repeat.
+     */
+    fun settle(now: Long, spare: Long) {
+        if (join != Join.OVERLAP || !held[guide] || look) return
+        if (overlapSince < 0) { overlapSince = now; repeatAll = maxOf(0L, repeatLeft) }
+        val age = now - overlapSince
+        if (age < 1_000) return
         val left = maxOf(0L, repeatLeft)
-        if (left * age < (repeatAll - left) * 3_000 && age < 4_000) return
+        if (left.toDouble() * age <= (repeatAll - left).toDouble() * (spare + 3_000)) return
         join = Join.NEW
         restart = true
     }
+    /** Skipping repeated video right now. */
+    val skipping get() = join == Join.OVERLAP
 
     // Signed distance on the wrapping 33-bit clock.
     private fun gap(a: Long, b: Long) = ((a - b + CLOCK / 2) and (CLOCK - 1)) - CLOCK / 2
@@ -108,34 +243,34 @@ internal class TransportClock {
         fun u(j: Int) = data[at + j].toInt() and 255
         val pid = ((u(1) and 31) shl 8) or u(2)
         val adapted = u(3) and 32 != 0
-        val p = 4 + if (adapted) u(4) + 1 else 0
-        if (u(1) and 0xc0 == 0x40 && u(3) and 0xd0 == 0x10 && p + 14 <= 188 && u(p) == 0 && u(p+1) == 0 && u(p+2) == 1 &&
-            u(p+6) and 0xc0 == 0x80 && u(p+7) and 128 != 0 && u(p+8) >= 5) {
-            // Decode time when there is one: it always moves forward.
-            val time = stamp(data, at + p + if (u(p+7) and 64 != 0 && u(p+8) >= 10 && p + 19 <= 188) 14 else 9)
+        val p = timed(data, at)
+        if (p >= 0) {
+            val time = decodeTime(data, at, p)
             val id = u(p+3)
             if (!picture && (id in 0xe0..0xef || guide < 0 && id in 0xc0..0xdf)) {
                 guide = pid
                 picture = id >= 0xe0
             }
             val key = adapted && u(4) > 0 && u(5) and 0x40 != 0
-            var print = time
-            if (pid == guide) for (j in minOf(188, p + 9 + u(p+8)) until minOf(188, p + 73 + u(p+8))) print = print * 31 + u(j)
-            print = print and Long.MAX_VALUE
+            val print = if (pid == guide) content(data, at, p) else 0L
             if (held[pid]) {
-                if (!release(pid, time, key, print)) return false
-                held[pid] = false
+                open[pid] = release(pid, time, key, print)
+                if (!open[pid]) return false
+                // Sound from just before a repeat can arrive after its first picture. Keep watching until the picture is back.
+                held[pid] = join == Join.OVERLAP && pid != guide && held[guide]
                 // Announce the cut, so the reader drops the half picture the old connection left behind.
                 turn[pid] = (counter[pid] + 2 - (u(3) and 15)) and 15
             }
             if (pid == guide) {
                 keyed = keyed || key
-                marks[mark++ and marks.size - 1] = print
+                times[mark and times.size - 1] = time
+                prints[mark and times.size - 1] = print
+                mark = if (mark == Int.MAX_VALUE) times.size else mark + 1
                 if (sent[pid] >= 0) gap(time, sent[pid]).let { if (it in 1..JUMP) ticks += it }
             }
             sent[pid] = time
             fix(data, at)
-        } else if (held[pid]) return false
+        } else if (held[pid] && !open[pid]) return false
         if (turn[pid] != 0) data[at+3] = ((u(3) and 0xf0) or ((u(3) + turn[pid]) and 15)).toByte()
         counter[pid] = u(3) and 15
         return true
@@ -145,11 +280,9 @@ internal class TransportClock {
         val ahead = gap(time, sent[pid])
         if (pid == guide) {
             if (join == Join.SEARCH || join == Join.OVERLAP) {
-                val known = marks.contains(print)
                 repeatLeft = -ahead
-                if (join == Join.SEARCH) repeatAll = repeatLeft
                 join = when {
-                    known -> Join.OVERLAP
+                    known(time, print) || join == Join.OVERLAP && ahead in -MOST_REPEAT..0 -> Join.OVERLAP
                     // Past the old connection's last picture, on the same clock.
                     ahead in 1..60 * 90_000L -> Join.AHEAD
                     else -> Join.NEW.also { restart = true }
@@ -167,6 +300,11 @@ internal class TransportClock {
             Join.NEW -> !held[guide]
             else -> ahead > 0
         }
+    }
+
+    private companion object {
+        const val MOST_LOOKS = 60
+        const val MOST_REPEAT = 60 * 90_000L
     }
 
     private fun fix(data: ByteArray, at: Int) {
@@ -323,8 +461,27 @@ internal class ReplayFile private constructor(
 
     val receivedMs get() = clock.receivedMs
     val joining get() = clock.joining
-    fun rejoin() { held = 0; clock.rejoin() }
-    fun settle(age: Long) = clock.settle(age)
+    val skipping get() = clock.skipping
+    fun rejoin() { held = 0; undecided.reset(); ready.reset(); clock.rejoin() }
+    fun settle(now: Long, spare: Long) = clock.settle(now, spare)
+
+    // Packets that wait until it is clear whether they repeat something.
+    private class Pending : java.io.ByteArrayOutputStream() { val bytes: ByteArray get() = buf }
+    private val undecided = Pending()
+    // Which of them come from before the jump. They only wait to keep the order.
+    private val ready = Pending()
+    private fun decide() {
+        var kept = 0
+        val data = undecided.bytes
+        val done = ready.bytes
+        for (i in 0 until undecided.size() step 188) if (done[i / 188].toInt() == 1 || clock.pass(data, i)) {
+            if (kept != i) data.copyInto(data, kept, i, i + 188)
+            kept += 188
+        }
+        store(data, kept)
+        undecided.reset()
+        ready.reset()
+    }
 
     init {
         if (file != null) thread(name = "Eclipse replay", isDaemon = true, priority = Thread.NORM_PRIORITY - 1) { save(file) }
@@ -343,6 +500,18 @@ internal class ReplayFile private constructor(
             while (i + 188 <= held) {
                 val packet = work[i] == 0x47.toByte()
                 val step = if (packet) 188 else 1
+                val repeat = packet && clock.examine(work, i)
+                if (repeat || packet && clock.looking) {
+                    if (repeat || clock.pass(work, i)) {
+                        undecided.write(work, i, 188)
+                        ready.write(if (repeat) 0 else 1)
+                    }
+                    if (undecided.size() > 6 * MIB) clock.giveUp()
+                    i += 188
+                    if (!clock.looking) { store(work, kept); kept = 0; decide() }
+                    continue
+                }
+                if (!clock.looking && undecided.size() > 0) { store(work, kept); kept = 0; decide() }
                 if (!packet || clock.pass(work, i)) {
                     if (kept != i) work.copyInto(work, kept, i, i + step)
                     kept += step
@@ -466,6 +635,8 @@ internal class ReplayFile private constructor(
     }
 
     fun finish(error: IOException?) {
+        clock.giveUp()
+        if (undecided.size() > 0) decide()
         if (held > 0 && !clock.joining) store(work, held)
         held = 0
         synchronized(signal) {
@@ -511,6 +682,8 @@ internal class SessionReplay(
     @Volatile private var released = false
     // When the connection last delivered something. NOBODY while there is none.
     @Volatile private var heardAt = NOBODY
+    /** How long the player can go on with what it has. */
+    @Volatile var spareMs = 0L
     @Volatile var cache: ReplayFile? = null
         private set
 
@@ -597,8 +770,8 @@ internal class SessionReplay(
                     if (!replay.joining) {
                         lostAt = 0L
                         if (age > 10_000) tries = 0
-                    } else if (age > 8_000) throw IOException("The new connection has other tracks")
-                    else replay.settle(age)
+                    } else if (age > 8_000 && !replay.skipping) throw IOException("The new connection has other tracks")
+                    replay.settle(now(), spareMs)
                     continue
                 }
                 if (replay.receivedMs - (now() - started) > RECORDING_MS) return null

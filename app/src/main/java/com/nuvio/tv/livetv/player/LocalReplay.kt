@@ -158,6 +158,7 @@ internal class LocalReplay(
 
         private var discardedAt = C.TIME_UNSET
         override fun discardBuffer(positionUs: Long, toKeyframe: Boolean) {
+            relay?.spareMs = (child.bufferedPositionUs - positionUs).coerceIn(0L, 60_000_000L) / 1_000
             // Batch small evictions instead of locking every queue at every renderer tick.
             if (active && discardedAt != C.TIME_UNSET && positionUs >= discardedAt && positionUs - discardedAt < 150_000L) return
             discardedAt = positionUs
