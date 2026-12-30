@@ -113,6 +113,8 @@ class LiveTvPlaybackController @Inject constructor(
     @Volatile private var segmentedAddon=false
     // Direct channels only. HLS pieces already arrive ahead of time.
     @Volatile private var startUs=0L
+    @Volatile private var refillUs=0L
+    private val dryAt=ArrayDeque<Long>()
     private var cushionHost:String?=null
     private var previousBitrateLimit:Int?=null
     private var suppressStepDownUntil=0L
@@ -285,7 +287,7 @@ class LiveTvPlaybackController @Inject constructor(
         reconnectJob?.cancel()
         _player?.stop()
         _player?.clearMediaItems()
-        if(!tileMode)LivePriority.needed=false
+        if(!tileMode) { LivePriority.needed=false; LivePriority.playing=false }
         localReplay = null
         currentChannel = null
         replayStartMs = null
@@ -507,7 +509,7 @@ class LiveTvPlaybackController @Inject constructor(
             override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean =
                 AddonPlaybackPolicy.fastStart(segmentedAddon, parameters.rebuffering,
                     parameters.bufferedDurationUs) || super.shouldStartPlayback(parameters) &&
-                    (parameters.rebuffering || parameters.bufferedDurationUs >= startUs)
+                    parameters.bufferedDurationUs >= (if (parameters.rebuffering) refillUs else startUs)
         }
         return ExoPlayer.Builder(context, renderers)
             .setLoadControl(loadControl)
@@ -572,7 +574,15 @@ class LiveTvPlaybackController @Inject constructor(
             if(!tileMode)LivePriority.needed=playbackState==Player.STATE_BUFFERING && _player?.playWhenReady==true
             if(playbackState==Player.STATE_BUFFERING) {
                 if(played && !background && _player?.playWhenReady==true &&
-                    android.os.SystemClock.elapsedRealtime()>=suppressStepDownUntil)LiveCushion.ranDry(cushionHost)
+                    android.os.SystemClock.elapsedRealtime()>=suppressStepDownUntil) {
+                    LiveCushion.ranDry(cushionHost)
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    dryAt.addLast(now)
+                    while(now-dryAt.first()>STALL_WINDOW_MS)dryAt.removeFirst()
+                    // With an untried backup, moving on beats waiting longer.
+                    refillUs=if(cushionHost==null || currentChannel?.alternates?.any { it.first !in tried }==true) 0L
+                        else LiveCushion.refillMs(dryAt.size)*1_000
+                }
                 armTimeout()
             }
             if (playbackState == Player.STATE_ENDED && _state.value.catchupTitle == null) {
@@ -585,6 +595,7 @@ class LiveTvPlaybackController @Inject constructor(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.value = _state.value.copy(isPlaying = isPlaying)
+            if(!tileMode)LivePriority.playing=isPlaying
             steadyJob?.cancel()
             if(isPlaying){
                 played=true
@@ -754,6 +765,8 @@ class LiveTvPlaybackController @Inject constructor(
         cushionHost = if (replay != null && !tileMode) config.uri.host else null
         startUs = if (cushionHost != null) LiveCushion.startMs(cushionHost) * 1_000 else 0L
         replay?.headroomMs = startUs / 1_000 + 500
+        refillUs = 0L
+        dryAt.clear()
         localReplay = replay
         val source = sourceFactory(headers, if(addon) url else null, replay, isLive && !tileMode && type == C.CONTENT_TYPE_HLS)
             .createMediaSource(item)
@@ -856,7 +869,7 @@ class LiveTvPlaybackController @Inject constructor(
         reconnectJob?.cancel()
         _player?.removeListener(listener)
         _player?.release()
-        if(!tileMode)LivePriority.needed=false
+        if(!tileMode) { LivePriority.needed=false; LivePriority.playing=false }
         _player = null
         localReplay = null
         currentChannel = null
@@ -869,5 +882,6 @@ class LiveTvPlaybackController @Inject constructor(
         private const val MAX_RECONNECTS = 3
         // Short enough to finish before Android freezes a hidden app.
         private const val HIDDEN_MS = 3_000L
+        private const val STALL_WINDOW_MS = 3 * 60_000L
     }
 }

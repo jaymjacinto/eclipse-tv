@@ -522,8 +522,11 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
                     if(!tv.guideBusy && !tv.busy){tv.refreshGuide(source);dismiss()}
                 }
             }
-            val login=remember(source) { if(tv.enabled && !source.onlyGuide) tv.login(source) else null }
-            if(login!=null) ConnectionLine(tv,login)
+            // A big playlist has thousands of addresses to look through.
+            val login by produceState<Source?>(null,source) {
+                if(tv.enabled && !source.onlyGuide) value=withContext(kotlinx.coroutines.Dispatchers.Default) { tv.login(source) }
+            }
+            login?.let { ConnectionLine(tv,it) }
             Line("Edit source") { edit(tv.sources[item]) }
             Line(if(style.account==null)"Remove from this TV" else "Remove for all profiles") { dialog="remove" }
         }
@@ -542,7 +545,11 @@ private fun ColumnScope.ConnectionLine(tv:LiveStore,login:Source) {
     var answer by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(again) {
         answer=null
-        answer=tv.connections(login)?.text ?: "No answer"
+        while(true) {
+            answer=tv.connections(login)?.text ?: answer ?: "No answer"
+            // Providers count a new device late.
+            kotlinx.coroutines.delay(15_000)
+        }
     }
     Line("Provider connections",answer ?: "Checking…") { if(answer!=null) again++ }
 }
@@ -559,7 +566,7 @@ private fun PlaybackLines(tv:LiveStore){
     ChoiceLine("Hide controls after",listOf("3 seconds","4 seconds","8 seconds"),opt.duration){tv.change(opt.copy(duration=it))}
     LiveSwitch("Reconnect & try backups",opt.retry){tv.change(opt.copy(retry=it))}
     ChoiceLine("Xtream format",listOf("Auto","MPEG-TS","HLS"),opt.format,
-        "Auto uses MPEG-TS when your provider offers it, which frees your connection as soon as you leave a channel. Changing formats refreshes your playlist."){
+        "Auto uses HLS when your provider offers it, which keeps more video saved up. MPEG-TS starts faster. Changing formats refreshes your playlist."){
         if(!tv.busy)tv.change(opt.copy(format=it))
     }
 }

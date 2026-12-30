@@ -359,12 +359,12 @@ internal fun normalized(name:String):String {
         }
     }
 }
-/** Saved playlists still list a channel's HLS address before its direct one. */
-internal fun directFirst(list:List<Stream>):List<Stream> {
+/** Test build 1217 saved playlists with a channel's direct address before its HLS one. */
+internal fun hlsFirst(list:List<Stream>):List<Stream> {
     var sorted:MutableList<Stream>?=null
     for(i in 0 until list.size-1) {
-        val hls=(sorted ?: list)[i].url
-        if(hls.endsWith(".m3u8") && list[i+1].url.let { it.endsWith(".ts") && it.dropLast(3)==hls.dropLast(5) }) {
+        val direct=(sorted ?: list)[i].url
+        if(direct.endsWith(".ts") && list[i+1].url.let { it.endsWith(".m3u8") && it.dropLast(5)==direct.dropLast(3) }) {
             val copy=sorted ?: list.toMutableList().also { sorted=it }
             copy[i]=list[i+1].also { copy[i+1]=copy[i] }
         }
@@ -402,7 +402,7 @@ internal fun channels(streams: List<Stream>, guides: List<Station>, assigned: Ma
     val rows=grouped.map { (key,list) ->
         val row=list.first()
         if(list.size==1) Channel(key,row,setOf(row.group),list,null)
-        else directFirst(list.distinctBy { it.url }).let { Channel(key,it.first(),list.map { s -> s.group }.toSet(),it,null) }
+        else hlsFirst(list.distinctBy { it.url }).let { Channel(key,it.first(),list.map { s -> s.group }.toSet(),it,null) }
     }
     return if(guides.isEmpty())rows else attachListings(rows,guides,assigned)
 }

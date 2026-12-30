@@ -57,6 +57,8 @@ internal fun liveHls(source: DataSource.Factory, least: Double): HlsMediaSource.
 internal object LiveCushion {
     private val steps = longArrayOf(2_000, 3_500, 5_000)
     private val levels = ConcurrentHashMap<String, Int>()
+    /** What to save up again after [stalls] in a row on one channel. A longer pause once beats a short one every minute. */
+    fun refillMs(stalls: Int) = when { stalls <= 1 -> 4_500L; stalls == 2 -> 6_500L; else -> 8_000L }
     fun startMs(host: String?) = steps[host?.let { levels[it] } ?: 0]
     fun ranDry(host: String?) { if (host != null) levels[host] = minOf(steps.lastIndex, (levels[host] ?: 0) + 1) }
     fun steady(host: String?) { if (host != null) levels.computeIfPresent(host) { _, level -> (level - 1).takeIf { it > 0 } } }
@@ -66,6 +68,8 @@ internal object LiveCushion {
 /** Guide and playlist downloads step aside while a live channel has nothing left to play. */
 internal object LivePriority {
     @Volatile var needed = false
+    /** A channel is on the screen. A guide then takes about a third of the connection instead of all of it. */
+    @Volatile var playing = false
     private const val MOST_MS = 15_000L
 
     /** Returns how long this download has stepped aside in total. */
@@ -74,4 +78,21 @@ internal object LivePriority {
         while (needed && waited < MOST_MS) { Thread.sleep(100); waited += 100 }
         return waited
     }
+
+    /** Lets a long guide download rest twice as long as it works, for up to [REST_MOST_MS] in total. */
+    class Pace {
+        private var began = 0L
+        private var rested = 0L
+        fun step(now: Long = System.nanoTime() / 1_000_000, sleep: (Long) -> Unit = Thread::sleep) {
+            if (!playing || rested >= REST_MOST_MS) { began = 0L; return }
+            if (began == 0L) { began = now; return }
+            val worked = now - began
+            if (worked < 50) return
+            val rest = (worked * 2).coerceAtMost(400)
+            sleep(rest)
+            rested += rest
+            began = 0L
+        }
+    }
+    const val REST_MOST_MS = 4 * 60_000L
 }

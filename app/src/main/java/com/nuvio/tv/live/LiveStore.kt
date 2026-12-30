@@ -82,12 +82,15 @@ internal data class Choices(
     }
 }
 
-internal class Limited(input: InputStream, var left: Long) : FilterInputStream(input) {
+/** [gentle] leaves most of the connection to a channel that is playing. Only for guides, which have the time. */
+internal class Limited(input: InputStream, var left: Long, gentle: Boolean = false) : FilterInputStream(input) {
+    private val pace = if (gentle) com.nuvio.tv.livetv.player.LivePriority.Pace() else null
     private var waited = 0L
     override fun read(): Int { if (left-- <= 0) throw TooLarge(); return super.read() }
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         if (left <= 0) throw TooLarge()
         waited = com.nuvio.tv.livetv.player.LivePriority.yieldTo(waited)
+        pace?.step()
         // A guide read from storage has no connection to cancel.
         if (activeFetch.get()?.stopped == true) throw CancellationException()
         return super.read(b,off,len).also { if (it > 0) left -= it }
@@ -141,7 +144,7 @@ internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Bool
                 (it.header("ETag")?.let { v -> GuideTag(v,false) } ?: it.header("Last-Modified")?.let { v -> GuideTag(v,true) })?.let(tag)
                 val body = it.body.byteStream().buffered()
                 val gzip = !saved && body.isGzip()
-                return block(Limited(if (gzip) GZIPInputStream(body) else body,limit),current.toString())
+                return block(Limited(if (gzip) GZIPInputStream(body) else body,limit,gentle=saved),current.toString())
             }
         }
     }

@@ -57,7 +57,7 @@ internal fun loadGuide(url: String, agent: String, folder: File, xml: XmlPullPar
             file.inputStream().use { start ->
                 val whole = BufferedInputStream(if (complete) start else SequenceInputStream(start, input), 1 shl 16)
                 val text = if (whole.isGzip()) GZIPInputStream(whole, 1 shl 16) else whole
-                guide(Limited(text, UNPACKED_LIMIT), xml, now, base)
+                guide(Limited(text, UNPACKED_LIMIT, gentle = true), xml, now, base)
             }
         }
     } finally { file.delete() }

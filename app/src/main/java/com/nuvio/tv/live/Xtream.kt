@@ -70,9 +70,9 @@ private fun rows(input:InputStream, consume:(Map<String,String>)->Unit) {
 private fun Source.formats(format:Int):List<String> {
     if(format==1) return listOf("ts")
     if(format==2) return listOf("m3u8")
-    // A provider sees at once that a direct stream has closed. It can count HLS for a minute longer, so changing
-    // channels on one TV would use up the connections of the others.
-    return listOf("ts","m3u8")
+    // HLS keeps about half a minute saved up. A direct stream often arrives no faster than it plays, so on a shaky
+    // line it stops again and again (LiveStall32Test, shaky). It stays the backup.
+    return listOf("m3u8","ts")
 }
 
 private fun Source.authorize(format:Int):List<String> {
@@ -139,12 +139,12 @@ private fun Source.fromM3u(format:Int,early:((List<Stream>)->Unit)?):Playlist {
 
 private val panelHls=Regex("(https?://[^/?]+/(?:live/)?[^/?]+/[^/?]+/\\d+)\\.m3u8")
 
-/** A playlist link can list a provider's channels as HLS. The same address also answers as a direct stream. */
+/** A playlist link can list a provider's channels as HLS. The same address usually answers as a direct stream, which makes a backup. */
 internal fun withDirect(streams:List<Stream>):List<Stream> {
     val known=streams.mapTo(HashSet()) { it.url }
     return streams.flatMap { stream ->
         val direct=panelHls.matchEntire(stream.url)?.let { it.groupValues[1]+".ts" }
-        if(direct==null || direct in known) listOf(stream) else listOf(stream.copy(url=direct),stream)
+        if(direct==null || direct in known) listOf(stream) else listOf(stream,stream.copy(url=direct))
     }
 }
 
@@ -165,7 +165,7 @@ internal fun Source.fetch(format:Int,early:((List<Stream>)->Unit)?=null):Playlis
                 return data.copy(streams=data.streams.flatMap { stream ->
                     val path=stream.url.substringBefore('?')
                     if(!path.endsWith(".m3u8",true)) listOf(stream)
-                    else listOf(stream.copy(url=path.dropLast(5)+".ts"+stream.url.removePrefix(path)),stream)
+                    else listOf(stream,stream.copy(url=path.dropLast(5)+".ts"+stream.url.removePrefix(path)))
                 })
             } catch(e:Exception) { if(primary !is SourceProblem) failure=e }
         }
@@ -176,9 +176,10 @@ internal fun Source.fetch(format:Int,early:((List<Stream>)->Unit)?=null):Playlis
 /** How many connections the provider allows for a login, and how many it counts right now. */
 internal data class Connections(val used:Int?,val allowed:Int?) {
     val text get()=when {
-        used!=null && allowed!=null -> "$used of $allowed in use"
+        // Some providers keep counting 0 while a TV is playing, so 0 says nothing.
+        used!=null && used>0 && allowed!=null -> "$allowed allowed, $used counted"
         allowed!=null -> "$allowed allowed"
-        used!=null -> "$used in use"
+        used!=null && used>0 -> "$used counted"
         else -> "Not listed"
     }
 }

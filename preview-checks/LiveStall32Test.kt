@@ -161,7 +161,7 @@ class LiveStall32Test {
     }
 
     /** 10 s pieces like most Xtream panels, each up to [late] ms late, [speed] times faster than real time. */
-    private fun hls(late: Int, speed: Double, keep: Int = 6) = Provider { path, socket, _ ->
+    private fun hls(late: Int, speed: Double, keep: Int = 6, gaps: Map<Int, Double> = emptyMap()) = Provider { path, socket, _ ->
         val out = socket.getOutputStream()
         val lateness = LongArray(60).also { l -> val r = Random(7); for (i in l.indices) l[i] = (r.nextDouble() * late).toLong() }
         if (path.endsWith(".m3u8")) {
@@ -180,6 +180,7 @@ class LiveStall32Test {
             var sent = 0
             while (sent < bytes.size) {
                 waitFor(start + (sent.toDouble() / bytes.size * 10_000 / speed).toLong())
+                gaps.entries.firstOrNull { (at, len) -> at() in at * 1000L until at * 1000L + (len * 1000).toLong() }?.let { (at, len) -> waitFor(at * 1000L + (len * 1000).toLong()) }
                 val n = minOf(8192, bytes.size - sent)
                 out.write(bytes, sent, n); out.flush(); sent += n
             }
@@ -279,6 +280,15 @@ class LiveStall32Test {
         }
         feed.close()
     }
+
+    /** The same shaky line for both formats: every 25 seconds nothing arrives for 4 to 9 seconds. */
+    private val shaky = (1..11).associate { it * 25 to 4.0 + it * 7 % 6 }
+
+    @Test fun shakyDirect() = println("SHAKY ts " + watch(280, ts(3, gaps = shaky), "/live/1.ts"))
+    @Test fun shakyDirectBurst() = println("SHAKY ts-burst " + watch(280, ts(10, gaps = shaky), "/live/1.ts"))
+    @Test fun shakyHls() = println("SHAKY hls " + watch(280, hls(6000, 1.6, gaps = shaky), "/live/1.m3u8"))
+    /** Another device with the same login: the provider closes this one again and again. */
+    @Test fun kicked() = println("SHAKY kicked " + watch(120, ts(3, dropEvery = 4), "/live/1.ts"))
 
     @Test fun changingChannelsKeepsOneConnection() = ts(3).let { provider ->
         session(provider) { controller, run ->
