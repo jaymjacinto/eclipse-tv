@@ -82,11 +82,11 @@ internal data class Choices(
     }
 }
 
-private class Limited(input: InputStream, var left: Long) : FilterInputStream(input) {
+internal class Limited(input: InputStream, var left: Long) : FilterInputStream(input) {
     private var waited = 0L
-    override fun read(): Int { check(left-- > 0); return super.read() }
+    override fun read(): Int { if (left-- <= 0) throw TooLarge(); return super.read() }
     override fun read(b: ByteArray, off: Int, len: Int): Int {
-        check(left > 0)
+        if (left <= 0) throw TooLarge()
         waited = com.nuvio.tv.livetv.player.LivePriority.yieldTo(waited)
         return super.read(b,off,len).also { if (it > 0) left -= it }
     }
@@ -110,28 +110,32 @@ internal suspend fun <T> fetchIo(block:()->T):T = withContext(Dispatchers.IO) {
 }
 private val client by lazy {
     OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(28,TimeUnit.SECONDS)
-        .callTimeout(100,TimeUnit.SECONDS).followSslRedirects(false).build()
+        .callTimeout(100,TimeUnit.SECONDS).followSslRedirects(false).addInterceptor(AgentFallback).build()
 }
-internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Boolean=false, block: (InputStream,String) -> T): T {
-    val transport = if (fixedHost) client.newBuilder().followRedirects(false).build() else client
+// A large guide on a slow connection needs longer than a playlist. A silent server still times out.
+private val patient by lazy {
+    client.newBuilder().readTimeout(60,TimeUnit.SECONDS).callTimeout(20,TimeUnit.MINUTES).build()
+}
+/** [saved] hands over the bytes as they were sent, for a guide that is stored before it is unpacked. */
+internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Boolean=false, saved:Boolean=false, block: (InputStream,String) -> T): T {
+    val transport = if (fixedHost) client.newBuilder().followRedirects(false).apply { interceptors().clear() }.build()
+        else if (saved) patient else client
     var current = url.toHttpUrl()
     repeat(5) {
-        val request = transport.newCall(Request.Builder().url(current).header("User-Agent",agent.ifBlank { "Eclipse TV" }).build())
+        val request = transport.newCall(Request.Builder().url(current).header("User-Agent",agent.ifBlank { DEFAULT_AGENT }).build())
         activeFetch.get()?.let { it.call=request; if(it.stopped) throw CancellationException() }
         val response=request.execute()
         response.use {
             if (it.isRedirect) {
                 val next = current.resolve(it.header("Location").orEmpty()) ?: error("Redirect")
-                require(!current.isHttps || next.isHttps)
+                if (current.isHttps && !next.isHttps) throw SourceProblem("Server redirected to an insecure address")
                 if (fixedHost) require(next.isHttps && next.host == current.host && next.port == current.port &&
                     next.username.isEmpty() && next.password.isEmpty())
                 current = next
             } else {
                 if(!it.isSuccessful) throw HttpFailure(it.code)
                 val body = it.body.byteStream().buffered()
-                body.mark(2)
-                val gzip = body.read() == 31 && body.read() == 139
-                body.reset()
+                val gzip = !saved && body.isGzip()
                 return block(Limited(if (gzip) GZIPInputStream(body) else body,limit),current.toString())
             }
         }
@@ -238,16 +242,17 @@ internal class LiveStore(
             urls.firstNotNullOfOrNull(issues::get),activeGuide in urls)
     }
     private var failedFeeds by mutableStateOf(emptySet<String>())
-    internal data class SourceArt(val label:String,val counts:Coverage?,val failed:Boolean)
+    internal data class SourceArt(val label:String,val counts:Coverage?,val issue:String?)
     suspend fun artworkReport():List<SourceArt> {
         val data=epgs
         val errors=failedFeeds
+        val reasons=issues
         val rows=sources.flatMap { s->s.guides(lists[s]).mapIndexed { i,url->
             url to if(i==0)s.label else s.label+" · "+(i+1)
         }}.distinctBy { it.first }
         return withContext(Dispatchers.Default) {
             val now=System.currentTimeMillis()
-            rows.map { (url,label)->SourceArt(label,data[url]?.let{coverage(it,now)},url in errors) }
+            rows.map { (url,label)->SourceArt(label,data[url]?.let{coverage(it,now)},if(url in errors)reasons[url] ?: "Refresh failed" else null) }
         }
     }
     private fun indexPosters() {
@@ -1341,9 +1346,9 @@ internal class LiveStore(
                     }
                     activeGuide=url
                     try {
-                        val data=fetchIo {download(url,320L shl 20,agent){input,base ->
-                            guide(input,Xml.newPullParser(),System.currentTimeMillis(),base)
-                        }}
+                        val data=fetchIo {
+                            loadGuide(url,agent,File(appContext.cacheDir,"live-guide"),Xml.newPullParser(),System.currentTimeMillis())
+                        }
                         ensureActive()
                         val old=epgs[url]
                         if(withContext(Dispatchers.Default){data.none { it.shows.isNotEmpty() } && old?.any { it.shows.isNotEmpty() }==true})
@@ -1367,6 +1372,10 @@ internal class LiveStore(
                             is java.io.InterruptedIOException -> "Timed out"
                             is java.net.UnknownHostException -> "Server not found"
                             is IllegalArgumentException, is org.xmlpull.v1.XmlPullParserException -> "Invalid XMLTV"
+                            is TooLarge -> "Guide is too large"
+                            is javax.net.ssl.SSLException -> "Secure connection failed"
+                            is java.net.ConnectException -> "Couldn't reach the server"
+                            is java.io.IOException -> "Download was cut off"
                             else -> "Refresh failed"
                         }
                         issues=issues+(url to reason)

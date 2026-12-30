@@ -466,8 +466,8 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
                     val color=if(focus)night else Color.White
                     Text(source.label,color=color,fontWeight=FontWeight.Bold,fontSize=15.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     val c=source.counts
-                    if(source.failed)Text(if(c==null)"Refresh failed" else "Refresh failed · saved listings",color=color,fontSize=13.sp)
-                    if(c==null && !source.failed)Text("Waiting for guide data",color=color,fontSize=13.sp)
+                    if(source.issue!=null)Text(source.issue+if(c==null)"" else " · saved listings",color=color,fontSize=13.sp)
+                    if(c==null && source.issue==null)Text("Waiting for guide data",color=color,fontSize=13.sp)
                     if(c!=null) {
                         val percent=if(c.current==0)"" else "  ("+(c.currentArt*100/c.current)+"%)"
                         Text("On now   "+c.currentArt+" / "+c.current+percent,color=color,fontSize=14.sp)

@@ -121,7 +121,8 @@ class LiveTvPlaybackController @Inject constructor(
     // Reuse HLS segment connections. No guide downloads or poster requests share this pool.
     private val http by lazy {
         OkHttpClient.Builder().connectTimeout(8,TimeUnit.SECONDS).readTimeout(14,TimeUnit.SECONDS)
-            .followSslRedirects(false).retryOnConnectionFailure(true)
+            .followSslRedirects(true).retryOnConnectionFailure(true)
+            .addInterceptor(com.nuvio.tv.live.AgentFallback)
             // The same connection settings as movies: a working IPv4 route first, and room for fast bursts.
             .dns(IPv4FirstDns()).socketFactory(PlaybackSocketFactory).build()
     }
@@ -729,7 +730,7 @@ class LiveTvPlaybackController @Inject constructor(
             else -> addonTransport(http,addonUrl)
         }
         val agent=headers.entries.firstOrNull { it.key.equals("User-Agent",true) }?.value
-            ?: if (addon) PlayerMediaSourceFactory.DEFAULT_USER_AGENT else "Eclipse TV"
+            ?: if (addon) PlayerMediaSourceFactory.DEFAULT_USER_AGENT else com.nuvio.tv.live.DEFAULT_AGENT
         val line = Line(transport)
         val dataSource = OkHttpDataSource.Factory(line)
                 .setUserAgent(agent)

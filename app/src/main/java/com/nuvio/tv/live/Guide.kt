@@ -197,6 +197,7 @@ private fun Show.enrich(copy:Show):Show {
     return if(alternative.isBlank())this else this.copy(alternateArt=alternative)
 }
 
+private const val RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"
 // Stream XMLTV in a bounded window. Ignore DTDs and never load external entities.
 internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: String, publicFeed: Boolean = false): List<Station> {
     val names = mutableMapOf<String,String>()
@@ -224,16 +225,30 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
     fun attr(k: String) = xml.getAttributeValue(null,k)
     if (xml.getFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL)) xml.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false)
     require(!xml.getFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL))
+    // Hand-made guides often hold a stray "&" or an unclosed tag. Read past those.
+    if (!publicFeed) runCatching { xml.setFeature(RELAXED,true) }
+    fun text(): String {
+        val depth = xml.depth
+        var first = ""
+        var more: StringBuilder? = null
+        while (true) when (xml.next()) {
+            XmlPullParser.TEXT -> if (first.isEmpty()) first = xml.text.orEmpty()
+                else (more ?: StringBuilder(first).also { more = it }).append(xml.text)
+            XmlPullParser.END_TAG -> if (xml.depth <= depth) return more?.toString() ?: first
+            XmlPullParser.END_DOCUMENT -> throw java.io.EOFException()
+        }
+    }
     xml.setInput(input,null)
-    while (xml.next() != XmlPullParser.END_DOCUMENT) {
+    try { while (xml.next() != XmlPullParser.END_DOCUMENT) {
         if (xml.eventType == XmlPullParser.TEXT && imageDepth>0 && xml.depth>=imageDepth) {
             art.add(xml.text,imageRank,start,end,icons[pid])
         } else if (xml.eventType == XmlPullParser.START_TAG) {
             val tag=xml.name.substringAfterLast(':').lowercase()
             when (tag) {
                 "tv" -> tv = true
+                "html" -> if (!tv && !publicFeed) throw SourceProblem("The guide link opened a web page")
                 "channel" -> channel = attr("id")?.trim()?.takeIf { it.length in 1..512 }
-                "display-name" -> channel?.let { names.putIfAbsent(it,xml.nextText().trim().take(160)) }
+                "display-name" -> channel?.let { if (names.size<60000 || publicFeed) names.putIfAbsent(it,text().trim().take(160)) }
                 "images","artwork","posters" -> if(!publicFeed && pid!=null && xml.depth==programDepth+1) {
                     artContainer=xml.depth
                     art.add(attr("src") ?: attr("url"),2,start,end,icons[pid])
@@ -242,7 +257,7 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
                     val stationId=channel
                     if(stationId!=null && tag=="icon" && xml.depth==3){
                         (attr("src") ?: attr("url"))?.takeIf { it.isNotBlank() }
-                            ?.let { web(origin?.resolve(it)?.toString()) }?.let { icons.putIfAbsent(stationId,it) }
+                            ?.let { web(origin?.resolve(it)?.toString()) }?.let { if (icons.size<60000 || publicFeed) icons.putIfAbsent(stationId,it) }
                     } else if(pid!=null && (xml.depth==programDepth+1 || artContainer>0 && xml.depth==artContainer+1)) {
                         // Never use rating badges or credit/actor icons as artwork.
                         val kind=(attr("type") ?: attr("kind")).orEmpty().lowercase()
@@ -261,7 +276,7 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
                 }
                 "desc" -> if(!publicFeed && pid != null && description.isEmpty() && remainingText > 0 &&
                     (remainingText > 3_000_000 || start < now + 6*HALF)) {
-                    description = xml.nextText().trim().take(280).replace('\n',' ').replace('\r',' ')
+                    description = text().trim().take(280).replace('\n',' ').replace('\r',' ')
                     remainingText -= description.length
                 }
                 "programme" -> {
@@ -272,9 +287,9 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
                     programDepth=xml.depth; imageDepth=0; artContainer=0; art.reset()
                     if(!publicFeed && pid!=null) art.add(attr("poster") ?: attr("image"),4,start,end,icons[pid])
                 }
-                "title" -> if (pid != null && title.isEmpty()) title = xml.nextText().trim().take(180)
-                "sub-title" -> if (pid != null && sub.isEmpty()) sub = xml.nextText().trim().take(160)
-                "category" -> if (pid != null && categories.length < 96) categories += " " + xml.nextText().take(80)
+                "title" -> if (pid != null && title.isEmpty()) title = text().trim().take(180)
+                "sub-title" -> if (pid != null && sub.isEmpty()) sub = text().trim().take(160)
+                "category" -> if (pid != null && categories.length < 96) categories += " " + text().take(80)
             }
         } else if (xml.eventType == XmlPullParser.END_TAG) {
             if(xml.depth==imageDepth)imageDepth=0
@@ -292,6 +307,11 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
             }
         }
         require(names.size <= 60000 && icons.size <= 60000)
+    } } catch (e: Exception) {
+        // One bad line near the end must not cost the whole guide.
+        val broken = e is org.xmlpull.v1.XmlPullParserException || e is java.io.EOFException ||
+            e is java.util.zip.ZipException || e is TooLarge
+        if (publicFeed || !broken || listings.isEmpty()) throw e
     }
     require(tv && (listings.isNotEmpty() || names.isNotEmpty() || icons.isNotEmpty()))
     return (names.keys + icons.keys + listings.keys).map { id ->

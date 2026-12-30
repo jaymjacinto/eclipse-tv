@@ -14,6 +14,7 @@ internal class SourceProblem(val note:String): IOException(note)
 internal class HttpFailure(val code:Int): IOException()
 internal fun problem(e:Exception):String = when(e) {
     is SourceProblem -> e.note
+    is TooLarge -> "This playlist is too large to load."
     is UnknownHostException -> "Server name not found. Check the address."
     is SSLException -> "Secure connection failed. Check HTTPS and the port."
     is InterruptedIOException -> "Server timed out. Try refreshing."
