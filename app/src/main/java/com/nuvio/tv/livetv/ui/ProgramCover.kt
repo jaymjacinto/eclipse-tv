@@ -1,7 +1,5 @@
 package com.nuvio.tv.livetv.ui
 
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,9 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -26,9 +21,9 @@ import com.nuvio.tv.live.*
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
 import coil3.imageLoader
-import coil3.toBitmap
 import coil3.request.ImageRequest
 import coil3.request.CachePolicy
+import coil3.size.Scale
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.*
 
@@ -36,7 +31,7 @@ private fun EpgProgram.guideImages(logo:String?) =
     listOfNotNull(icon,alternateArt).filter { it.isNotBlank() && it!=logo }.distinct()
 
 private fun guideRequest(context:android.content.Context, url:String, save:Boolean) =
-    ImageRequest.Builder(context).data(url).size(300,240)
+    ImageRequest.Builder(context).data(url).size(240,320).scale(Scale.FILL)
         .diskCachePolicy(if(save) CachePolicy.ENABLED else CachePolicy.DISABLED).build()
 
 // A short dwell avoids searching every title while the user holds the D-pad.
@@ -131,40 +126,16 @@ internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolea
         val model=remember(context,primary,extra,options.save){
             if(primary!=null) guideRequest(context,primary,options.save) else extra
         }
-        var picture by remember(model){mutableStateOf<coil3.Image?>(null)}
-        val frame=if(compact)60f/90 else 74f/110
-        // The frame is always a poster. A real poster fills it. Any other picture is shown whole, over a soft copy of itself.
-        val fills=picture?.let { it.width.toFloat()/it.height/frame in .96f..1.04f } ?: true
-        val soft by produceState<ImageBitmap?>(null,picture,fills) {
-            value=null
-            val image=picture
-            if(image!=null && !fills) value=withContext(Dispatchers.Default) { softCopy(image,frame) }
-        }
-        Box(Modifier.width(if(compact)60.dp else 74.dp).height(if(compact)90.dp else 110.dp)
+        // Guides mostly send 3:4 posters. A frame of that shape shows them whole, and every other picture fills it.
+        Box(Modifier.width(if(compact)67.5.dp else 82.5.dp).height(if(compact)90.dp else 110.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(Brush.linearGradient(listOf(tint(.33f),tint(.065f)))),contentAlignment=Alignment.Center) {
-            if(picture==null) Icon(Icons.Outlined.LiveTv,null,Modifier.size(if(compact)24.dp else 30.dp),tint=mint.copy(alpha=.72f))
-            soft?.let { Image(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds,filterQuality=FilterQuality.Medium) }
-            if(model!=null) key(model) { AsyncImage(model=model,contentDescription=program.title,
-                contentScale=if(fills)ContentScale.Crop else ContentScale.Fit,
-                modifier=Modifier.fillMaxSize(),onSuccess={
-                    loaded=true
-                    picture=it.result.image.takeIf { image -> image.width>0 && image.height>0 }
-                },onError={
+            Icon(Icons.Outlined.LiveTv,null,Modifier.size(if(compact)24.dp else 30.dp),tint=mint.copy(alpha=.72f))
+            if(model!=null) key(model) { AsyncImage(model=model,contentDescription=program.title,contentScale=ContentScale.Crop,
+                modifier=Modifier.fillMaxSize(),onSuccess={loaded=true},onError={
                     if(primary!=null) skip(primary)
                     else if(primary==null && extra==model){extra=null;failures++}
                 }) }
         }
     }
 }
-
-/** The middle of the picture, shrunk to a few dots and darkened. Stretched back it reads as a blur, on every Android version. */
-private fun softCopy(image:coil3.Image,frame:Float):ImageBitmap? = try {
-    val source=image.toBitmap().let { if(it.config==Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888,false) else it }
-    val width=minOf(source.width,(source.height*frame).toInt()).coerceAtLeast(1)
-    val height=minOf(source.height,(source.width/frame).toInt()).coerceAtLeast(1)
-    val part=Bitmap.createBitmap(source,(source.width-width)/2,(source.height-height)/2,width,height)
-    val small=Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(part,24,36,true),6,9,true).copy(Bitmap.Config.ARGB_8888,true)
-    android.graphics.Canvas(small).drawColor(0x66000000)
-    small.asImageBitmap()
-} catch(_:Exception) { null }

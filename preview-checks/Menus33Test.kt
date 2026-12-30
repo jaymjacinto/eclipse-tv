@@ -348,8 +348,9 @@ class Menus33Test {
     }
 
     /** Jay, 2026-12-29: "Program posters aren't cropped well". Each picture has a red frame that must stay visible on all sides.
-     *  2026-12-30: "I want it to remain the poster shape." */
-    @Test fun programPicturesAreShownWhole() {
+     *  2026-12-30: "I want it to remain the poster shape", then "lets try A": a 3:4 frame
+     *  that shows guide posters whole and that every other picture fills. */
+    @Test fun guidePostersAreShownWhole() {
         val sizes = mapOf("poster" to (400 to 600), "tall" to (450 to 600), "square" to (500 to 500), "still" to (640 to 360), "banner" to (758 to 140))
         fun picture(name: String): Bitmap {
             val (w, h) = sizes.getValue(name)
@@ -366,7 +367,7 @@ class Menus33Test {
             add(coil3.intercept.Interceptor { chain ->
                 val name = chain.request.data.toString().substringAfterLast('/')
                 val full = picture(name)
-                val fit = minOf(300f / full.width, 240f / full.height)
+                val fit = maxOf(240f / full.width, 320f / full.height)
                 val image = Bitmap.createScaledBitmap(full, (full.width * fit).toInt(), (full.height * fit).toInt(), true)
                 coil3.request.SuccessResult(image.asImage(), chain.request, coil3.decode.DataSource.MEMORY)
             })
@@ -398,7 +399,14 @@ class Menus33Test {
                 if (android.graphics.Color.red(p) > 200 && android.graphics.Color.green(p) < 60) inside.add(x to y)
             }
             val small = name.endsWith("true")
-            assertEquals("$name frame", if (small) 120f to 180f else 148f to 220f, spot.width to spot.height)
+            assertEquals("$name frame", if (small) 135f to 180f else 165f to 220f, spot.width to spot.height)
+            // Filled to the edges: nothing of the page behind shows through along the middle lines.
+            val midX = spot.center.x.toInt(); val midY = spot.center.y.toInt()
+            for ((x, y) in listOf(spot.left.toInt() + 1 to midY, spot.right.toInt() - 2 to midY, midX to spot.top.toInt() + 1, midX to spot.bottom.toInt() - 2)) {
+                val p = out.getPixel(x, y)
+                assertTrue("$name is not filled at $x,$y", android.graphics.Color.blue(p) < 20)
+            }
+            if (!name.startsWith("tall")) continue
             assertTrue("$name has no picture", inside.isNotEmpty())
             val l = inside.minOf { it.first }; val r = inside.maxOf { it.first }; val t = inside.minOf { it.second }; val b = inside.maxOf { it.second }
             val (w, h) = sizes.getValue(name.substringBefore(' '))
