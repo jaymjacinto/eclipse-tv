@@ -1,5 +1,7 @@
 package com.nuvio.tv.livetv.ui
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -21,6 +26,7 @@ import com.nuvio.tv.live.*
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
 import coil3.imageLoader
+import coil3.toBitmap
 import coil3.request.ImageRequest
 import coil3.request.CachePolicy
 import androidx.compose.ui.platform.LocalContext
@@ -71,10 +77,6 @@ internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolea
         if(options.guide) program.guideImages(logo).filter{tv.posterHealth.usable(it)} else emptyList()
     }
     val query=remember(program,enabled){if(enabled) posterQuery(program) else null}
-    val height=if(compact)90f else 110f
-    // Guides send posters, wide stills and square pictures. Show each one whole. A guide mostly keeps to one kind,
-    // so the next picture starts in the same space and the title beside it stays put.
-    var wide by remember { mutableStateOf(false) }
     key(tv,channel.key,program,options,direct) {
         var index by remember { mutableIntStateOf(0) }
         var extra by remember { mutableStateOf<Any?>(null) }
@@ -129,28 +131,40 @@ internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolea
         val model=remember(context,primary,extra,options.save){
             if(primary!=null) guideRequest(context,primary,options.save) else extra
         }
-        var shape by remember(model){mutableStateOf<Float?>(null)}
-        val slot=height*if(wide)4f/3 else 3f/4
-        val ratio=shape ?: if(wide)16f/9 else 2f/3
-        val across=minOf(slot,height*ratio)
-        Box(Modifier.size(slot.dp,height.dp),contentAlignment=if(compact)Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(across.dp,(across/ratio).dp).clip(RoundedCornerShape(8.dp))
-                .then(if(shape!=null)Modifier else Modifier.background(Brush.linearGradient(listOf(tint(.33f),tint(.065f))))),
-                contentAlignment=Alignment.Center) {
-                if(shape==null) Icon(Icons.Outlined.LiveTv,null,Modifier.size(if(compact)24.dp else 30.dp),tint=mint.copy(alpha=.72f))
-                if(model!=null) key(model) { AsyncImage(model=model,contentDescription=program.title,contentScale=ContentScale.Fit,
-                    modifier=Modifier.fillMaxSize(),onSuccess={
-                        loaded=true
-                        val image=it.result.image
-                        if(image.width>0 && image.height>0) {
-                            shape=(image.width.toFloat()/image.height).coerceIn(.4f,5f)
-                            wide=image.width>image.height*.85f
-                        }
-                    },onError={
-                        if(primary!=null) skip(primary)
-                        else if(primary==null && extra==model){extra=null;failures++}
-                    }) }
-            }
+        var picture by remember(model){mutableStateOf<coil3.Image?>(null)}
+        val frame=if(compact)60f/90 else 74f/110
+        // The frame is always a poster. A real poster fills it. Any other picture is shown whole, over a soft copy of itself.
+        val fills=picture?.let { it.width.toFloat()/it.height/frame in .96f..1.04f } ?: true
+        val soft by produceState<ImageBitmap?>(null,picture,fills) {
+            value=null
+            val image=picture
+            if(image!=null && !fills) value=withContext(Dispatchers.Default) { softCopy(image,frame) }
+        }
+        Box(Modifier.width(if(compact)60.dp else 74.dp).height(if(compact)90.dp else 110.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Brush.linearGradient(listOf(tint(.33f),tint(.065f)))),contentAlignment=Alignment.Center) {
+            if(picture==null) Icon(Icons.Outlined.LiveTv,null,Modifier.size(if(compact)24.dp else 30.dp),tint=mint.copy(alpha=.72f))
+            soft?.let { Image(it,null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds,filterQuality=FilterQuality.Medium) }
+            if(model!=null) key(model) { AsyncImage(model=model,contentDescription=program.title,
+                contentScale=if(fills)ContentScale.Crop else ContentScale.Fit,
+                modifier=Modifier.fillMaxSize(),onSuccess={
+                    loaded=true
+                    picture=it.result.image.takeIf { image -> image.width>0 && image.height>0 }
+                },onError={
+                    if(primary!=null) skip(primary)
+                    else if(primary==null && extra==model){extra=null;failures++}
+                }) }
         }
     }
 }
+
+/** The middle of the picture, shrunk to a few dots and darkened. Stretched back it reads as a blur, on every Android version. */
+private fun softCopy(image:coil3.Image,frame:Float):ImageBitmap? = try {
+    val source=image.toBitmap().let { if(it.config==Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888,false) else it }
+    val width=minOf(source.width,(source.height*frame).toInt()).coerceAtLeast(1)
+    val height=minOf(source.height,(source.width/frame).toInt()).coerceAtLeast(1)
+    val part=Bitmap.createBitmap(source,(source.width-width)/2,(source.height-height)/2,width,height)
+    val small=Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(part,24,36,true),6,9,true).copy(Bitmap.Config.ARGB_8888,true)
+    android.graphics.Canvas(small).drawColor(0x66000000)
+    small.asImageBitmap()
+} catch(_:Exception) { null }

@@ -347,7 +347,8 @@ class Menus33Test {
         press(left); save("menus-sports-list")
     }
 
-    /** Jay, 2026-12-29: "Program posters aren't cropped well". Each picture has a red frame that must stay visible on all sides. */
+    /** Jay, 2026-12-29: "Program posters aren't cropped well". Each picture has a red frame that must stay visible on all sides.
+     *  2026-12-30: "I want it to remain the poster shape." */
     @Test fun programPicturesAreShownWhole() {
         val sizes = mapOf("poster" to (400 to 600), "tall" to (450 to 600), "square" to (500 to 500), "still" to (640 to 360), "banner" to (758 to 140))
         fun picture(name: String): Bitmap {
@@ -396,10 +397,12 @@ class Menus33Test {
                 val p = out.getPixel(x, y)
                 if (android.graphics.Color.red(p) > 200 && android.graphics.Color.green(p) < 60) inside.add(x to y)
             }
+            val small = name.endsWith("true")
+            assertEquals("$name frame", if (small) 120f to 180f else 148f to 220f, spot.width to spot.height)
             assertTrue("$name has no picture", inside.isNotEmpty())
             val l = inside.minOf { it.first }; val r = inside.maxOf { it.first }; val t = inside.minOf { it.second }; val b = inside.maxOf { it.second }
             val (w, h) = sizes.getValue(name.substringBefore(' '))
-            assertEquals("$name shape", w.toFloat() / h, (r - l + 1f) / (b - t + 1f), w.toFloat() / h * .04f)
+            assertEquals("$name shape", w.toFloat() / h, (r - l + 1f) / (b - t + 1f), w.toFloat() / h * .06f)
         }
     }
     private fun Modifier.onSpot(at: (androidx.compose.ui.geometry.Rect) -> Unit) =

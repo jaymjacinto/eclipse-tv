@@ -174,7 +174,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1211
+        versionCode = 1212
         versionName = if (uiPreview) "1.3.1-sportshub.31" else "1.3.2"
         // TVs run ARM code. Leaving the desktop versions out of a preview takes about 55 MB off the
         // download. -PeclipseAllAbis=true puts them back for an emulator.
