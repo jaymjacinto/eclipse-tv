@@ -102,12 +102,19 @@ internal fun playlist(input: InputStream, base: String, early: ((List<Stream>)->
                 info = fields
                 title = name.ifBlank { fields["tvg-name"].orEmpty() }
                 group = fields["group-title"].orEmpty()
-                headers = mutableMapOf()
+                fields["user-agent"]?.let { headers["User-Agent"] = it }
             }
             line.startsWith("#EXTGRP:",true) -> group = line.substringAfter(':').trim()
-            line.startsWith("#EXTVLCOPT:http-user-agent=") -> headers["User-Agent"] = line.substringAfter('=')
-            line.startsWith("#EXTVLCOPT:http-referrer=") -> headers["Referer"] = line.substringAfter('=')
+            line.startsWith("#EXTHTTP:",true) -> runCatching {
+                com.google.gson.JsonParser.parseString(line.substringAfter(':')).asJsonObject.entrySet().forEach { (name,value) ->
+                    listOf("User-Agent","Referer","Origin").find { it.equals(name,true) }?.let { headers[it] = value.asString }
+                }
+            }
+            line.startsWith("#EXTVLCOPT:http-user-agent=",true) -> headers["User-Agent"] = line.substringAfter('=')
+            line.startsWith("#EXTVLCOPT:http-referrer=",true) -> headers["Referer"] = line.substringAfter('=')
             line.isNotBlank() && !line.startsWith('#') -> {
+                // Options can stand before or after #EXTINF. They end with the address they belong to.
+                val headers = headers.also { headers = mutableMapOf() }
                 val fields = info ?: return@forEachLine
                 info = null
                 val url = link(line.substringBefore('|')) ?: return@forEachLine
@@ -199,7 +206,8 @@ private fun Show.enrich(copy:Show):Show {
 
 private const val RELAXED = "http://xmlpull.org/v1/doc/features.html#relaxed"
 // Stream XMLTV in a bounded window. Ignore DTDs and never load external entities.
-internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: String, publicFeed: Boolean = false): List<Station> {
+internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: String, publicFeed: Boolean = false,
+                   trim: Boolean = true): List<Station> {
     val names = mutableMapOf<String,String>()
     val icons = mutableMapOf<String,String>()
     val window=ScheduleWindow(now)
@@ -238,7 +246,7 @@ internal fun guide(input: InputStream, xml: XmlPullParser, now: Long, base: Stri
             XmlPullParser.END_DOCUMENT -> throw java.io.EOFException()
         }
     }
-    xml.setInput(input,null)
+    xml.setInput(if (trim) CurrentShows(input,now) else input,null)
     try { while (xml.next() != XmlPullParser.END_DOCUMENT) {
         if (xml.eventType == XmlPullParser.TEXT && imageDepth>0 && xml.depth>=imageDepth) {
             art.add(xml.text,imageRank,start,end,icons[pid])

@@ -88,6 +88,8 @@ internal class Limited(input: InputStream, var left: Long) : FilterInputStream(i
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         if (left <= 0) throw TooLarge()
         waited = com.nuvio.tv.livetv.player.LivePriority.yieldTo(waited)
+        // A guide read from storage has no connection to cancel.
+        if (activeFetch.get()?.stopped == true) throw CancellationException()
         return super.read(b,off,len).also { if (it > 0) left -= it }
     }
 }
@@ -117,12 +119,14 @@ private val patient by lazy {
     client.newBuilder().readTimeout(60,TimeUnit.SECONDS).callTimeout(20,TimeUnit.MINUTES).build()
 }
 /** [saved] hands over the bytes as they were sent, for a guide that is stored before it is unpacked. */
-internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Boolean=false, saved:Boolean=false, block: (InputStream,String) -> T): T {
+internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Boolean=false, saved:Boolean=false,
+    known:GuideTag?=null, tag:(GuideTag)->Unit={}, block: (InputStream,String) -> T): T {
     val transport = if (fixedHost) client.newBuilder().followRedirects(false).apply { interceptors().clear() }.build()
         else if (saved) patient else client
     var current = url.toHttpUrl()
     repeat(5) {
-        val request = transport.newCall(Request.Builder().url(current).header("User-Agent",agent.ifBlank { DEFAULT_AGENT }).build())
+        val request = transport.newCall(Request.Builder().url(current).header("User-Agent",agent.ifBlank { DEFAULT_AGENT })
+            .apply { if (known!=null) header(if (known.dated) "If-Modified-Since" else "If-None-Match",known.value) }.build())
         activeFetch.get()?.let { it.call=request; if(it.stopped) throw CancellationException() }
         val response=request.execute()
         response.use {
@@ -134,6 +138,7 @@ internal fun <T> download(url: String, limit: Long, agent:String, fixedHost:Bool
                 current = next
             } else {
                 if(!it.isSuccessful) throw HttpFailure(it.code)
+                (it.header("ETag")?.let { v -> GuideTag(v,false) } ?: it.header("Last-Modified")?.let { v -> GuideTag(v,true) })?.let(tag)
                 val body = it.body.byteStream().buffered()
                 val gzip = !saved && body.isGzip()
                 return block(Limited(if (gzip) GZIPInputStream(body) else body,limit),current.toString())
@@ -300,6 +305,7 @@ internal class LiveStore(
             }
         },metadata=::tmdb)
     }
+    private val guideTags=GuideTags(context.getSharedPreferences("live_guide_tags_"+owner+"_"+style.id,0))
     private val cache=LiveCache(context,owner+"_"+style.id)
     private var loading:Job?=null
     private var syncing:Job?=null
@@ -1346,8 +1352,23 @@ internal class LiveStore(
                     }
                     activeGuide=url
                     try {
-                        val data=fetchIo {
-                            loadGuide(url,agent,File(appContext.cacheDir,"live-guide"),Xml.newPullParser(),System.currentTimeMillis())
+                        val held=epgs[url]
+                        val known=if(held!=null)guideTags.find(id,System.currentTimeMillis()) else null
+                        var tag:GuideTag?=null
+                        val data=try { fetchIo {
+                            // Menus and playback come first while a large guide is read.
+                            val thread=android.os.Process.myTid()
+                            val usual=android.os.Process.getThreadPriority(thread)
+                            android.os.Process.setThreadPriority(usual+5)
+                            try {
+                                loadGuide(url,agent,File(appContext.cacheDir,"live-guide"),Xml.newPullParser(),System.currentTimeMillis(),
+                                    known=known,tag={tag=it})
+                            } finally { android.os.Process.setThreadPriority(usual) }
+                        }} catch(e:HttpFailure) {
+                            if(e.code!=304 || known==null)throw e
+                            stamps=stamps+(url to System.currentTimeMillis())
+                            issues=issues-url
+                            continue
                         }
                         ensureActive()
                         val old=epgs[url]
@@ -1362,7 +1383,8 @@ internal class LiveStore(
                         if(dirty && (programCounts.isEmpty() || programCounts.values.all { it==0 })){
                             rebuild().join();dirty=false
                         }
-                        cache.saveGuide(id,data)
+                        val stored=cache.saveGuide(id,data)!=null
+                        guideTags.keep(id,tag,System.currentTimeMillis(),stored)
                     } catch(e:CancellationException){throw e}
                     catch(e:Exception){
                         failures.add(url)

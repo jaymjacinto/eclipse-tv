@@ -96,4 +96,22 @@ class GuideTest {
         assertFalse(src.copy(password="").valid())
         assertFalse(src.toString().contains("a&b"))
     }
+    @Test fun channelHeadersStayWithTheirChannel() {
+        val rows = playlist("""#EXTM3U
+            |#EXTVLCOPT:http-user-agent=First
+            |#EXTINF:-1,One
+            |https://example.org/1.ts
+            |#EXTINF:-1 user-agent="Second",Two
+            |https://example.org/2.ts
+            |#EXTINF:-1,Three
+            |#EXTHTTP:{"User-Agent":"Third","referer":"https://example.org/"}
+            |https://example.org/3.ts
+            |#EXTHTTP:broken
+            |#EXTINF:-1,Four
+            |https://example.org/4.ts
+            """.trimMargin().byteInputStream(),base).streams
+        assertEquals(listOf("First","Second","Third",null),rows.map { it.headers["User-Agent"] })
+        assertEquals("https://example.org/",rows[2].headers["Referer"])
+        assertTrue(rows[3].headers.isEmpty())
+    }
 }

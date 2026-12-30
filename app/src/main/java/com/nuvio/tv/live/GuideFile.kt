@@ -23,6 +23,9 @@ internal fun InputStream.isGzip(): Boolean {
     return gzip
 }
 
+/** What a server calls this version of a guide. Asking with it costs nothing when nothing changed. */
+internal data class GuideTag(val value: String, val dated: Boolean)
+
 private const val DOWNLOAD_LIMIT = 600L shl 20
 private const val UNPACKED_LIMIT = 3L shl 30
 private const val SPARE_SPACE = 200L shl 20
@@ -33,12 +36,12 @@ private const val SPARE_SPACE = 200L shl 20
  * read straight from the connection.
  */
 internal fun loadGuide(url: String, agent: String, folder: File, xml: XmlPullParser, now: Long,
-    space: Long = folder.usableSpace): List<Station> {
+    space: Long = folder.usableSpace, known: GuideTag? = null, tag: (GuideTag) -> Unit = {}): List<Station> {
     folder.mkdirs()
     folder.listFiles()?.forEach { if (now - it.lastModified() > HALF * 2) it.delete() }
     val file = File.createTempFile("guide", ".part", folder)
     try {
-        return download(url, DOWNLOAD_LIMIT, agent, saved = true) { input, base ->
+        return download(url, DOWNLOAD_LIMIT, agent, saved = true, known = known, tag = tag) { input, base ->
             val room = space - SPARE_SPACE
             var size = 0L
             var complete = false
@@ -99,4 +102,24 @@ internal object AgentFallback : Interceptor {
         return response
     }
     internal fun forget() { accepted.clear(); refused.clear() }
+}
+
+/** Remembers which version of each guide is loaded. The keys are digests, never addresses. */
+internal class GuideTags(private val prefs: android.content.SharedPreferences) {
+    // Only two days of a guide are kept, so an unchanged one is still read again twice a day.
+    private val session = HashMap<String, String>()
+    fun find(id: String, now: Long): GuideTag? {
+        val (time, kind, value) = (session[id] ?: prefs.getString(id, null))?.split('|', limit = 3)?.takeIf { it.size == 3 } ?: return null
+        if (now - (time.toLongOrNull() ?: return null) !in 0 until DAY / 2) return null
+        return GuideTag(value, kind == "d")
+    }
+    /** [stored] is false when the listings couldn't be saved: after a restart the older ones would come back. */
+    fun keep(id: String, tag: GuideTag?, now: Long, stored: Boolean = true) {
+        val entry = tag?.let { "$now|${if (it.dated) "d" else "e"}|${it.value}" }
+        if (entry == null) session.remove(id) else session[id] = entry
+        val edit = prefs.edit()
+        if (prefs.all.size > 40) edit.clear()
+        if (entry == null || !stored) edit.remove(id) else edit.putString(id, entry)
+        edit.apply()
+    }
 }
