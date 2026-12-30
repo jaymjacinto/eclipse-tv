@@ -6,7 +6,7 @@ internal val releasePages = listOf(
     ReleasePage("Eclipse TV 1.3.3",
         "Install it over your current Eclipse app to keep your profiles and settings. Update Eclipse on all your TVs, so that settings sync works the same everywhere."),
     ReleasePage("Live TV in 1.3.3",
-        "Channels no longer jump back a few seconds, and shaky connections buffer less. Very large guides load, and guide downloads leave room for the channel you are watching.\n\nWhen you leave Eclipse, it gives its connection back to your provider, so your other devices can use it. Provider connections in a source's settings shows how many devices your provider allows."),
+        "Fixes channels that jumped back a few seconds, and shaky connections buffer less. Very large guides load, and guide downloads leave room for the channel you are watching.\n\nWhen you leave Eclipse, it gives its connection back to your provider, so your other devices can use it. Provider connections in a source's settings shows how many devices your provider allows.\n\nProgram art is shown whole. When the guide has none, Eclipse now looks up a poster by the show's title at Cinemeta, TVmaze and TMDB. You can turn that off in Settings > Live TV > Program artwork."),
     ReleasePage("Menus and settings in 1.3.3",
         "The top menu shows full names on smaller TVs. Live TV settings are regrouped. Anything you hide with Manage visibility can be shown again, and categories have it too.\n\nAppearance syncs again when two TVs changed the same setting: the later change wins."),
     ReleasePage("Safer in 1.3.3",
@@ -24,7 +24,7 @@ internal val releasePages = listOf(
     ReleasePage("Appearance",
         "Eclipse opens with a new animation. Graphite is a new accent, and the color for new profiles and the app icon. Your profiles keep their colors, and an icon you picked stays. Update Eclipse on your other TVs before you sync a profile that uses Graphite."),
     ReleasePage("Source code and build instructions",
-        "https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.3-1219"),
+        "https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.3-1222"),
 )
 internal val eclipseReleaseNotes by lazy {
     releasePages.joinToString("\n\n") { it.title + "\n" + it.body }

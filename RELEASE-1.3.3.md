@@ -1,4 +1,4 @@
-# Eclipse TV 1.3.3 (1219)
+# Eclipse TV 1.3.3 (1222)
 
 A fix release for both update channels, built on 1.3.2 (1206). It keeps the `com.jaymjacinto.eclipse.tv` package. Sign it with the existing production certificate. Nothing is published automatically.
 
@@ -20,4 +20,4 @@ Follow [RELEASE-1.3.1.md](RELEASE-1.3.1.md). The commands, public IDs and Gradle
 ## Before distribution
 
 - Install it over 1206 on a TV with the same certificate. Check profiles, playlists, history and tracking accounts.
-- Push the matching source to `release/1.3.3-1219` before the update feeds change. The release notes in the app link to it.
+- Push the matching source to `release/1.3.3-1222` before the update feeds change. The release notes in the app link to it.
