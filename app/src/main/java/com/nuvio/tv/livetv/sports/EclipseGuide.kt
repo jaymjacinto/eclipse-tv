@@ -134,10 +134,10 @@ class LiveTvRepository internal constructor(private val tv:LiveStore, source:Liv
             snapshotFlow{ Triple(if(tv.enabled) tv.lineup else emptyList(), if(tv.enabled) tv.extraSports else emptyList(),tv.options) }
                 .collectLatest { (lineup,extras,choices) ->
                     val entries=withContext(Dispatchers.Default){
-                        val visible = if(choices.hidden.isEmpty()) lineup else lineup.filterNot { it.key in choices.hidden }
-                        val rows = if (extras.isEmpty()) visible else {
-                            val extraById = extras.filterNot { it.key in choices.hidden }.associateByTo(linkedMapOf()) { it.key }
-                            visible.map { base ->
+                        // Hidden channels stay available here. Only the Live TV page leaves them out.
+                        val rows = if (extras.isEmpty()) lineup else {
+                            val extraById = extras.associateByTo(linkedMapOf()) { it.key }
+                            lineup.map { base ->
                                 val other = extraById.remove(base.key)
                                 if (other == null) base else base.copy(sources = (base.sources + other.sources).distinctBy { it.url })
                             } + extraById.values

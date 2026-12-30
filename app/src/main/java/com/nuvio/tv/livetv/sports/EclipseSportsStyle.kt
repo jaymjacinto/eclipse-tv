@@ -7,7 +7,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,9 +73,22 @@ internal fun EclipseSportsOptions() {
     }
     var section by remember {mutableIntStateOf(0)}
     val groups=listOf("Layout","Channels","Playback","Scores & alerts")
-    Row(Modifier.fillMaxWidth().background(SportsLook.Card, SportsLook.Shape).padding(8.dp),
+    val tabs=remember { groups.map { FocusRequester() } }
+    // Moving along the row opens each page. Coming from another row returns to the open page's tab.
+    Row(Modifier.fillMaxWidth().background(SportsLook.Card, SportsLook.Shape).padding(8.dp)
+        .focusProperties { onEnter={ tabs[section].requestFocus() } }.focusGroup(),
         horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-        groups.forEachIndexed { page,label -> SportsTab(label,section==page) { section=page } }
+        groups.forEachIndexed { page,label ->
+            SportsTab(label,section==page,Modifier.focusRequester(tabs[page])
+                .onFocusChanged { if(it.isFocused) section=page }
+                .onPreviewKeyEvent { e ->
+                    val next=page+when(e.key) { Key.DirectionLeft -> -1;Key.DirectionRight -> 1;else -> 0 }
+                    when {
+                        next==page || next<0 -> false
+                        else -> { if(e.type==KeyEventType.KeyDown) tabs.getOrNull(next)?.requestFocus();true }
+                    }
+                }) { section=page }
+        }
     }
     fun updateLocal(key:String,value:String) { disk.edit().putString(key,value).apply() }
     when(section) {
@@ -102,7 +116,6 @@ internal fun EclipseSportsOptions() {
             val choices=ChannelRegions.all
             ChoiceLine("Prefer channels from",choices.map {it.second},choices.indexOfFirst{it.first==settings.channelRegion}.coerceAtLeast(0)){ n->save{it.copy(channelRegion=choices[n].first)} }
             LiveSwitch("Only games on my channels",settings.onlyOnMyChannels){b->save{it.copy(onlyOnMyChannels=b)}}
-            LiveSwitch("Use hidden groups",settings.includeHiddenGroups){b->save{it.copy(includeHiddenGroups=b)}}
             LiveSwitch("Best channel first",settings.bestChannelFirst){b->save{it.copy(bestChannelFirst=b)}}
             LiveSwitch("Check channels automatically",settings.autoCheckChannels){b->save{it.copy(autoCheckChannels=b)}}
             Heading("Sports-only playlists")

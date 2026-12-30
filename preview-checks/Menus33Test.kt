@@ -213,6 +213,42 @@ class Menus33Test {
         } finally { scope.cancel() }
     }
 
+    @Test fun teamColoursReachBehindTheTopBar() {
+        val style = EclipseStyle(activity, null, 1)
+        style.prefs.edit().putInt("accent", GRAPHITE).apply(); style.refreshAppearance()
+        fun side(name: String, colour: Long, home: Boolean) = com.nuvio.tv.livetv.sports.Side(
+            com.nuvio.tv.livetv.sports.TeamInfo("l", name, name, name, name, null, colour, null, null), "0", null, false, home)
+        with(com.nuvio.tv.livetv.sports.TeamWashCheck) {
+            show(style) {
+                Box(Modifier.fillMaxSize()) {
+                    Page(listOf(side("HOU", 0xffc8102e, false), side("ORE", 0xff00883e, true)))
+                    Top(com.nuvio.tv.ui.navigation.Screen.Sports.route)
+                }
+            }
+        }
+        save("menus-sports-wash")
+        val picture = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        fun far(a: Int, b: Int) = listOf(16, 8, 0).maxOf { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) }
+        for (x in listOf(8, 1912)) assertTrue("The bar and the page share one colour at $x", far(picture.getPixel(x, 107), picture.getPixel(x, 112)) < 6)
+        for (x in listOf(8, 1912)) assertTrue("No break further up at $x", far(picture.getPixel(x, 4), picture.getPixel(x, 112)) < 12)
+    }
+
+    @Test fun sportsKeepsChannelsHiddenInLiveTv() {
+        val style = EclipseStyle(activity, null, 1)
+        val store = store(style)
+        val hidden = store.lineup.first { it.main.name == "ACC Network" }.key
+        store.change(store.options.copy(hidden = setOf(hidden), hiddenGroups = setOf("list:US Cable")))
+        settle { store.directory.firstOrNull { it.key == "all" }?.index(hidden) == -1 }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        try {
+            val channels = com.nuvio.tv.livetv.data.LiveTvChannelStore()
+            com.nuvio.tv.livetv.data.LiveTvRepository(store, channels, com.nuvio.tv.livetv.data.EpgDatabase(), scope)
+            settle { channels.allDisplayChannels.value.size == store.lineup.size }
+            assertTrue(channels.allDisplayChannels.value.any { it.key == hidden })
+            assertTrue(channels.allDisplayChannels.value.any { it.groupId == "list:US Cable" })
+        } finally { scope.cancel() }
+    }
+
     @Test fun settingsPages() {
         val style = EclipseStyle(activity, null, 1)
         style.prefs.edit().putInt("accent", 2).apply(); style.refreshAppearance()
@@ -222,9 +258,16 @@ class Menus33Test {
                 Box(Modifier.fillMaxSize().background(Color(0xFF2B2B48)).padding(start = 240.dp, top = 40.dp, end = 30.dp, bottom = 30.dp)) { LiveSettings() }
             }
         }
-        press(down)
+        press(down); press(down)
         for (page in listOf("sources", "guide", "groups", "channels", "playback", "sports")) {
-            advance(200); save("menus-settings-$page"); press(down)
+            advance(200); save("menus-settings-$page"); if (page != "sports") press(down)
         }
+        // The row of Sports tabs: Right and Left move along it, and Left from the first tab returns to the list.
+        press(right); save("menus-sports-tab-0")
+        press(right); save("menus-sports-tab-1")
+        press(right); press(right); press(right); save("menus-sports-tab-3")
+        press(down); press(up); save("menus-sports-tab-back")
+        press(left); press(left); press(left); save("menus-sports-tab-first")
+        press(left); save("menus-sports-list")
     }
 }

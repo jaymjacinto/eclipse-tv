@@ -57,7 +57,6 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
@@ -75,7 +74,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Event
@@ -642,7 +643,7 @@ private fun SportsContent(
     Box(
         Modifier
             .fillMaxSize()
-            .clipToBounds()
+            .sportsPageClip()
             .onGloballyPositioned { root = it.boundsInRoot() }
             .onPreviewKeyEvent { e ->
                 if (drainGameHold && e.nativeKeyEvent.keyCode in gameSelectKeys) {
@@ -2595,7 +2596,7 @@ private fun GamePage(
     }
     // Something playing: the two teams' colours wash across the top of the page and fade into it.
     Box(Modifier.fillMaxSize()) {
-    if (showVideo && sides.size == 2) TeamColourWash(sides, Modifier.fillMaxWidth().height(TEAM_WASH_HEIGHT))
+    if (showVideo && sides.size == 2) PageTeamColours(sides)
     Column(Modifier.fillMaxSize().padding(start = 38.dp, end = 38.dp, top = 14.dp)) {
         top()
         if (others.size > 1) {
@@ -2638,6 +2639,8 @@ private val WATCH_WIDTH = 385.dp
 
 /** How far down the page the teams' colours reach while something plays. */
 private val TEAM_WASH_HEIGHT = 300.dp
+/** The strip above the page that the top navigation bar covers. */
+internal val SPORTS_BAR_ROOM = 55.dp
 
 @Composable
 internal fun GamePreviewHeader(
@@ -2671,6 +2674,21 @@ internal fun GamePreviewHeader(
     }
 }
 
+/** Keeps the page inside its area, but lets the team colours reach up behind the top bar. */
+internal fun Modifier.sportsPageClip() = drawWithContent {
+    clipRect(top = -SPORTS_BAR_ROOM.toPx()) { this@drawWithContent.drawContent() }
+}
+
+/** The team colours, starting behind the top bar so that the bar always has the page's own colour. */
+@Composable
+internal fun PageTeamColours(sides: List<Side>) = TeamColourWash(sides, Modifier.fillMaxWidth()
+    .layout { measurable, constraints ->
+        val above = SPORTS_BAR_ROOM.roundToPx()
+        val tall = TEAM_WASH_HEIGHT.roundToPx()
+        val wash = measurable.measure(constraints.copy(minHeight = tall + above, maxHeight = tall + above))
+        layout(wash.width, tall) { wash.place(0, -above) }
+    })
+
 /** The two teams' colours across the top of a game page, one each side, fading out downwards. */
 @Composable
 private fun TeamColourWash(sides: List<Side>, modifier: Modifier) {
@@ -2682,7 +2700,8 @@ private fun TeamColourWash(sides: List<Side>, modifier: Modifier) {
             .drawWithContent {
                 drawContent()
                 drawRect(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, 0.45f to Color.Black.copy(alpha = 0.7f), 1f to Color.Transparent),
+                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Black, SPORTS_BAR_ROOM / (TEAM_WASH_HEIGHT + SPORTS_BAR_ROOM) to Color.Black,
+                        (SPORTS_BAR_ROOM + TEAM_WASH_HEIGHT * 0.45f) / (TEAM_WASH_HEIGHT + SPORTS_BAR_ROOM) to Color.Black.copy(alpha = 0.7f), 1f to Color.Transparent),
                     blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
                 )
             }

@@ -134,7 +134,7 @@ class SportsWatchPolicyTest {
         assertSame(playing, allowed[playing.key])
     }
 
-    @Test fun `manual event network team and league picks preserve hidden Sports sources`() {
+    @Test fun `channels hidden on the Live TV page stay available to Sports`() {
         val hidden = channel("playlist|id|hidden")
         val user = LiveUserState(hiddenChannels = setOf(hidden.key), hiddenGroups = setOf(hidden.groupId))
         val settings = listOf(
@@ -143,7 +143,8 @@ class SportsWatchPolicyTest {
             SportsSettings(teamChannels = mapOf("team" to hidden.key)),
             SportsSettings(leagueChannels = mapOf("league" to hidden.key)),
         )
-        assertFalse(rules(user = user).permits(hidden))
+        assertTrue(rules(user = user).permits(hidden))
+        assertSame(hidden, SportsWatchPolicy.allowedChannels(listOf(hidden), emptyMap(), rules(user = user))[hidden.key])
         settings.forEach { assertTrue(rules(user = user, sports = it).permits(hidden)) }
     }
 
@@ -159,11 +160,11 @@ class SportsWatchPolicyTest {
         assertFalse(rules(live = pin).permits(hidden.copy(group = "Adults")))
     }
 
-    @Test fun `disabled PIN retains ordinary Sports behavior but not hidden channels`() {
+    @Test fun `disabled PIN retains ordinary Sports behavior and hidden channels`() {
         val ch = channel("channel")
         assertTrue(rules(user = LiveUserState(lockedGroups = setOf(ch.groupId)),
             live = LiveTvSettings(parentalPin = "")).permits(ch))
-        assertFalse(rules(user = LiveUserState(hiddenChannels = setOf(ch.key)),
+        assertTrue(rules(user = LiveUserState(hiddenChannels = setOf(ch.key)),
             live = LiveTvSettings(parentalPin = "")).permits(ch))
     }
 
@@ -178,13 +179,13 @@ class SportsWatchPolicyTest {
         assertTrue(SportsWatchPolicy.allowedChannels(emptyList(), matches, rules()).isEmpty())
     }
 
-    @Test fun `addon matches still obey current parental and hidden-source rules`() {
+    @Test fun `addon matches still obey current parental rules and ignore Live TV visibility`() {
         val addon = channel("addon:abc:event:0").copy(sourceId = SportsAddonSource.SOURCE_ID)
         val matches = mapOf("game" to listOf(match(addon)))
         val hidden = rules(user = LiveUserState(hiddenChannels = setOf(addon.key)), addons = setOf("addon:abc:"))
         val locked = rules(user = LiveUserState(lockedGroups = setOf(addon.groupId)),
             live = LiveTvSettings(parentalPin = "1234"), addons = setOf("addon:abc:"))
-        assertTrue(SportsWatchPolicy.allowedChannels(emptyList(), matches, hidden).isEmpty())
+        assertTrue(SportsWatchPolicy.allowedChannels(emptyList(), matches, hidden).containsKey(addon.key))
         assertTrue(SportsWatchPolicy.allowedChannels(emptyList(), matches, locked).isEmpty())
     }
 

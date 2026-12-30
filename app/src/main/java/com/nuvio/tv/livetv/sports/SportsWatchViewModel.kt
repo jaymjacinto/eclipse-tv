@@ -66,14 +66,13 @@ class SportsWatchViewModel constructor(
     // Native permission checks read this eager value even while a large list is rebuilding.
     private val rules: StateFlow<SportsWatchRules?> = combine(
         preferences.userState.distinctUntilChanged { a, b ->
-            a.hiddenChannels == b.hiddenChannels && a.hiddenGroups == b.hiddenGroups &&
-                a.hiddenPlaylists == b.hiddenPlaylists && a.lockedGroups == b.lockedGroups
+            a.hiddenPlaylists == b.hiddenPlaylists && a.lockedGroups == b.lockedGroups
         },
         preferences.settings.distinctUntilChanged { a, b ->
             a.parentalPin == b.parentalPin && a.lockAdultContent == b.lockAdultContent
         },
         settings.distinctUntilChanged { a, b ->
-            a.showInSidebar == b.showInSidebar && a.hiddenLeagues == b.hiddenLeagues && a.includeHiddenGroups == b.includeHiddenGroups &&
+            a.showInSidebar == b.showInSidebar && a.hiddenLeagues == b.hiddenLeagues &&
                 a.eventChannels == b.eventChannels && a.networkChannels == b.networkChannels &&
                 a.teamChannels == b.teamChannels && a.leagueChannels == b.leagueChannels
         },

@@ -141,7 +141,7 @@ internal fun EclipseSports() {
                     LaunchedEffect(playback.channelKey){ stats=false }
                 } else {
                     PauseLiveTvInBackground(session.guide.playback)
-                    Box(Modifier.fillMaxSize().nightField().padding(top=55.dp).focusRequester(LocalContentFocusRequester.current).focusGroup()) {
+                    Box(Modifier.fillMaxSize().nightField().padding(top=SPORTS_BAR_ROOM).focusRequester(LocalContentFocusRequester.current).focusGroup()) {
                         holder.SaveableStateProvider("hub") {
                             key(entry){SportsScreen(onOpenLive=enter,viewModel=session.page,onOpenMultiview={
                                 session.page.stopWindow()

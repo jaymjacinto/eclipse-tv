@@ -142,17 +142,16 @@ class SportsRepository constructor(
     /**
      * League Networks: the channels whose names say they're a league's own channel (NFL Network,
      * NBA TV…), by network id. Found by name only, so it's redone only when the channel list
-     * changes; channels you've hidden or locked are left out.
+     * changes; channels you've locked are left out.
      */
     val leagueNetworks: StateFlow<Map<String, List<LiveChannel>>> = combine(
         LeagueNetworks.updates(channelStore.allDisplayChannels).flowOn(Dispatchers.Default),
         prefs.userState,
-        prefs.settings,
-        prefs.sportsSettingsJson.map { SportsSettings.fromJson(it).includeHiddenGroups }.distinctUntilChanged()
-    ) { found, user, live, includeHidden ->
+        prefs.settings
+    ) { found, user, live ->
         found.mapValues { (_, list) ->
             list.filter { ch ->
-                ch.key !in user.hiddenChannels && (includeHidden || ch.groupId !in user.hiddenGroups) && !user.hidesPlaylistOf(ch) &&
+                !user.hidesPlaylistOf(ch) &&
                     !ParentalControls.isLocked(ch.groupId, ch.group, live, user.lockedGroups) &&
                     !(ParentalControls.enabled(live) && live.lockAdultContent && ParentalControls.isAdult(ch.name))
             }
@@ -3129,17 +3128,12 @@ class SportsRepository constructor(
     private var lastSummary: String? = null
 
     // Nobody on the Sports page: low priority, out of the way of the guide and the video.
-    /** The channels Sports may show: not hidden or locked (channels you picked yourself always count). */
-    private fun matchChannels(live: com.nuvio.tv.livetv.model.LiveTvSettings, user: com.nuvio.tv.livetv.model.LiveUserState,
-                              sp: SportsSettings = settings.value): List<LiveChannel> {
-        // Channels you picked yourself (Fix Channel) count even in a hidden group (also
-        // after the provider renamed them).
+    /** The channels Sports may show: not locked. Channels hidden on the Live TV page count here. */
+    private fun matchChannels(live: com.nuvio.tv.livetv.model.LiveTvSettings, user: com.nuvio.tv.livetv.model.LiveUserState): List<LiveChannel> {
         val all = channelStore.allDisplayChannels.value
-        val picked = SportsPickedChannels.keys(SportsPickedChannels.resolve(sp, all))
-        // Nothing hidden or locked: the channel list itself, not another copy of it.
+        // Nothing locked: the channel list itself, not another copy of it.
         return all.filterOrSame { ch ->
             !user.hidesPlaylistOf(ch) &&
-            (ch.key in picked || (ch.key !in user.hiddenChannels && (sp.includeHiddenGroups || ch.groupId !in user.hiddenGroups))) &&
                 !ParentalControls.isLocked(ch.groupId, ch.group, live, user.lockedGroups) &&
                 !(ParentalControls.enabled(live) && live.lockAdultContent && ParentalControls.isAdult(ch.name))
         }
@@ -3155,8 +3149,7 @@ class SportsRepository constructor(
         if (guideListings.value != null) return@withContext
         val live = prefs.settings.first()
         val user = prefs.userState.first()
-        val channels = matchChannels(live, user, SportsSettings.fromJson(prefs.sportsSettingsJson.first())
-            .copy(showInSidebar = prefs.sportsShowInSidebarNow()))
+        val channels = matchChannels(live, user)
         if (channels.isEmpty()) return@withContext
         val f = SportsFollows.fromJson(prefs.sportsMineJson.first())
         val now = System.currentTimeMillis()
@@ -3187,7 +3180,7 @@ class SportsRepository constructor(
             val user = prefs.userState.first()
             val saved = settings.value
             val all = channelStore.allDisplayChannels.value
-            val channels = matchChannels(live, user, saved)
+            val channels = matchChannels(live, user)
             val rules = SportsPickedChannels.resolve(saved, all)
             val now = System.currentTimeMillis()
             val selected = events.value.firstOrNull { it.id == event.id } ?: event

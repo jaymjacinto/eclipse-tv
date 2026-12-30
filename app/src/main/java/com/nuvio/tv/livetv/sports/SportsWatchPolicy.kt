@@ -25,20 +25,10 @@ internal data class SportsWatchRules(
     val enabledAddonPrefixes: Set<String>,
     val unlockedGroups: Set<String>,
 ) {
-    private val explicitChannels = SportsPickedChannels.keys(sports)
-    // The same picks by playlist + tvg-id, for channels the provider renamed since.
-    private val explicitStable = explicitChannels.mapNotNullTo(HashSet()) { SportsPickedChannels.stableId(it) }
-
-    private fun picked(channel: LiveChannel): Boolean =
-        channel.key in explicitChannels ||
-            (explicitStable.isNotEmpty() && SportsPickedChannels.stableId(channel.key)?.let { it in explicitStable } == true)
-
+    // Manage visibility only tidies the Live TV page. Sports may use hidden channels and groups.
     fun permits(channel: LiveChannel): Boolean {
         if (!sports.showInSidebar) return false
         if (user.hidesPlaylistOf(channel)) return false
-        if (!picked(channel) &&
-            (channel.key in user.hiddenChannels ||
-                (channel.groupId in user.hiddenGroups && !sports.includeHiddenGroups))) return false
         if (ParentalControls.enabled(live)) {
             if (channel.groupId !in unlockedGroups &&
                 (channel.groupId in user.lockedGroups ||

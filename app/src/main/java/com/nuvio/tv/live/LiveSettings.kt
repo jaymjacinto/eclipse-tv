@@ -320,6 +320,7 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
         Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(14.dp)){
             Column(Modifier.width(194.dp).fillMaxHeight().focusGroup(),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 LiveSwitch("Show Live TV",tv.enabled){tv.toggle()}
+                LiveSwitch("Show Sports",tv.sportsVisible,tv::showSports)
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(dim.copy(.22f)))
                 Spacer(Modifier.height(7.dp))
@@ -350,7 +351,8 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
             }
             key(page){
                 Column(Modifier.weight(1f).fillMaxHeight().focusRequester(details)
-                    .onPreviewKeyEvent {
+                    // After the rows themselves, so a row of tabs can use Left first.
+                    .onKeyEvent {
                         if(it.key==Key.DirectionLeft && it.type==KeyEventType.KeyDown){
                             runCatching {tabs[page].requestFocus()}
                             true
@@ -432,10 +434,7 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
                     2->GroupSettings(tv){tv.ensure(true);dialog="groups"}
                     3->ChannelSettings(tv)
                     4->PlaybackLines(tv)
-                    else->{
-                        LiveSwitch("Show Sports",tv.sportsVisible,tv::showSports)
-                        com.nuvio.tv.livetv.sports.EclipseSportsOptions()
-                    }
+                    else->com.nuvio.tv.livetv.sports.EclipseSportsOptions()
                     }
                 }
             }

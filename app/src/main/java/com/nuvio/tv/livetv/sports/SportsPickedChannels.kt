@@ -58,12 +58,6 @@ internal object SportsPickedChannels {
         else s.copy(eventChannels = events, networkChannels = networks, teamChannels = teams, leagueChannels = leagues)
     }
 
-    /** Every channel key you picked for Sports. */
-    fun keys(s: SportsSettings): Set<String> = HashSet<String>().apply {
-        s.eventChannels.values.forEach { add(it.substringBeforeLast('|')) }
-        addAll(s.networkChannels.values); addAll(s.teamChannels.values); addAll(s.leagueChannels.values)
-    }
-
     private fun words(name: String): Set<String> =
         name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
 }
