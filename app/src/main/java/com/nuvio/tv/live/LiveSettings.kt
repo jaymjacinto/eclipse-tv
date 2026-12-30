@@ -479,7 +479,7 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
         }
         "posters" -> Panel("Program artwork",::dismiss) {
             var status by remember {mutableStateOf("Clear")}
-            Text("The guide's own picture is used when it is a poster. Then come the fallbacks you turn on, then the channel's logo. External lookups share titles or IDs, including nearby shows if preloading is on. TMDB uses your configured connection.",
+            Text("The guide's own picture comes first, then a poster from the fallbacks, then the channel's logo. The fallbacks share titles or IDs, including nearby shows if preloading is on. TMDB uses your configured connection.",
                 color=dim,fontSize=13.sp)
             LiveSwitch("Use EPG artwork",opt.guideArt){tv.change(opt.copy(guideArt=it))}
             LiveSwitch("Cinemeta fallback",opt.cinemetaArt){tv.change(opt.copy(cinemetaArt=it))}

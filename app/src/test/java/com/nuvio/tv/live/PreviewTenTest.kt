@@ -25,10 +25,11 @@ class PreviewTenTest {
     }
 
     @Test fun previewNineChoicesArePreserved() {
-        assertEquals("Guide only",load("{}").artwork.summary)
-        assertEquals("Guide + Cinemeta",load("""{"posterSearch":true}""").artwork.summary)
+        // Fallback posters are on by default since 1.3.3. A choice to turn one off stays.
+        assertEquals("All sources",load("{}").artwork.summary)
+        assertEquals("Guide only",load("""{"cinemetaArt":false,"mazeArt":false,"tmdbArt":false}""").artwork.summary)
         val old=load("""{"posterSearch":true,"automaticPosters":true,"density":2,"numbers":false}""")
-        assertEquals(options,old.artwork)
+        assertEquals(options.copy(tmdb=true),old.artwork)
         assertEquals(2,old.density)
         assertFalse(old.numbers)
     }
@@ -38,7 +39,7 @@ class PreviewTenTest {
             val old=load(mode)
             for(bits in 0..31){
                 val next=old.copy(guideArt=(bits and 1)>0,cinemetaArt=(bits and 2)>0,
-                    mazeArt=(bits and 4)>0,preloadArt=(bits and 8)>0,cacheArt=(bits and 16)>0)
+                    mazeArt=(bits and 4)>0,preloadArt=(bits and 8)>0,cacheArt=(bits and 16)>0,tmdbArt=false)
                 assertTrue(next.valid())
                 val restored=load(Json.encodeToString(next))
                 assertEquals(next,restored)

@@ -349,10 +349,10 @@ class Menus33Test {
 
     /** Jay, 2026-12-29: "Program posters aren't cropped well". Each picture has a red frame that must stay visible on all sides.
      *  2026-12-30: "I want it to remain the poster shape", then "lets try A".
-     *  2026-12-30, 13:49: "Use the default program art only if it's in poster format. If there is no program art, use the
-     *  fallbacks. If there is no fall back, use the channel logo. I don't like the cropping of the picture". */
+     *  2026-12-30, 13:49: "I don't like the cropping of the picture". 14:22: "lets keep it simple. Lets use the guides default
+     *  art/format. If nothing shows, use fallback, if there is no fallback use the channel logo". */
     @Test fun guidePostersAreShownWhole() {
-        val sizes = mapOf("poster" to (400 to 600), "tall" to (450 to 600), "square" to (500 to 500), "still" to (640 to 360), "banner" to (758 to 140), "logo" to (320 to 200))
+        val sizes = mapOf("poster" to (400 to 600), "tall" to (450 to 600), "square" to (500 to 500), "still" to (640 to 360), "banner" to (758 to 140), "logo" to (320 to 200), "missing" to (1 to 1))
         fun picture(name: String): Bitmap {
             val (w, h) = sizes.getValue(name)
             val paint = android.graphics.Paint()
@@ -368,6 +368,7 @@ class Menus33Test {
         coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(activity).components {
             add(coil3.intercept.Interceptor { chain ->
                 val name = chain.request.data.toString().substringAfterLast('/')
+                if (name == "missing") return@Interceptor coil3.request.ErrorResult(null, chain.request, java.io.IOException("missing"))
                 val full = picture(name)
                 val fit = maxOf(240f / full.width, 320f / full.height)
                 val image = Bitmap.createScaledBitmap(full, (full.width * fit).toInt(), (full.height * fit).toInt(), true)
@@ -401,14 +402,15 @@ class Menus33Test {
                 if (android.graphics.Color.red(p) > 200 && android.graphics.Color.green(p) < 60) inside.add(x to y)
             }
             val small = name.endsWith("true")
-            assertEquals("$name frame", if (small) 135f to 180f else 165f to 220f, spot.width to spot.height)
-            // Stills, squares and banners give way to the channel's logo, which is blue here.
-            if (name.substringBefore(' ') !in setOf("poster", "tall")) {
-                assertTrue("$name shows a picture that isn't a poster", inside.isEmpty())
+            val (pw, ph) = sizes.getValue(name.substringBefore(' '))
+            val high = if (small) 180f else 220f
+            if (name.startsWith("missing")) {
+                assertTrue("$name shows a picture", inside.isEmpty())
                 val p = out.getPixel(spot.center.x.toInt(), spot.center.y.toInt())
                 assertTrue("$name has no logo", android.graphics.Color.blue(p) > 200 && android.graphics.Color.red(p) < 60)
                 continue
             }
+            assertEquals("$name place", high * (pw.toFloat() / ph).coerceAtMost(16f / 9), spot.width, 2f)
             assertTrue("$name has no picture", inside.isNotEmpty())
             val l = inside.minOf { it.first }; val r = inside.maxOf { it.first }; val t = inside.minOf { it.second }; val b = inside.maxOf { it.second }
             val (w, h) = sizes.getValue(name.substringBefore(' '))

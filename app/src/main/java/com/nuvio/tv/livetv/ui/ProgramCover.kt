@@ -58,13 +58,12 @@ internal fun PreloadLiveCovers(previous:EpgProgram?, next:EpgProgram?) {
     }
 }
 
-/** The first of these pictures that loads and is a poster. */
+/** The first of these pictures that loads. */
 private suspend fun guidePoster(context:android.content.Context,tv:LiveStore,urls:List<String>,save:Boolean):Image? {
     for(url in urls) {
         if(!tv.posterHealth.usable(url))continue
         when(val result=withTimeoutOrNull(5_000){context.imageLoader.execute(guideRequest(context,url,save))}) {
-            is SuccessResult -> if(posterShaped(result.image.width,result.image.height)) return result.image
-                else tv.posterHealth.notPoster(url)
+            is SuccessResult -> if(result.image.width>0 && result.image.height>0) return result.image
             else -> tv.posterHealth.failed(url)
         }
     }
@@ -81,7 +80,7 @@ private suspend fun fallbackPoster(context:android.content.Context,tv:LiveStore,
             }
             if(data!=null) {
                 val result=context.imageLoader.execute(ImageRequest.Builder(context).data(data).size(240,320).scale(Scale.FILL).build())
-                if(result is SuccessResult && posterShaped(result.image.width,result.image.height)) return result.image
+                if(result is SuccessResult && result.image.width>0 && result.image.height>0) return result.image
                 tv.posters.invalidate(query,options)
             }
         } catch(e:CancellationException){throw e} catch(_:Exception){ /* the logo stays */ }
@@ -89,7 +88,7 @@ private suspend fun fallbackPoster(context:android.content.Context,tv:LiveStore,
     return null
 }
 
-/** The guide's picture when it is a poster, then a poster from the fallbacks, then the channel's logo. Never cropped. */
+/** The guide's picture in its own shape, then a poster from the fallbacks, then the channel's logo. Never cropped. */
 @Composable
 internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolean=false) {
     val logo=channel.logo
@@ -98,6 +97,9 @@ internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolea
     val options=tv.options.artwork
     if(!options.enabled)return
     val context=LocalContext.current
+    val height=if(compact)90.dp else 110.dp
+    // Keep the last picture's width while the next one loads, so the text beside it moves as little as possible.
+    var width by remember { mutableStateOf(height*.75f) }
     key(tv,channel.key,program,options) {
         var poster by remember { mutableStateOf<Image?>(null) }
         var waited by remember { mutableStateOf(false) }
@@ -114,12 +116,12 @@ internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolea
                     }
                     guidePoster(context,tv,others,options.save)
                 } ?: if(options.external)posterQuery(program)?.let { fallbackPoster(context,tv,it,options) } else null
-                if(found!=null)poster=found
+                if(found!=null) {
+                    width=height*(found.width.toFloat()/found.height).coerceIn(.6f,16f/9)
+                    poster=found
+                }
             }
         }
-        val width=if(compact)67.5.dp else 82.5.dp
-        val height=if(compact)90.dp else 110.dp
-        // The place keeps its size, so the text beside it stays put.
         Box(Modifier.size(width,height),contentAlignment=if(compact)Alignment.CenterEnd else Alignment.CenterStart) {
             val image=poster
             if(image!=null) {

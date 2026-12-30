@@ -54,10 +54,10 @@ internal data class Choices(
     val directory:DirectoryOptions = DirectoryOptions(),
     val profileTint:Boolean = true, val hideNoListings:Boolean = false,
     val pictureMode:Int = 0, val posterSearch:Boolean = false, val automaticPosters:Boolean = false,
-    // Derive defaults from each profile's Preview 9 consent. The new values
-    // serialize independently, including changes back to false.
-    val tmdbArt:Boolean = false, val guideArt:Boolean = true, val cinemetaArt:Boolean = posterSearch || automaticPosters,
-    val mazeArt:Boolean = automaticPosters, val preloadArt:Boolean = automaticPosters,
+    // Fallback posters are on unless someone turns them off (Jay, 2026-12-30). Before 1.3.3 the
+    // default was off and wasn't written down, so "off" from then can't be told from "never chosen".
+    val tmdbArt:Boolean = true, val guideArt:Boolean = true, val cinemetaArt:Boolean = true,
+    val mazeArt:Boolean = true, val preloadArt:Boolean = automaticPosters,
     val cacheArt:Boolean = true,
     val density: Int = 1, val logos: Boolean = true, val preview: Boolean = true,
     val rememberGroup: Boolean = true, val merge: Boolean = true, val sort: Int = 0,
@@ -298,7 +298,7 @@ internal class LiveStore(
         PosterLibrary(File(context.cacheDir,"live-covers-${owner}_${style.id}"), valid={ bytes ->
             val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
             android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-            if(bounds.outWidth !in 32..4096 || bounds.outHeight !in 32..4096 || !posterShaped(bounds.outWidth,bounds.outHeight)) false
+            if(bounds.outWidth !in 32..4096 || bounds.outHeight !in 32..4096) false
             else {
                 val options=android.graphics.BitmapFactory.Options().apply {
                     while(maxOf(bounds.outWidth,bounds.outHeight)/inSampleSize.coerceAtLeast(1)>256)
