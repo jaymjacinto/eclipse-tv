@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1206.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.3.2 APK (145 MB)"></a>
+  <a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1222.apk"><img src="assets/eclipse/install.svg" width="230" alt="Download Eclipse 1.3.3 APK (145 MB)"></a>
   &nbsp;
-  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.3.2"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.3.2, build 1206"></a>
+  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.3.3"><img src="assets/eclipse/version.svg" width="144" alt="Stable 1.3.3, build 1222"></a>
 </p>
 <p align="center">
-  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1206.apk">Download 1.3.2</a></strong> &nbsp; · &nbsp;
-  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.3.2">Release notes</a> &nbsp; · &nbsp;
+  <strong><a href="https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1222.apk">Download 1.3.3</a></strong> &nbsp; · &nbsp;
+  <a href="https://github.com/jaymjacinto/eclipse-tv/releases/tag/v1.3.3">Release notes</a> &nbsp; · &nbsp;
   <a href="https://github.com/jaymjacinto/eclipse-tv/issues/new?template=bug_report.yml">Report a bug</a>
 </p>
 
@@ -22,6 +22,15 @@
 Pick up an episode from **Continue Watching**, tune in to your own channels in **Live TV**, follow your teams in **Sports** or browse your Xperience collections in their own tab. Each viewer can choose a background, an accent color and card sizes that are easy to read from the couch.
 
 Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/NuvioTV). Bring your own media sources. Eclipse does not host or provide media.
+
+## New in Eclipse TV 1.3.3
+
+- **Live TV:** Fixes channels that jumped back a few seconds, and shaky connections buffer less. Very large guides load.
+- **More than one TV:** Eclipse gives its connection back to your provider when you leave the app. A source's settings show how many devices your provider allows.
+- **Program art** is shown whole. When the guide has none, Eclipse looks up a poster by the show's title at Cinemeta, TVmaze and TMDB. Turn that off in **Settings → Live TV → Program artwork**.
+- **Menus:** The top menu shows full names on smaller TVs, Live TV settings are regrouped, and anything you hide with **Manage visibility** can be shown again.
+- **Sync:** Appearance syncs again when two TVs changed the same setting. Update Eclipse on all your TVs.
+- **Safer:** Phone setup pages have a private address, and Eclipse asks before a link installs an add-on.
 
 ## New in Eclipse TV 1.3.2
 
@@ -40,7 +49,7 @@ Eclipse is an independent fork of [Nuvio TV](https://github.com/NuvioMedia/Nuvio
 - Discover previews the selected title. Library has a sidebar, watch-status filters and a choice of posters or wide cards.
 - Eclipse opens with a new animation. Graphite is a new accent and the color for new profiles and the app icon. Your profiles keep their colors, and an icon you picked stays.
 
-**Updating from 1.2.3 or later?** Install 1.3.2 over your current version to keep your profiles and settings. Update Eclipse on your other TVs before you sync a profile that uses Graphite. Preview builds are separate apps.
+**Updating from 1.2.3 or later?** Install 1.3.3 over your current version to keep your profiles and settings. Update Eclipse on your other TVs before you sync a profile that uses Graphite. Preview builds are separate apps.
 
 ## Live TV
 
@@ -118,7 +127,7 @@ Local-only settings and sign-ins stay in the original installation. Reconnect se
 2. Enter **[9396881](https://aftv.news/9396881)** in the URL field and select **Go**.
 3. When `Eclipse-Latest.apk` finishes downloading, select **Install**, then **Open**.
 
-You can also [download the signed 1.3.2 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1206.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
+You can also [download the signed 1.3.3 APK](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1222.apk) and transfer it to your TV. Scan the QR code to open the [latest release](https://github.com/jaymjacinto/eclipse-tv/releases/latest) on your phone.
 
 <br clear="right">
 
@@ -129,15 +138,15 @@ On Eclipse TV 1.2.3 or later, open **Settings → System → About → Check for
 <details>
 <summary>Version, compatibility and APK verification</summary>
 
-Android shows **1.3.2 (1206)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
+Android shows **1.3.3 (1222)**. The universal APK includes ARM64, ARMv7, x86 and x86_64.
 
 - Package ID is <code>com.jaymjacinto.eclipse.tv</code>.
-- File size is 145,016,414 bytes.
+- File size is 144,991,838 bytes.
 - Signing certificate SHA-256 is <code>8c198569438d030ec870e372854bf0152a73970cf5c0af0de19d1bc8948e3446</code>.
-- SHA-256 for <code>Eclipse-1206.apk</code>
+- SHA-256 for <code>Eclipse-1222.apk</code>
 
 ```text
-6322cc23d5345299c4c553b61945729aa25a2a369ee47a7a8d9b7d045275097a
+b924786467cbb1568e631a7a73b6f2ef60206418c11c091b196ace9fef26f070
 ```
 
 </details>
@@ -146,7 +155,7 @@ Android shows **1.3.2 (1206)**. The universal APK includes ARM64, ARMv7, x86 and
 
 Eclipse TV uses Trakt but is not endorsed or certified by Trakt.
 
-Sign in from **Settings → Connections → Tracking**. See the [Eclipse TV privacy policy](https://github.com/jaymjacinto/eclipse-tv/blob/release/1.3.2-1206/PRIVACY.md) for details about account linking, playback tracking and disconnecting.
+Sign in from **Settings → Connections → Tracking**. See the [Eclipse TV privacy policy](https://github.com/jaymjacinto/eclipse-tv/blob/release/1.3.3-1222/PRIVACY.md) for details about account linking, playback tracking and disconnecting.
 
 ## Help and feedback
 
@@ -167,7 +176,7 @@ Update checks contact the configured host for the selected channel. Downloads re
 <details>
 <summary>Build Eclipse from source</summary>
 
-The 1.3.2 source is on the [release/1.3.2-1206 branch](https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.2-1206), with its own [build and test notes](https://github.com/jaymjacinto/eclipse-tv/blob/release/1.3.2-1206/RELEASE-1.3.2.md). The steps below are for the 1.3.0 source on this branch.
+The 1.3.3 source is on the [release/1.3.3-1222 branch](https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.3-1222), with its own [build and test notes](https://github.com/jaymjacinto/eclipse-tv/blob/release/1.3.3-1222/RELEASE-1.3.3.md). The steps below are for the 1.3.0 source on this branch.
 
 Use JDK 21, Android SDK 36 and the included Gradle wrapper. Set ANDROID_HOME to the SDK directory.
 
@@ -203,4 +212,4 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 [Release instructions](RELEASE.md) · [Change history](ECLIPSE-CHANGES.txt) · [Upstream credits](README-UPSTREAM.md) · [GPL v3 license](LICENSE)
 
-The matching [source for 1.3.2](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/release/1.3.2-1206.zip) accompanies the published APK. The [1.3.0 source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.3.0-1152-source.zip) is still available. See the included notices for third-party components.
+The matching [source for 1.3.3](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/release/1.3.3-1222.zip) accompanies the published APK. The [1.3.0 source archive](https://pub-e74cbec53b424efd9c1980dfee28bf83.r2.dev/Eclipse-1.3.0-1152-source.zip) is still available. See the included notices for third-party components.

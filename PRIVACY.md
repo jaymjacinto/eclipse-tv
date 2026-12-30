@@ -1,12 +1,18 @@
 # Eclipse TV privacy policy
 
-Updated December 21, 2026
+Updated December 30, 2026
 
 Eclipse TV is an independent Android TV and Google TV app based on Nuvio TV. This policy covers the app, including optional Trakt, SIMKL and MDBList connections. Available services vary by build and by the features you enable.
 
 ## On your TV
 
 Eclipse stores profile preferences, library items, viewing history, playback positions, cached artwork and service sign-in information on your device. It uses these to display your library, resume playback and keep you signed in. If you enable Android TV home screen integration, titles and artwork may appear outside the app where other people using the TV can see them.
+
+## Live TV program art
+
+When your guide has no picture for a show, Eclipse looks up a poster by the show's title, and by year when the guide gives one. It asks Cinemeta, TVmaze and TMDB through the Eclipse metadata relay. These requests omit your playlist, channel names and provider login. They are on by default since version 1.3.3.
+
+Choose **Settings → Live TV → Program artwork** to turn each one off.
 
 ## Trakt
 
