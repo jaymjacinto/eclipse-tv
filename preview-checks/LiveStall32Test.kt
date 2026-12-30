@@ -55,6 +55,9 @@ class LiveStall32Test {
     private inner class Provider(val answer: Provider.(String, Socket, Int) -> Unit) {
         val opened = now()
         val requests = AtomicInteger()
+        /** How many viewers the provider counts right now, and the most it ever counted. */
+        val open = AtomicInteger()
+        val most = AtomicInteger()
         @Volatile var up = true
         val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         fun at() = now() - opened
@@ -63,6 +66,7 @@ class LiveStall32Test {
                 while (up) {
                     val s = try { server.accept() } catch (_: Exception) { break }
                     thread(isDaemon = true) {
+                        most.accumulateAndGet(open.incrementAndGet(), ::maxOf)
                         runCatching {
                             s.use {
                                 val lines = it.getInputStream().bufferedReader()
@@ -73,6 +77,7 @@ class LiveStall32Test {
                                 }
                             }
                         }
+                        open.decrementAndGet()
                     }
                 }
             }
@@ -86,7 +91,7 @@ class LiveStall32Test {
         var playedMs: Long = 0, var rewinds: Int = 0, var requests: Int = 0,
         var receivedMs: Long = 0)
 
-    private fun watch(seconds: Int, provider: Provider, path: String): Result {
+    private fun decoder() {
         ShadowMediaCodecList.reset()
         ShadowMediaCodecList.addCodec(MediaCodecInfoBuilder.newBuilder()
             .setName("OMX.google.h264.decoder").setIsEncoder(false).setIsSoftwareOnly(true)
@@ -101,6 +106,10 @@ class LiveStall32Test {
         ShadowMediaCodec.addDecoder("OMX.google.h264.decoder", ShadowMediaCodec.CodecConfig(500_000, 500_000) { input, output ->
             if (input.hasRemaining()) output.put(input)
         })
+    }
+
+    private fun watch(seconds: Int, provider: Provider, path: String): Result {
+        decoder()
         val controller = LiveTvPlaybackController(RuntimeEnvironment.getApplication())
         val result = Result()
         val main = Shadows.shadowOf(Looper.getMainLooper())
@@ -201,6 +210,84 @@ class LiveStall32Test {
             val due = ((t / 1000.0 + base) * rate).toInt() / 188 * 188
             if (!quiet && due > sent) { out.write(feed, sent, due - sent); out.flush(); sent = due }
             Thread.sleep(1)
+        }
+    }
+
+    private fun channel(provider: Provider, path: String) =
+        LiveChannel("mock$path", "test", "Local TV", "Sports", null, null, null, "all", "All", 1, provider.url(path))
+
+    private fun session(provider: Provider, block: (LiveTvPlaybackController, (Int) -> Unit) -> Unit) {
+        decoder()
+        val controller = LiveTvPlaybackController(RuntimeEnvironment.getApplication())
+        val main = Shadows.shadowOf(Looper.getMainLooper())
+        try {
+            controller.attach().setVideoSurface(Surface(SurfaceTexture(1)))
+            block(controller) { seconds ->
+                val from = now()
+                while (now() - from < seconds * 1000L) { main.idleFor(20, TimeUnit.MILLISECONDS); Thread.sleep(1) }
+            }
+        } finally { controller.close(); provider.close(); main.idle() }
+    }
+
+    /** Providers sell a number of connections. One TV must never hold more than one, or keep it after leaving. */
+    @Test fun aHiddenAppGivesItsConnectionBack() = ts(3).let { provider ->
+        session(provider) { controller, run ->
+            controller.play(channel(provider, "/live/1.ts")); run(15)
+            assertTrue("plays", controller.state.value.isPlaying)
+            assertTrue("one viewer", provider.open.get() == 1)
+            controller.onAppBackground(); run(10)
+            assertTrue("still counted: ${provider.open.get()}", provider.open.get() == 0)
+            run(60)
+            assertTrue("came back while hidden", provider.open.get() == 0)
+            controller.onAppForeground(); run(15)
+            assertTrue("plays again", controller.state.value.isPlaying)
+            assertTrue("one viewer again: ${provider.open.get()}", provider.open.get() == 1)
+            // A quick look at another app.
+            controller.onAppBackground(); run(12); controller.onAppForeground(); run(15)
+            assertTrue("plays after a short break", controller.state.value.isPlaying)
+            assertTrue("one viewer after a short break", provider.open.get() == 1)
+        }
+    }
+
+    @Test fun aHiddenAppStopsAskingForHlsPieces() = hls(500, 3.0).let { provider ->
+        session(provider) { controller, run ->
+            controller.play(channel(provider, "/live/1.m3u8")); run(20)
+            assertTrue("plays", controller.state.value.isPlaying)
+            controller.onAppBackground(); run(8)
+            val asked = provider.requests.get()
+            run(60)
+            assertTrue("asked ${provider.requests.get() - asked} times", provider.requests.get() == asked)
+            controller.onAppForeground(); run(20)
+            assertTrue("plays again", controller.state.value.isPlaying)
+        }
+    }
+
+    /** A panel that needs 12 seconds to notice that another device left. */
+    @Test fun aBusyProviderIsAskedAgain() {
+        val feed = ts(3)
+        val panel = Provider { path, socket, count ->
+            if (at() < 12_000) socket.getOutputStream().run {
+                write("HTTP/1.1 458 Busy\r\nContent-Length: 0\r\n\r\n".toByteArray()); flush()
+            } else feed.answer(feed, path, socket, count)
+        }
+        session(panel) { controller, run ->
+            controller.play(channel(panel, "/live/1.ts")); run(5)
+            assertTrue(controller.state.value.error.orEmpty(), "connection limit" in controller.state.value.error.orEmpty())
+            run(25)
+            assertTrue("plays", controller.state.value.isPlaying)
+            assertTrue("asked ${panel.requests.get()} times", panel.requests.get() <= 4)
+        }
+        feed.close()
+    }
+
+    @Test fun changingChannelsKeepsOneConnection() = ts(3).let { provider ->
+        session(provider) { controller, run ->
+            for (n in 1..5) { controller.play(channel(provider, "/live/$n.ts")); run(6) }
+            println("MOST CONNECTIONS ${provider.most.get()}, now ${provider.open.get()}")
+            assertTrue("left open: ${provider.open.get()}", provider.open.get() == 1)
+            assertTrue("at once: ${provider.most.get()}", provider.most.get() <= 2)
+            controller.stop(); run(4)
+            assertTrue("after closing", provider.open.get() == 0)
         }
     }
 

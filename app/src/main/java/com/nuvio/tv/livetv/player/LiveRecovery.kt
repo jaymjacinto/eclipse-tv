@@ -2,6 +2,9 @@ package com.nuvio.tv.livetv.player
 
 /** A READY callback can be followed by a drop a few frames later. Only a sustained
  * period of playback renews the budget. Keep this policy independent of Android. */
+/** The provider's answers for too many viewers on one login. It can need a while to notice that one left. */
+internal val connectionLimitCodes = setOf(429, 456, 458, 509)
+
 internal class LiveRecovery {
     var attempts=0
         private set
@@ -15,5 +18,6 @@ internal class LiveRecovery {
         lastStall=now
         return stalls>=3 && attempts<3
     }
-    fun delayMs(attempt:Int)=when(attempt){1->750L;2->2000L;else->4500L}
+    fun delayMs(attempt:Int,busy:Boolean=false)=if(busy) when(attempt){1->4_000L;2->8_000L;else->15_000L}
+        else when(attempt){1->750L;2->2000L;else->4500L}
 }

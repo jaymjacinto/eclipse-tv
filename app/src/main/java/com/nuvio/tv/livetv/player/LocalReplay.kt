@@ -38,6 +38,9 @@ internal class LocalReplay(
     /** The channel moved on without us during a long pause. Only a new connection is live. */
     val stale get() = relay?.cache?.stale == true
     fun background(value: Boolean) { relay?.background(value) }
+    /** The feed reconnects by itself, so its connection can go without stopping the player. */
+    val selfHealing get() = relay?.cache != null
+    fun letGo() { relay?.letGo() }
 
     @Volatile private var tracks = emptyList<SampleQueue>()
     @Volatile private var selected = emptyList<SampleQueue>()

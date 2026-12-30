@@ -750,7 +750,10 @@ internal class SessionReplay(
         heardAt = started
         while (true) {
             synchronized(gate) {
+                val hidden = suspended
                 while (suspended && !released) { gate.wait(); if (connected) heardAt = now() }
+                // Time spent hidden doesn't count as trying.
+                if (hidden && !connected) { lostAt = 0L; tries = 0 }
             }
             if (released) return null
             var problem: Exception? = null
@@ -803,6 +806,16 @@ internal class SessionReplay(
         if (!value && suspended && now - hiddenAt >= STALE_NS / 1_000_000) cache?.expire()
         suspended = value
         gate.notifyAll()
+    }
+
+    /**
+     * Providers allow only so many connections. Give this one back while the app stays hidden; the feed
+     * opens a new one by itself once the app returns.
+     */
+    fun letGo() {
+        if (!synchronized(gate) { suspended }) return
+        heardAt = NOBODY
+        hangUp?.invoke()
     }
 
     override fun close() {

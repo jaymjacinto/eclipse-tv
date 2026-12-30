@@ -70,7 +70,9 @@ private fun rows(input:InputStream, consume:(Map<String,String>)->Unit) {
 private fun Source.formats(format:Int):List<String> {
     if(format==1) return listOf("ts")
     if(format==2) return listOf("m3u8")
-    return listOf("m3u8","ts")
+    // A provider sees at once that a direct stream has closed. It can count HLS for a minute longer, so changing
+    // channels on one TV would use up the connections of the others.
+    return listOf("ts","m3u8")
 }
 
 private fun Source.authorize(format:Int):List<String> {
@@ -135,8 +137,19 @@ private fun Source.fromM3u(format:Int,early:((List<Stream>)->Unit)?):Playlist {
     })
 }
 
+private val panelHls=Regex("(https?://[^/?]+/(?:live/)?[^/?]+/[^/?]+/\\d+)\\.m3u8")
+
+/** A playlist link can list a provider's channels as HLS. The same address also answers as a direct stream. */
+internal fun withDirect(streams:List<Stream>):List<Stream> {
+    val known=streams.mapTo(HashSet()) { it.url }
+    return streams.flatMap { stream ->
+        val direct=panelHls.matchEntire(stream.url)?.let { it.groupValues[1]+".ts" }
+        if(direct==null || direct in known) listOf(stream) else listOf(stream.copy(url=direct),stream)
+    }
+}
+
 internal fun Source.fetch(format:Int,early:((List<Stream>)->Unit)?=null):Playlist {
-    if(!xtream) return fromM3u(format,early)
+    if(!xtream) return fromM3u(format,early).let { if(format==0) it.copy(streams=withDirect(it.streams)) else it }
     val outputs=try { authorize(format) }
         catch (e:SourceProblem) { throw e }
         catch (e:UnknownHostException) { throw e }
@@ -152,10 +165,38 @@ internal fun Source.fetch(format:Int,early:((List<Stream>)->Unit)?=null):Playlis
                 return data.copy(streams=data.streams.flatMap { stream ->
                     val path=stream.url.substringBefore('?')
                     if(!path.endsWith(".m3u8",true)) listOf(stream)
-                    else listOf(stream,stream.copy(url=path.dropLast(5)+".ts"+stream.url.removePrefix(path)))
+                    else listOf(stream.copy(url=path.dropLast(5)+".ts"+stream.url.removePrefix(path)),stream)
                 })
             } catch(e:Exception) { if(primary !is SourceProblem) failure=e }
         }
         throw failure
     }
 }
+
+/** How many connections the provider allows for a login, and how many it counts right now. */
+internal data class Connections(val used:Int?,val allowed:Int?) {
+    val text get()=when {
+        used!=null && allowed!=null -> "$used of $allowed in use"
+        allowed!=null -> "$allowed allowed"
+        used!=null -> "$used in use"
+        else -> "Not listed"
+    }
+}
+
+/** The login most channels use. A playlist link from a provider carries it in every channel's address. */
+internal fun Source.login(streams:List<Stream>):Source? = if(xtream) this else streams.asSequence().take(5000).mapNotNull { stream ->
+    val url=web(stream.url)?.toHttpUrl() ?: return@mapNotNull null
+    val parts=url.pathSegments.let { if(it.firstOrNull()=="live") it.drop(1) else it }
+    if(parts.size!=3 || parts[0].isBlank() || parts[1].isBlank() || parts[2].substringBefore('.').toLongOrNull()==null) null
+    else Source("",url.newBuilder().encodedPath("/").query(null).build().toString(),parts[0],parts[1],agent=agent)
+}.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+
+/** Null when the provider doesn't answer that question. */
+internal fun Source.connections():Connections? = try {
+    download(api(),1024L*1024,agent) { input,_ ->
+        JsonParser.parseReader(input.bufferedReader()).asJsonObject.getAsJsonObject("user_info")
+    }?.let { info ->
+        fun number(name:String)=info[name]?.takeIf { it.isJsonPrimitive }?.asString?.toIntOrNull()
+        Connections(number("active_cons"),number("max_connections")?.takeIf { it>0 })
+    }
+} catch(_:Exception) { null }

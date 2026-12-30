@@ -359,6 +359,18 @@ internal fun normalized(name:String):String {
         }
     }
 }
+/** Saved playlists still list a channel's HLS address before its direct one. */
+internal fun directFirst(list:List<Stream>):List<Stream> {
+    var sorted:MutableList<Stream>?=null
+    for(i in 0 until list.size-1) {
+        val hls=(sorted ?: list)[i].url
+        if(hls.endsWith(".m3u8") && list[i+1].url.let { it.endsWith(".ts") && it.dropLast(3)==hls.dropLast(5) }) {
+            val copy=sorted ?: list.toMutableList().also { sorted=it }
+            copy[i]=list[i+1].also { copy[i+1]=copy[i] }
+        }
+    }
+    return sorted ?: list
+}
 internal fun channels(streams: List<Stream>, guides: List<Station>, assigned: Map<String,String>,
                       merge: Boolean): List<Channel> {
     // The screen's small ID cache thrashes and contends with Home on big playlists.
@@ -367,12 +379,15 @@ internal fun channels(streams: List<Stream>, guides: List<Station>, assigned: Ma
     val alphabet="0123456789abcdef"
     val chars=CharArray(64)
     val grouped=LinkedHashMap<String,MutableList<Stream>>(streams.size)
+    // Two formats of one channel are never two channels, and keep the name that favorites were saved under.
+    val hls=if(merge) emptySet() else streams.mapNotNullTo(HashSet()) { s -> s.url.takeIf { it.endsWith(".m3u8") } }
+    fun address(url:String)=if(url.endsWith(".ts")) (url.dropLast(3)+".m3u8").takeIf { it in hls } ?: url else url
     var previous:Stream?=null
     var lastKey=""
     for(row in streams) {
         if(!merge || previous?.name!=row.name || previous.id!=row.id) {
             val name=normalized(row.name).ifBlank {row.name}
-            val raw=row.id.lowercase()+"|"+name+if(merge)"" else "|"+row.url.substringBefore('?')
+            val raw=row.id.lowercase()+"|"+name+if(merge)"" else "|"+address(row.url).substringBefore('?')
             val bytes=digest.digest(raw.toByteArray())
             for(i in bytes.indices){
                 val part=bytes[i].toInt() and 255
@@ -387,7 +402,7 @@ internal fun channels(streams: List<Stream>, guides: List<Station>, assigned: Ma
     val rows=grouped.map { (key,list) ->
         val row=list.first()
         if(list.size==1) Channel(key,row,setOf(row.group),list,null)
-        else Channel(key,row,list.map { it.group }.toSet(),list.distinctBy { it.url },null)
+        else directFirst(list.distinctBy { it.url }).let { Channel(key,it.first(),list.map { s -> s.group }.toSet(),it,null) }
     }
     return if(guides.isEmpty())rows else attachListings(rows,guides,assigned)
 }

@@ -522,6 +522,8 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
                     if(!tv.guideBusy && !tv.busy){tv.refreshGuide(source);dismiss()}
                 }
             }
+            val login=remember(source) { if(tv.enabled && !source.onlyGuide) tv.login(source) else null }
+            if(login!=null) ConnectionLine(tv,login)
             Line("Edit source") { edit(tv.sources[item]) }
             Line(if(style.account==null)"Remove from this TV" else "Remove for all profiles") { dialog="remove" }
         }
@@ -531,6 +533,18 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
             Line("Remove","") { tv.replace(tv.sources.filterIndexed { i,_ -> i!=item }); dismiss() }
         }
     }
+}
+
+/** Providers limit how many devices can watch at once. This shows what the provider counts. */
+@Composable
+private fun ColumnScope.ConnectionLine(tv:LiveStore,login:Source) {
+    var again by remember { mutableIntStateOf(0) }
+    var answer by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(again) {
+        answer=null
+        answer=tv.connections(login)?.text ?: "No answer"
+    }
+    Line("Provider connections",answer ?: "Checking…") { if(answer!=null) again++ }
 }
 
 @Composable
@@ -545,7 +559,7 @@ private fun PlaybackLines(tv:LiveStore){
     ChoiceLine("Hide controls after",listOf("3 seconds","4 seconds","8 seconds"),opt.duration){tv.change(opt.copy(duration=it))}
     LiveSwitch("Reconnect & try backups",opt.retry){tv.change(opt.copy(retry=it))}
     ChoiceLine("Xtream format",listOf("Auto","MPEG-TS","HLS"),opt.format,
-        "Auto works for most providers. Changing formats refreshes your playlist."){
+        "Auto uses MPEG-TS when your provider offers it, which frees your connection as soon as you leave a channel. Changing formats refreshes your playlist."){
         if(!tv.busy)tv.change(opt.copy(format=it))
     }
 }

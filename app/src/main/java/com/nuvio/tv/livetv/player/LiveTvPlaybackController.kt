@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -138,6 +139,14 @@ class LiveTvPlaybackController @Inject constructor(
     private class FeedPolicy(private val other: LoadErrorHandlingPolicy) : LoadErrorHandlingPolicy by other {
         override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo) =
             if (info.exception is FeedLost) C.TIME_UNSET else other.getRetryDelayMsFor(info)
+    }
+
+    /** Asking a full provider again right away only keeps it busy. The slower reconnect takes over. */
+    private class LimitPolicy : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val refusal = info.exception as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
+            return if (refusal?.responseCode in connectionLimitCodes) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+        }
     }
 
     private val addonHttp by lazy { addonTransport(http) }
@@ -293,6 +302,8 @@ class LiveTvPlaybackController @Inject constructor(
     }
 
     private var pausedForBackground = false
+    private var letGoJob: Job? = null
+    private var letGo = false
 
     /** The app left the screen (Home button, another app): stop the sound. */
     fun onAppBackground() {
@@ -300,6 +311,11 @@ class LiveTvPlaybackController @Inject constructor(
         localReplay?.background(true)
         stallJob?.cancel()
         reconnectJob?.cancel()
+        letGoJob?.cancel()
+        letGoJob = scope.launch {
+            delay(HIDDEN_MS)
+            giveBackConnection()
+        }
         val p = _player ?: return
         if (p.playWhenReady) {
             pausedForBackground = true
@@ -307,10 +323,30 @@ class LiveTvPlaybackController @Inject constructor(
         }
     }
 
+    /**
+     * Left with the Home button, or the TV is off. Android keeps the app and its connection for hours, and
+     * the provider counts it as someone watching.
+     */
+    private suspend fun giveBackConnection() {
+        val p = _player ?: return
+        val replay = localReplay
+        if (replay?.selfHealing == true) return withContext(Dispatchers.IO) { replay.letGo() }
+        // A recording that can't seek would start over.
+        if (_state.value.catchupTitle != null && !p.isCurrentMediaItemSeekable) return
+        if (!background || p.playbackState == Player.STATE_IDLE) return
+        letGo = true
+        p.stop()
+    }
+
     /** Back in the app: carry on, jumping to the live edge for live channels. */
     fun onAppForeground() {
         background=false
         localReplay?.background(false)
+        letGoJob?.cancel()
+        if (letGo) {
+            letGo = false
+            _player?.let { if (it.playbackState == Player.STATE_IDLE && it.mediaItemCount > 0) it.prepare() }
+        }
         if (!pausedForBackground) return
         pausedForBackground = false
         val p = _player ?: return
@@ -602,16 +638,19 @@ class LiveTvPlaybackController @Inject constructor(
                 generateSequence<Throwable>(error){it.cause}.take(8).any {
                     it is java.net.ProtocolException && it.message.orEmpty().contains("Too many follow-up",true)
                 } -> "Too many stream redirects"
+                httpError!=null && httpError.responseCode in connectionLimitCodes ->
+                    "Provider's connection limit reached (HTTP ${httpError.responseCode})"
+                httpError!=null && httpError.responseCode in listOf(401,403) -> "Provider refused this stream (HTTP ${httpError.responseCode})"
                 httpError!=null -> "Stream HTTP ${httpError.responseCode}"
                 formatError -> "Unsupported stream format"
                 else -> error.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase()
                     .replaceFirstChar { it.uppercase() }
             }
-            scheduleReconnect(reason)
+            scheduleReconnect(reason, busy = httpError?.responseCode in connectionLimitCodes)
         }
     }
 
-    private fun scheduleReconnect(reason: String) {
+    private fun scheduleReconnect(reason: String, busy: Boolean = false) {
         if(currentChannel==null)return
         // Some providers advertise replay but haven't archived this minute yet.
         // Keep the live channel usable instead of retrying a missing clip.
@@ -632,7 +671,7 @@ class LiveTvPlaybackController @Inject constructor(
         if(background)return
         reconnectJob = scope.launch {
             val backup = addonActive && currentChannel?.alternates?.any { it.first !in tried } == true
-            delay(AddonPlaybackPolicy.retryWait(attempt,backup,recovery.delayMs(attempt)))
+            delay(AddonPlaybackPolicy.retryWait(attempt,backup,recovery.delayMs(attempt,busy)))
             if(background || !autoReconnect)return@launch
             val ch = currentChannel ?: return@launch
             val url = currentUrl ?: return@launch
@@ -737,7 +776,7 @@ class LiveTvPlaybackController @Inject constructor(
                 .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent",true) })
         // Match catalog playback for add-ons: exclude a broken rendition when possible
         // and return expired link errors to the add-on resolver promptly.
-        val policy = if (addon) PlayerLoadErrorHandlingPolicy() else DefaultLoadErrorHandlingPolicy()
+        val policy = if (addon) PlayerLoadErrorHandlingPolicy() else LimitPolicy()
         return when {
             hls -> liveHls(dataSource, if (addon) 16.0 else 14.0)
             replay == null -> DefaultMediaSourceFactory(dataSource)
@@ -828,5 +867,7 @@ class LiveTvPlaybackController @Inject constructor(
 
     companion object {
         private const val MAX_RECONNECTS = 3
+        // Short enough to finish before Android freezes a hidden app.
+        private const val HIDDEN_MS = 3_000L
     }
 }

@@ -246,6 +246,9 @@ internal class LiveStore(
         return GuideInfo(if(counts.isEmpty())null else counts.sum(), urls.mapNotNull(stamps::get).minOrNull(),
             urls.firstNotNullOfOrNull(issues::get),activeGuide in urls)
     }
+    /** Whether this source's channels need a provider login, so its connections can be asked for. */
+    fun login(source:Source)=source.login(lists[source]?.streams.orEmpty())
+    suspend fun connections(login:Source)=withContext(Dispatchers.IO) { login.connections() }
     private var failedFeeds by mutableStateOf(emptySet<String>())
     internal data class SourceArt(val label:String,val counts:Coverage?,val issue:String?)
     suspend fun artworkReport():List<SourceArt> {
