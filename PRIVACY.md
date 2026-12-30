@@ -1,6 +1,6 @@
 # Eclipse TV privacy policy
 
-Updated December 26, 2026
+Updated December 30, 2026
 
 Eclipse TV is an independent Android TV and Google TV app based on Nuvio TV. This policy covers the app, including optional Trakt, SIMKL and MDBList connections. Available services vary by build and by the features you enable.
 
@@ -13,6 +13,12 @@ Eclipse stores profile preferences, library items, viewing history, playback pos
 With Live TV and installed TV add-ons enabled, Public guide defaults to Automatic. Eclipse may request regional schedule files from [EPGShare01](https://epgshare01.online/) to fill missing listings. The service receives the selected file name, your IP address and the Eclipse TV user agent. Eclipse matches channel names on the TV. These requests omit your add-on link, channel list, account credentials and viewing history. Eclipse caches schedules locally in encrypted storage.
 
 Choose **Settings → Live TV → Sources → Public guide → Off** to stop automatic public guide requests for the profile on this TV. Separately configured XMLTV guides have their own settings.
+
+## Live TV program art
+
+When your guide has no picture for a show, Eclipse looks up a poster by the show's title, and by year when the guide gives one. It asks Cinemeta, TVmaze and TMDB through the Eclipse metadata relay. These requests omit your playlist, channel names and provider login. They are on by default since version 1.3.3.
+
+Choose **Settings → Live TV → Program artwork** to turn each one off.
 
 ## Trakt
 
