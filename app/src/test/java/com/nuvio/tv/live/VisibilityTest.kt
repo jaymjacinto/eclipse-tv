@@ -86,4 +86,17 @@ class VisibilityTest {
         assertEquals(14, fitBar(9, { it * 36f }, { 900f }).size)
         assertTrue(fitBar(9, { it * 36f }, { 900f }).wordmark)
     }
+
+    // The lists are built off the main thread when they are opened. This guards against a slow step per channel.
+    @Test fun largePlaylistsOpenQuickly() {
+        val big = channels((0 until 40_000).map { stream("Channel $it", "Group ${it % 900}") }, emptyList(), emptyMap(), true)
+        val cfg = Choices(hidden = big.take(1200).map { it.key }.toSet())
+        val start = System.nanoTime()
+        val rows = categoryRows(big, cfg, emptyList(), 0)
+        val all = channelsToManage(big, cfg, emptyList(), 0, emptyMap(), "all", null)!!
+        val ms = (System.nanoTime() - start) / 1_000_000
+        println("Visibility lists for 40,000 channels: $ms ms")
+        assertEquals(905, rows.size); assertEquals(big.size, all.rows.size)
+        assertTrue("$ms ms", ms < 3000)
+    }
 }

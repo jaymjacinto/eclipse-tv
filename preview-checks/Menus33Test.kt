@@ -213,6 +213,73 @@ class Menus33Test {
         } finally { scope.cancel() }
     }
 
+    // One profile saves up to 1,500 channel choices. Going over used to drop every change without a word.
+    @Test fun tooManyHiddenChannelsKeepTheListOpen() {
+        val style = EclipseStyle(activity, null, 1)
+        val store = store(style)
+        store.lastGroup = "custom:Mine"
+        val mine = store.lineup.take(3).map { it.key }
+        store.change(store.options.copy(custom = mapOf("Mine" to mine), hidden = mine.toSet()))
+        settle { store.directory.first { it.key == "all" }.index(mine[0]) == -1 }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val vm = LiveTvViewModel(activity, store, scope)
+        try {
+            show(style) {
+                CompositionLocalProvider(LocalLive provides store, LocalSidebarExpanded provides false) {
+                    Box(Modifier.fillMaxSize()) { LiveTvGuideScreen({}, {}, vm) }
+                }
+            }
+            pause()
+            fun dialog(): android.app.Dialog? = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+            press(ok); pause()
+            // Another TV's choices arrive while the list is open and leave room for one more.
+            val gone = (1..1499).map { it.toString(16).padStart(64, '0') }.toSet()
+            assertTrue(store.change(store.options.copy(favorites = emptyList(), custom = emptyMap(), hidden = gone)))
+            press(left); press(back); pause()
+            assertEquals("Nothing is half saved", gone, store.options.hidden)
+            assertTrue("It says why", dialog()?.isShowing == true && text(dialog()!!.window!!.decorView).any { it.first == "Too many hidden channels" })
+            dialog()!!.onBackPressed(); pause()
+            // Still in the list: show them all again, hide only the first, and that saves.
+            press(right); press(ok); press(back); pause()
+            assertEquals(1500, store.options.hidden.size)
+        } finally { scope.cancel() }
+    }
+    /** Every text in a window, and whether the row that holds it has the focus. */
+    private fun text(root: View): List<Pair<String, Boolean>> {
+        val found = mutableListOf<Pair<String, Boolean>>()
+        fun walk(node: androidx.compose.ui.semantics.SemanticsNode, lit: Boolean) {
+            val on = lit || node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Focused) { false } == true
+            node.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.forEach { found += it.text to on }
+            node.children.forEach { walk(it, on) }
+        }
+        fun views(v: View) {
+            if (v is androidx.compose.ui.node.RootForTest) walk(v.semanticsOwner.unmergedRootSemanticsNode, false)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) views(v.getChildAt(i))
+        }
+        views(root)
+        return found
+    }
+
+    // Sports can play a channel that Live TV hides. Last channel and Resume step past it here.
+    @Test fun lastChannelSkipsHiddenOnes() {
+        val store = store(EclipseStyle(activity, null, 1))
+        val (first, second, third) = store.lineup
+        store.tune(third); store.tune(second); store.tune(first)
+        store.change(store.options.copy(hidden = setOf(first.key, second.key), hiddenGroups = setOf("list:custom:Mine")))
+        settle { store.directory.first { it.key == "all" }.index(first.key) == -1 }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        try {
+            val vm = LiveTvViewModel(activity, store, scope)
+            settle { vm.uiState.value.channels.isNotEmpty() }
+            assertEquals(third.key, vm.previousChannel()?.key)
+            assertEquals(third.key, vm.savedKey)
+            // Reusing a hidden group's name shows that group again.
+            vm.createGroupWith("Mine", vm.channelByKey(third.key))
+            assertEquals(emptySet<String>(), store.options.hiddenGroups)
+            assertEquals(listOf(third.key), store.options.custom["Mine"])
+        } finally { scope.cancel() }
+    }
+
     @Test fun teamColoursReachBehindTheTopBar() {
         val style = EclipseStyle(activity, null, 1)
         style.prefs.edit().putInt("accent", GRAPHITE).apply(); style.refreshAppearance()
@@ -242,10 +309,16 @@ class Menus33Test {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         try {
             val channels = com.nuvio.tv.livetv.data.LiveTvChannelStore()
-            com.nuvio.tv.livetv.data.LiveTvRepository(store, channels, com.nuvio.tv.livetv.data.EpgDatabase(), scope)
+            val guide = com.nuvio.tv.livetv.data.LiveTvRepository(store, channels, com.nuvio.tv.livetv.data.EpgDatabase(), scope)
             settle { channels.allDisplayChannels.value.size == store.lineup.size }
             assertTrue(channels.allDisplayChannels.value.any { it.key == hidden })
             assertTrue(channels.allDisplayChannels.value.any { it.groupId == "list:US Cable" })
+            // Hiding or favoriting doesn't read the whole playlist again for Sports. A new name does.
+            val before = guide.guideGeneration.value
+            store.change(store.options.copy(hidden = emptySet(), favorites = emptyList())); pause()
+            assertEquals(before, guide.guideGeneration.value)
+            store.change(store.options.copy(channelNames = mapOf(hidden to "Renamed")))
+            settle { channels.allDisplayChannels.value.any { it.name == "Renamed" } }
         } finally { scope.cancel() }
     }
 

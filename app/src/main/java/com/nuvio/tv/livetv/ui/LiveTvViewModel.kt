@@ -289,7 +289,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
             }
         }
     }
-    val savedKey get()=if(cfg.startup==2)null else store.lastSelection ?: store.recent.firstOrNull()
+    val savedKey get()=if(cfg.startup==2)null else store.lastSelection ?: lastShown()
     fun rememberRow(rows:List<LiveChannel>,index:Int) {
         if(rows is ChannelRows && rows.group.key==selected) store.rememberPosition(rows.group,index)
     }
@@ -312,14 +312,15 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         return if(searching) withContext(Dispatchers.Default) { searchRows(group,prefs,term,0) { ensureActive() } }
             else ChannelRows(group,prefs)
     }
-    fun saveVisibility(rows:List<LiveChannel>,hidden:Set<String>){
+    fun saveVisibility(rows:List<LiveChannel>,hidden:Set<String>):Boolean {
         val keys=rows.keys()
-        store.change(cfg.copy(hidden=(cfg.hidden-keys)+(hidden intersect keys)))
+        return store.change(cfg.copy(hidden=(cfg.hidden-keys)+(hidden intersect keys)))
     }
     suspend fun categoriesWithHidden():List<CategoryRow> = store.categoryRows().orEmpty()
-    fun saveCategories(rows:List<CategoryRow>,hidden:Set<String>){
-        store.change(cfg.withCategories(rows,hidden))
+    fun saveCategories(rows:List<CategoryRow>,hidden:Set<String>):Boolean {
+        if(!store.change(cfg.withCategories(rows,hidden))) return false
         if(cfg.groupHidden(selected)) selectGroup("all")
+        return true
     }
     fun markFullscreenOpened(){returning=true}
     fun consumeReturningFromFullscreen()=returning.also{returning=false}
@@ -352,11 +353,13 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     fun setChannelNumber(c:LiveChannel,n:Int?)=store.change(cfg.copy(channelNumbers=if(n==null || n<=0)cfg.channelNumbers-c.key else cfg.channelNumbers+(c.key to n)))
     fun renameGroup(id:String,name:String)=store.change(cfg.copy(groupNames=if(name.isBlank())cfg.groupNames-id else cfg.groupNames+(id to name.take(90))))
     fun moveGroup(id:String,delta:Int)=store.change(cfg.copy(categoryOrder=uiState.value.orderableGroupIds.move(id,delta).take(1500)))
-    private fun custom(id:String,edit:(List<String>)->List<String>){
+    private fun custom(id:String,show:Boolean=false,edit:(List<String>)->List<String>){
         val name=id.removePrefix("custom:").trim().take(32)
-        if(name.isNotBlank())store.change(cfg.copy(custom=cfg.custom+(name to edit(cfg.custom[name].orEmpty()))))
+        if(name.isNotBlank())store.change(cfg.copy(custom=cfg.custom+(name to edit(cfg.custom[name].orEmpty())),
+            hiddenGroups=if(show)cfg.hiddenGroups-hiddenKey("custom:$name") else cfg.hiddenGroups))
     }
-    fun createGroupWith(name:String,c:LiveChannel?)=custom(name){(it+listOfNotNull(c?.key)).distinct()}
+    // A name that belongs to a hidden group brings that group back instead of adding to it unseen.
+    fun createGroupWith(name:String,c:LiveChannel?)=custom(name,show=true){(it+listOfNotNull(c?.key)).distinct()}
     fun addToGroup(id:String,c:LiveChannel){
         if(!id.startsWith("list:"))return custom(id){(it+c.key).distinct()}
         val dir=cfg.directory
@@ -387,7 +390,8 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         return g.rows.getOrNull(i)?.toLive(i,cfg)
     }
     fun currentProgram(key:String)=programs.value[key]?.atTime(now.value)
-    fun previousChannel()=channelByKey(store.recent.getOrNull(1))
+    // Sports can play channels that are hidden here, so step past the ones this page doesn't have.
+    fun previousChannel()=store.recent.drop(1).firstNotNullOfOrNull(::channelByKey)
     fun channelByNumber(n:Int)=if(cfg.directory.sequential) uiState.value.channels.getOrNull(n-1) else allRows?.numbered(n)
     fun zapList()=uiState.value.channels.ifEmpty{uiState.value.allVisibleChannels}
     fun zap(key:String?,direction:Int):LiveChannel? {
@@ -396,8 +400,9 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         val i=rows.position(key)
         return rows[if(i<0)0 else Math.floorMod(i+direction,rows.size)]
     }
+    private fun lastShown()=cfg.hidden.let { hidden -> store.recent.firstOrNull { it !in hidden } }
     private suspend fun lastWatched():LiveChannel? {
-        val key=store.recent.firstOrNull() ?: return null
+        val key=lastShown() ?: return null
         return withTimeoutOrNull(15000){snapshotFlow{channelByKey(key)}.filterNotNull().first()}
     }
     suspend fun resumeCandidate()=if(settings.value.resumeLastInPreview)lastWatched() else null

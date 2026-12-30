@@ -202,6 +202,8 @@ internal fun LiveTvGuideScreen(
     var hiddenCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
     var categoryStart by remember { mutableStateOf<String?>(null) }
     var openingVisibility by remember { mutableStateOf(false) }
+    // More hidden channels than one profile can save. The choices stay open to be changed.
+    var overLimit by remember { mutableStateOf(false) }
     // A channel to move the cursor to once it's in the list (after a group switch, etc).
     var highlightKey by remember { mutableStateOf<String?>(null) }
     val groupsListState = rememberLazyListState()
@@ -329,9 +331,15 @@ internal fun LiveTvGuideScreen(
             } finally { openingVisibility=false }
         }
     }
+    fun saveChannels() {
+        if(!viewModel.saveVisibility(visibilityChannels,pendingHidden)) {overLimit=true;return}
+        val current=visibilityChannels.getOrNull(row)
+        visibilityMode=false
+        current?.takeIf { it.key !in pendingHidden }?.let { highlightKey=it.key }
+    }
     fun saveCategories() {
         val list=categoryRows ?: return
-        viewModel.saveCategories(list,hiddenCategories)
+        if(!viewModel.saveCategories(list,hiddenCategories)) {overLimit=true;return}
         categoryRows=null
         // The sidebar keeps focus so the result is visible. A hidden selection falls back to another group.
         scope.launch {
@@ -389,6 +397,9 @@ internal fun LiveTvGuideScreen(
 
     BackHandler(enabled = !sidebarExpanded) {
         when {
+            // Normally the lists handle Back themselves. This covers a list that lost the focus.
+            categoryRows!=null -> saveCategories()
+            visibilityMode -> saveChannels()
             toolsFocused -> { runCatching { gridFocus.requestFocus() } }
             groupsOpen -> { groupsOpen=false; pendingGroupId=null; runCatching { gridFocus.requestFocus() } }
             column == GuideColumn.PROGRAM -> {
@@ -744,7 +755,8 @@ internal fun LiveTvGuideScreen(
                                     if (at - lastRowRepeat[0] < GUIDE_REPEAT_MS) return@onPreviewKeyEvent true
                                     lastRowRepeat[0] = at
                                 }
-                                val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+                                val isOk = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter ||
+                                    event.key == Key.ButtonA
                                 if (visibilityMode) {
                                     // OK: show/hide · Left: hide all · Right: show all · Back: save and return
                                     val down = event.type == KeyEventType.KeyDown
@@ -761,16 +773,11 @@ internal fun LiveTvGuideScreen(
                                         event.key == Key.PageDown || event.key == Key.ChannelDown -> moveRow(8)
                                         event.key == Key.DirectionLeft -> pendingHidden = channels.keys()
                                         event.key == Key.DirectionRight -> pendingHidden = emptySet()
-                                        event.key == Key.Back -> {
-                                            val current = channels.getOrNull(row)
-                                            viewModel.saveVisibility(visibilityChannels, pendingHidden)
-                                            visibilityMode = false
-                                            current?.takeIf { it.key !in pendingHidden }?.let { highlightKey = it.key }
-                                        }
+                                        event.key == Key.Back -> saveChannels()
                                     }
                                     return@onPreviewKeyEvent true
                                 }
-                                if(isOk || event.key==Key.ButtonA) return@onPreviewKeyEvent press.accept(event,
+                                if(isOk) return@onPreviewKeyEvent press.accept(event,
                                     { focusedChannel?.let { menuTarget=MenuTarget(it,focusedBlock) } },
                                     { activate() })
                                 press.cancel()
@@ -975,6 +982,12 @@ internal fun LiveTvGuideScreen(
             }
             LaunchedEffect(Unit){delay(60);runCatching { first.requestFocus() }}
         }
+        if(overLimit) ActionMenuDialog(
+            title = "Too many hidden channels",
+            body = "One profile can save about 1,500 hidden channels and favorites. To hide more, keep these channels shown and hide their whole group with Manage visibility on the category list.",
+            actions = listOf("Go back to the list" to { overLimit=false }),
+            onDismiss = { overLimit=false }
+        )
         menuTarget?.let { target ->
             ChannelContextMenu(
                 onBackups={menuTarget=null;backups=target.channel},
@@ -1029,7 +1042,7 @@ internal fun LiveTvGuideScreen(
                     )
                 },
                 onHide = {
-                    viewModel.hideChannel(target.channel)
+                    if(!viewModel.hideChannel(target.channel)) overLimit = true
                     menuTarget = null
                 },
                 onManageVisibility = {
@@ -2314,10 +2327,11 @@ private fun GroupPickerDialog(
 }
 
 @Composable
-private fun ActionMenuDialog(title: String, actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
+private fun ActionMenuDialog(title: String, actions: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit, body: String? = null) {
     val first = remember { FocusRequester() }
     LiveDialog(onDismiss = onDismiss, width = 420.dp) {
         LiveText(title, size = 20.sp, weight = FontWeight.Bold)
+        if (body != null) LiveText(body, Modifier.padding(top = 8.dp), color = slate, size = 15.sp, maxLines = 6)
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             actions.forEachIndexed { i, (label, action) ->

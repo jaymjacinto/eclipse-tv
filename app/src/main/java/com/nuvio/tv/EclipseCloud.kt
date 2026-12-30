@@ -78,6 +78,7 @@ internal fun readStyle(data: JsonObject): StyleDoc {
 private const val SENDER_PLATFORM = "eclipse_tv_2_sender"
 private class Changed : Exception()
 private class Unverified : Exception()
+private class TooLarge : Exception()
 private class StorageFailure(val parts: Set<SyncPart>) : Exception()
 
 class EclipseCloud @Inject constructor(
@@ -255,7 +256,7 @@ class EclipseCloud @Inject constructor(
         val merged=TvPreferences.merge(base,local,remote)
         val doc=Json.encodeToJsonElement(merged).jsonObject
         val encoded=doc.toString()
-        require(encoded.length<=64000)
+        if(encoded.length>64000) throw TooLarge()
         if(tv.options!=local || !tv.autoSettingsSync)return@withContext
         if(merged!=remote){
             push(style,platform,doc,before?.updatedAt)
@@ -515,7 +516,10 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
                         style.prefs.edit().putLong("_liveVerified",live.liveVerified).apply()
                     }
                     live.settingsPending=false
+                    live.settingsTooLarge=false
                 } catch(c:CancellationException){throw c}
+                // Trying again can't help until something is changed, so don't hurry.
+                catch(_:TooLarge){live.settingsTooLarge=true;live.settingsPending=false}
                 catch(_:Exception){live.settingsPending=true}
                 withTimeoutOrNull(if(live.settingsPending)15_000L else 90_000L){ edits.receive() }
                 delay(1700)

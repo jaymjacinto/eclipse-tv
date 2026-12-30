@@ -106,7 +106,9 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
         fitBar(names.size, { size -> names.sumOf { width(it, size, FontWeight.Bold).toDouble() }.toFloat() },
             { wordmark -> maxWidth.value - fixed - (if (wordmark) WORDMARK else DISC).value })
     }
-    fun tab(label: String) = Modifier.width((width(label, fit.size, FontWeight.Bold) + fit.pad).dp)
+    // Measured once per layout, not each time the focus or the clock moves.
+    val tabWidths = remember(names, fit, density) { names.associateWith { (width(it, fit.size, FontWeight.Bold) + fit.pad).dp } }
+    fun tab(label: String) = Modifier.width(tabWidths.getValue(label))
     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity() * visibility.value }
         .then(if (veil == 0f) Modifier else Modifier.background(
             androidx.compose.ui.graphics.Brush.verticalGradient(

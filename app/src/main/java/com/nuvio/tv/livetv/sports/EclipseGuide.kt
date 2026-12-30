@@ -113,9 +113,18 @@ class EpgDatabase {
     fun nowNext(at:Long,channels:Collection<String>)=range(at,at+7*DAY,channels=channels).mapValues{it.value.take(2)}
 }
 
+/** True when both show every channel under the same name, number and group title. */
+internal fun Choices.sameNames(other:Choices) = this===other || channelNames==other.channelNames &&
+    channelNumbers==other.channelNumbers && groupNames==other.groupNames && directory.let { a -> other.directory.let { b ->
+        a===b || a.sequential==b.sequential && a.words==b.words && a.cleanChannels==b.cleanChannels &&
+            a.cleanGroups==b.cleanGroups && a.cleanVod==b.cleanVod
+    } }
+
 class LiveTvRepository internal constructor(private val tv:LiveStore, source:LiveTvChannelStore,
         private val database:EpgDatabase,private val scope:CoroutineScope) {
     data class Status(val loadedOnce:Boolean,val loading:Boolean,val quiet:Boolean)
+    // No equals on purpose, see where it is collected.
+    private class Feed(val lineup:List<Channel>,val extras:List<Channel>,val choices:Choices)
     val status=snapshotFlow{Status(tv.ready|| !tv.enabled||tv.sources.isEmpty(),tv.busy||tv.guideBusy,tv.lineup.isNotEmpty())}
         .stateIn(scope,SharingStarted.Eagerly,Status(false,false,false))
     val guideGeneration=MutableStateFlow(0L)
@@ -131,9 +140,13 @@ class LiveTvRepository internal constructor(private val tv:LiveStore, source:Liv
     init {
         ensureLoaded()
         scope.launch {
-            snapshotFlow{ Triple(if(tv.enabled) tv.lineup else emptyList(), if(tv.enabled) tv.extraSports else emptyList(),tv.options) }
-                .collectLatest { (lineup,extras,choices) ->
-                    val entries=withContext(Dispatchers.Default){
+            // Compare the lists by identity: a value check walks every channel on the main thread. Favorites,
+            // hidden channels and guide options don't change what Sports reads, so they don't rebuild it.
+            snapshotFlow{ Feed(if(tv.enabled) tv.lineup else emptyList(), if(tv.enabled) tv.extraSports else emptyList(),tv.options) }
+                .distinctUntilChanged { a,b -> a.lineup===b.lineup && a.extras===b.extras && a.choices.sameNames(b.choices) }
+                .collectLatest { feed ->
+                    val (lineup,extras)=feed.lineup to feed.extras
+                    withContext(Dispatchers.Default){
                         // Hidden channels stay available here. Only the Live TV page leaves them out.
                         val rows = if (extras.isEmpty()) lineup else {
                             val extraById = extras.associateByTo(linkedMapOf()) { it.key }
@@ -142,13 +155,13 @@ class LiveTvRepository internal constructor(private val tv:LiveStore, source:Liv
                                 if (other == null) base else base.copy(sources = (base.sources + other.sources).distinctBy { it.url })
                             } + extraById.values
                         }
-                        val mapped=rows.mapIndexed { index,c -> c.toLive(index,choices) }
+                        val mapped=rows.mapIndexed { index,c -> c.toLive(index,feed.choices) }
                         ensureActive()
                         database.replace(rows)
-                        mapped
+                        // Publishing compares the old and new lists, so that stays off the main thread too.
+                        channels.value=mapped
+                        guideGeneration.value=database.changes
                     }
-                    channels.value=entries
-                    guideGeneration.value=database.changes
                 }
         }
     }

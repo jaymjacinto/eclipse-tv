@@ -23,7 +23,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -162,12 +164,12 @@ internal fun DiscoverGrid(
 
     // Infinite scroll: auto-load more when the user scrolls near the end.
     val shouldAutoLoad = canLoadMore && !isLoadingMore && items.isNotEmpty()
-    LaunchedEffect(gridState.firstVisibleItemIndex, items.size, shouldAutoLoad) {
+    // Watched from here, so that scrolling a row doesn't redraw the whole page.
+    val loadMore by rememberUpdatedState(onLoadMore)
+    LaunchedEffect(gridState, items.size, shouldAutoLoad) {
         if (!shouldAutoLoad) return@LaunchedEffect
-        val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-        if (lastVisible >= items.size - 6) {
-            onLoadMore()
-        }
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .collect { (_, lastVisible) -> if (lastVisible != null && lastVisible >= items.size - 6) loadMore() }
     }
 
     // Per-item FocusRequesters for focusRestorer on the grid.

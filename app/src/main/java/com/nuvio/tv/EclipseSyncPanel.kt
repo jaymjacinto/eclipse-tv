@@ -320,7 +320,8 @@ private fun SyncHome(style:EclipseStyle,name:String,close:()->Unit) {
                 }
                 Text("This profile",color=Lagoon,fontSize=15.sp,fontWeight=FontWeight.Bold)
                 LiveSwitch("Live TV · Favorites, guide & playback",live.autoSettingsSync,live::enableSettingsSync)
-                Text(state(live.autoSettingsSync,live.settingsPending,live.liveVerified),color=soft,fontSize=12.sp)
+                Text(if(live.autoSettingsSync && live.settingsTooLarge)"Saved on this TV only. Too many hidden channels to sync. Hide whole groups instead."
+                    else state(live.autoSettingsSync,live.settingsPending,live.liveVerified),color=soft,fontSize=12.sp)
                 LiveSwitch("Sports · Follows, scores & layout",sports) { prefs.edit().putBoolean("hub_sync",it).apply() }
                 Text(state(sports,live.sportsPending,live.sportsVerified),color=soft,fontSize=12.sp)
                 Line("Appearance, Home, Collections & navigation",if(style.enabled())"On   ›" else "Off   ›"){detail="appearance"}

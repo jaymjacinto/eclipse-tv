@@ -170,6 +170,8 @@ internal class LiveStore(
     var autoSettingsSync by mutableStateOf(prefs.getBoolean("autoSettingsSync",true))
         private set
     var settingsPending by mutableStateOf(false)
+    /** More choices than one synced copy can hold. They stay saved on this TV. */
+    var settingsTooLarge by mutableStateOf(false)
     fun enableSettingsSync(value:Boolean){
         autoSettingsSync=value
         prefs.edit().putBoolean("autoSettingsSync",value).apply()
@@ -1011,13 +1013,14 @@ internal class LiveStore(
             add(position.coerceAtMost(size),Group("recent","Recent",rows))
         }
     }
-    fun change(next:Choices) {
-        if(!next.valid()) {status="This change exceeds the saved list limit.";return}
+    /** False when the choices are over what one profile can save, and nothing changed. */
+    fun change(next:Choices):Boolean {
         val old=options
-        if (next == old) return
+        if (next == old) return true
+        if(!next.valid()) {status="This change exceeds the saved list limit.";return false}
         options=next
         prefs.edit().putString("prefs",Json.encodeToString(next)).apply()
-        if(!enabled)return
+        if(!enabled)return true
         if(next.hideNoListings!=old.hideNoListings) {
             pageJob?.cancel()
             if(opening!=null){
@@ -1031,6 +1034,7 @@ internal class LiveStore(
         else if(next.hideNoListings!=old.hideNoListings || next.hiddenGroups!=old.hiddenGroups || next.sort!=old.sort || next.groupSort!=old.groupSort || next.favorites!=old.favorites ||
             next.custom!=old.custom || next.hidden!=old.hidden || next.order!=old.order ||
             next.categoryOrder!=old.categoryOrder || next.directory.requiresIndex(old.directory) || next.channelNumbers!=old.channelNumbers || next.channelNames!=old.channelNames) reindex()
+        return true
     }
     private fun reindex() {
         indexing?.cancel()

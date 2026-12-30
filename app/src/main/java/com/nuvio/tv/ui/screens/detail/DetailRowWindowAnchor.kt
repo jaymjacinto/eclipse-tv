@@ -48,7 +48,8 @@ fun LazyListState.keepDetailRowWindow(
     }
 
     if (itemIds.isNotEmpty()) {
-        val index = firstVisibleItemIndex
+        // Only needed when the items change. Observing it would redraw the whole row at every step of a scroll.
+        val index = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { firstVisibleItemIndex }
         val idsChanged = handledInitial && seenIds != itemIds
         if (!handledInitial || idsChanged) {
             if (handledInitial || anchorId != null) {
