@@ -110,13 +110,21 @@ internal class PosterGuide(stations:List<Station>) {
     }
 }
 
+/** Real posters are between 2:3 and 3:4. Stills, banners and square logos are not. */
+internal fun posterShaped(width:Int,height:Int)=width>0 && height>0 && width.toFloat()/height in 0.55f..0.82f
+
 // A failing CDN image should not be hit on every keypress. Keep retries
 // per viewer, in memory and bounded. No URLs go into logs or preferences.
 internal class PosterHealth {
     private val broken=object:LinkedHashMap<String,Long>() {
         override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Long>?)=size>256
     }
+    // Pictures of another shape. That doesn't change, so they are not asked for again.
+    private val other=object:LinkedHashMap<String,Boolean>() {
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Boolean>?)=size>1024
+    }
+    @Synchronized fun notPoster(url:String){other[url]=true}
     @Synchronized fun failed(url:String,now:Long=System.nanoTime()/1_000_000L){broken[url]=now+5*MINUTE}
-    @Synchronized fun usable(url:String,now:Long=System.nanoTime()/1_000_000L)=(broken[url] ?: Long.MIN_VALUE)<=now
-    @Synchronized fun clear(){broken.clear()}
+    @Synchronized fun usable(url:String,now:Long=System.nanoTime()/1_000_000L)=url !in other && (broken[url] ?: Long.MIN_VALUE)<=now
+    @Synchronized fun clear(){broken.clear();other.clear()}
 }

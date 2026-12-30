@@ -3,9 +3,6 @@ package com.nuvio.tv.livetv.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -16,7 +13,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import coil3.compose.AsyncImage
+import coil3.Image
+import coil3.compose.asPainter
+import coil3.request.SuccessResult
+import androidx.compose.foundation.Image
 import com.nuvio.tv.live.*
 import com.nuvio.tv.livetv.model.EpgProgram
 import com.nuvio.tv.livetv.model.LiveChannel
@@ -47,11 +47,10 @@ internal fun PreloadLiveCovers(previous:EpgProgram?, next:EpgProgram?) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             delay(1100)
             for(item in listOfNotNull(next,previous)) {
-                val source=if(options.guide) item.guideImages(null).firstOrNull {tv.posterHealth.usable(it)} else null
                 try {
                     withTimeoutOrNull(17_500L){
-                        if(source!=null) context.imageLoader.execute(guideRequest(context,source,options.save))
-                        else if(options.external) posterQuery(item)?.let { tv.posters.resolve(it,options,prefetch=true) }
+                        val own=if(options.guide)guidePoster(context,tv,item.guideImages(null),options.save) else null
+                        if(own==null && options.external) posterQuery(item)?.let { tv.posters.resolve(it,options,prefetch=true) }
                     }
                 } catch(e:CancellationException){throw e} catch(_:Exception){ /* optional prefetch */ }
             }
@@ -59,6 +58,38 @@ internal fun PreloadLiveCovers(previous:EpgProgram?, next:EpgProgram?) {
     }
 }
 
+/** The first of these pictures that loads and is a poster. */
+private suspend fun guidePoster(context:android.content.Context,tv:LiveStore,urls:List<String>,save:Boolean):Image? {
+    for(url in urls) {
+        if(!tv.posterHealth.usable(url))continue
+        when(val result=withTimeoutOrNull(5_000){context.imageLoader.execute(guideRequest(context,url,save))}) {
+            is SuccessResult -> if(posterShaped(result.image.width,result.image.height)) return result.image
+                else tv.posterHealth.notPoster(url)
+            else -> tv.posterHealth.failed(url)
+        }
+    }
+    return null
+}
+
+/** A poster from the services the viewer allows, looked up twice at most. */
+private suspend fun fallbackPoster(context:android.content.Context,tv:LiveStore,query:PosterQuery,options:ArtworkOptions):Image? {
+    repeat(2) { round ->
+        try {
+            val data=tv.posters.cached(query,options) ?: run {
+                delay(if(round==0)280 else 15_000)
+                withTimeoutOrNull(33_000){tv.posters.resolve(query,options)}
+            }
+            if(data!=null) {
+                val result=context.imageLoader.execute(ImageRequest.Builder(context).data(data).size(240,320).scale(Scale.FILL).build())
+                if(result is SuccessResult && posterShaped(result.image.width,result.image.height)) return result.image
+                tv.posters.invalidate(query,options)
+            }
+        } catch(e:CancellationException){throw e} catch(_:Exception){ /* the logo stays */ }
+    }
+    return null
+}
+
+/** The guide's picture when it is a poster, then a poster from the fallbacks, then the channel's logo. Never cropped. */
 @Composable
 internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolean=false) {
     val logo=channel.logo
@@ -67,75 +98,39 @@ internal fun ProgramCover(program:EpgProgram, channel:LiveChannel,compact:Boolea
     val options=tv.options.artwork
     if(!options.enabled)return
     val context=LocalContext.current
-    val enabled=options.external
-    val direct=remember(tv,program.icon,program.alternateArt,logo,options.guide){
-        if(options.guide) program.guideImages(logo).filter{tv.posterHealth.usable(it)} else emptyList()
-    }
-    val query=remember(program,enabled){if(enabled) posterQuery(program) else null}
-    key(tv,channel.key,program,options,direct) {
-        var index by remember { mutableIntStateOf(0) }
-        var extra by remember { mutableStateOf<Any?>(null) }
-        var failures by remember { mutableIntStateOf(0) }
-        val guide=if(options.guide && index>=direct.size)tv.posterGuide else null
-        val recovered by key(guide) {
-            produceState<List<String>?>(if(guide==null)emptyList() else null) {
-                if(guide==null)return@produceState
-                delay(75)
-                value=withContext(Dispatchers.Default) {
-                    guide.candidates(channel.stationId ?: channel.tvgId,channel.guideName ?: channel.name,program,logo)
-                        .filter { tv.posterHealth.usable(it) }.take(2)
-                }
+    key(tv,channel.key,program,options) {
+        var poster by remember { mutableStateOf<Image?>(null) }
+        var waited by remember { mutableStateOf(false) }
+        val guide=if(options.guide)tv.posterGuide else null
+        if(poster==null) LaunchedEffect(guide,lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // A saved poster is there at once. Only show the logo when it takes longer.
+                launch { delay(350); waited=true }
+                val own=if(options.guide)guidePoster(context,tv,program.guideImages(logo),options.save) else null
+                val found=own ?: guide?.let {
+                    delay(75)
+                    val others=withContext(Dispatchers.Default) {
+                        it.candidates(channel.stationId ?: channel.tvgId,channel.guideName ?: channel.name,program,logo)
+                    }
+                    guidePoster(context,tv,others,options.save)
+                } ?: if(options.external)posterQuery(program)?.let { fallbackPoster(context,tv,it,options) } else null
+                if(found!=null)poster=found
             }
         }
-        // Each failure advances once. Keep the candidate list stable while
-        // this program is focused, even if a slow request finishes late.
-        var attempt by remember(guide) { mutableIntStateOf(0) }
-        val primary=direct.getOrNull(index) ?: recovered?.getOrNull(attempt)
-        var loaded by remember(primary){mutableStateOf(false)}
-        fun skip(url:String) {
-            if((direct.getOrNull(index) ?: recovered?.getOrNull(attempt))!=url)return
-            tv.posterHealth.failed(url)
-            if(index<direct.size)index++ else attempt++
-        }
-        if(primary!=null && !loaded) {
-            LaunchedEffect(primary,lifecycle) {
-                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    delay(5000)
-                    if(!loaded)skip(primary)
-                }
+        val width=if(compact)67.5.dp else 82.5.dp
+        val height=if(compact)90.dp else 110.dp
+        // The place keeps its size, so the text beside it stays put.
+        Box(Modifier.size(width,height),contentAlignment=if(compact)Alignment.CenterEnd else Alignment.CenterStart) {
+            val image=poster
+            if(image!=null) {
+                val shape=image.width.toFloat()/image.height
+                val w=minOf(width,height*shape)
+                Image(remember(image){image.asPainter(context)},program.title,Modifier.size(w,w/shape)
+                    .clip(RoundedCornerShape(8.dp)),contentScale=ContentScale.FillBounds)
+            } else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+                .background(Brush.linearGradient(listOf(tint(.33f),tint(.065f)))),contentAlignment=Alignment.Center) {
+                if(waited) ChannelLogo(channel,if(compact)34.dp else 42.dp)
             }
-        }
-        if(primary==null && recovered!=null && query!=null && failures<2) {
-            LaunchedEffect(lifecycle,failures) {
-                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    try {
-                        if(failures>0) tv.posters.invalidate(query,options)
-                        extra=tv.posters.cached(query,options)
-                        if(extra==null) {
-                            delay(280)
-                            extra=withTimeoutOrNull(33_000){tv.posters.resolve(query,options)}
-                            if(extra==null) {
-                                delay(15_000)
-                                extra=withTimeoutOrNull(33_000){tv.posters.resolve(query,options)}
-                            }
-                        }
-                    } catch(e:CancellationException){throw e} catch(_:Exception){ /* retain fallback */ }
-                }
-            }
-        }
-        val model=remember(context,primary,extra,options.save){
-            if(primary!=null) guideRequest(context,primary,options.save) else extra
-        }
-        // Guides mostly send 3:4 posters. A frame of that shape shows them whole, and every other picture fills it.
-        Box(Modifier.width(if(compact)67.5.dp else 82.5.dp).height(if(compact)90.dp else 110.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Brush.linearGradient(listOf(tint(.33f),tint(.065f)))),contentAlignment=Alignment.Center) {
-            Icon(Icons.Outlined.LiveTv,null,Modifier.size(if(compact)24.dp else 30.dp),tint=mint.copy(alpha=.72f))
-            if(model!=null) key(model) { AsyncImage(model=model,contentDescription=program.title,contentScale=ContentScale.Crop,
-                modifier=Modifier.fillMaxSize(),onSuccess={loaded=true},onError={
-                    if(primary!=null) skip(primary)
-                    else if(primary==null && extra==model){extra=null;failures++}
-                }) }
         }
     }
 }

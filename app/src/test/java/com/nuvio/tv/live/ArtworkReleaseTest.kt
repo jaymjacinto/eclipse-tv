@@ -103,4 +103,14 @@ class ArtworkReleaseTest {
             assertNull(library.cached(query,cin))
         } finally {folder.deleteRecursively()}
     }
+    @Test fun onlyPortraitPicturesArePosters() {
+        assertTrue(posterShaped(400,600)); assertTrue(posterShaped(450,600)); assertTrue(posterShaped(210,295))
+        assertFalse(posterShaped(640,360)); assertFalse(posterShaped(500,500)); assertFalse(posterShaped(758,140))
+        assertFalse(posterShaped(100,400)); assertFalse(posterShaped(0,0))
+        val health=PosterHealth()
+        health.notPoster("wide"); health.failed("down",0)
+        assertFalse(health.usable("wide",Long.MAX_VALUE))
+        assertTrue(health.usable("down",Long.MAX_VALUE))
+        health.clear(); assertTrue(health.usable("wide"))
+    }
 }

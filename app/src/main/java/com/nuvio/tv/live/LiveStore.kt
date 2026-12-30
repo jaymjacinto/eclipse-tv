@@ -298,7 +298,7 @@ internal class LiveStore(
         PosterLibrary(File(context.cacheDir,"live-covers-${owner}_${style.id}"), valid={ bytes ->
             val bounds=android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds=true }
             android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-            if(bounds.outWidth !in 32..4096 || bounds.outHeight !in 32..4096) false
+            if(bounds.outWidth !in 32..4096 || bounds.outHeight !in 32..4096 || !posterShaped(bounds.outWidth,bounds.outHeight)) false
             else {
                 val options=android.graphics.BitmapFactory.Options().apply {
                     while(maxOf(bounds.outWidth,bounds.outHeight)/inSampleSize.coerceAtLeast(1)>256)

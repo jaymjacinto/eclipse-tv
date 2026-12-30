@@ -348,10 +348,11 @@ class Menus33Test {
     }
 
     /** Jay, 2026-12-29: "Program posters aren't cropped well". Each picture has a red frame that must stay visible on all sides.
-     *  2026-12-30: "I want it to remain the poster shape", then "lets try A": a 3:4 frame
-     *  that shows guide posters whole and that every other picture fills. */
+     *  2026-12-30: "I want it to remain the poster shape", then "lets try A".
+     *  2026-12-30, 13:49: "Use the default program art only if it's in poster format. If there is no program art, use the
+     *  fallbacks. If there is no fall back, use the channel logo. I don't like the cropping of the picture". */
     @Test fun guidePostersAreShownWhole() {
-        val sizes = mapOf("poster" to (400 to 600), "tall" to (450 to 600), "square" to (500 to 500), "still" to (640 to 360), "banner" to (758 to 140))
+        val sizes = mapOf("poster" to (400 to 600), "tall" to (450 to 600), "square" to (500 to 500), "still" to (640 to 360), "banner" to (758 to 140), "logo" to (320 to 200))
         fun picture(name: String): Bitmap {
             val (w, h) = sizes.getValue(name)
             val paint = android.graphics.Paint()
@@ -361,6 +362,7 @@ class Menus33Test {
                 paint.color = android.graphics.Color.rgb(0, 160, 0)
                 val edge = w / 12f
                 c.drawRect(edge, edge, w - edge, h - edge, paint)
+                if (name == "logo") c.drawColor(android.graphics.Color.BLUE)
             }
         }
         coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(activity).components {
@@ -375,13 +377,13 @@ class Menus33Test {
         val style = EclipseStyle(activity, null, 1)
         val store = store(style)
         val now = System.currentTimeMillis()
-        val channel = com.nuvio.tv.livetv.model.LiveChannel("a", "s", "Comedy", "", null, null, null, "all", "All", 1, "https://example.invalid/a")
+        val channel = com.nuvio.tv.livetv.model.LiveChannel("a", "s", "Comedy", "", null, null, "https://example.invalid/logo", "all", "All", 1, "https://example.invalid/a")
         val spots = mutableMapOf<String, androidx.compose.ui.geometry.Rect>()
         show(style) {
             CompositionLocalProvider(LocalLive provides store) {
                 Column(Modifier.fillMaxSize().background(Color(0xFF101030))) {
                     for (small in listOf(false, true)) Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        for (name in sizes.keys) Box(Modifier.onSpot { spots["$name $small"] = it }) {
+                        for (name in sizes.keys - "logo") Box(Modifier.onSpot { spots["$name $small"] = it }) {
                             com.nuvio.tv.livetv.ui.ProgramCover(com.nuvio.tv.livetv.model.EpgProgram(title = name,
                                 startMs = now - 1000, stopMs = now + 100000, icon = "https://example.invalid/$name"), channel, small)
                         }
@@ -389,7 +391,7 @@ class Menus33Test {
                 }
             }
         }
-        pause()
+        advance(1500); pause()
         save("menus-posters")
         val out = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
         for ((name, spot) in spots) {
@@ -400,13 +402,13 @@ class Menus33Test {
             }
             val small = name.endsWith("true")
             assertEquals("$name frame", if (small) 135f to 180f else 165f to 220f, spot.width to spot.height)
-            // Filled to the edges: nothing of the page behind shows through along the middle lines.
-            val midX = spot.center.x.toInt(); val midY = spot.center.y.toInt()
-            for ((x, y) in listOf(spot.left.toInt() + 1 to midY, spot.right.toInt() - 2 to midY, midX to spot.top.toInt() + 1, midX to spot.bottom.toInt() - 2)) {
-                val p = out.getPixel(x, y)
-                assertTrue("$name is not filled at $x,$y", android.graphics.Color.blue(p) < 20)
+            // Stills, squares and banners give way to the channel's logo, which is blue here.
+            if (name.substringBefore(' ') !in setOf("poster", "tall")) {
+                assertTrue("$name shows a picture that isn't a poster", inside.isEmpty())
+                val p = out.getPixel(spot.center.x.toInt(), spot.center.y.toInt())
+                assertTrue("$name has no logo", android.graphics.Color.blue(p) > 200 && android.graphics.Color.red(p) < 60)
+                continue
             }
-            if (!name.startsWith("tall")) continue
             assertTrue("$name has no picture", inside.isNotEmpty())
             val l = inside.minOf { it.first }; val r = inside.maxOf { it.first }; val t = inside.minOf { it.second }; val b = inside.maxOf { it.second }
             val (w, h) = sizes.getValue(name.substringBefore(' '))
