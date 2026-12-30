@@ -28,28 +28,51 @@ private const val LEGACY_PLATFORM = "eclipse_tv"
 private const val FORMAT = "eclipse.styles.v1"
 private class InvalidStyles : Exception()
 
-internal fun encodeStyle(parts: Map<SyncPart,StyleValues>): JsonObject = buildJsonObject {
+/**
+ * A cloud copy as this version understands it. Settings a newer Eclipse added stay in [kept],
+ * so they are written back untouched and never stop the rest from syncing.
+ */
+internal class StyleDoc(val known: Map<SyncPart,StyleValues>, val kept: JsonObject?) {
+    val keptKeys: Set<String> = (kept?.get("groups") as? JsonObject)?.values
+        ?.flatMap { (it as? JsonObject)?.keys.orEmpty() }?.toSet().orEmpty()
+}
+
+internal fun encodeStyle(parts: Map<SyncPart,StyleValues>, kept: JsonObject? = null): JsonObject = buildJsonObject {
+    kept?.forEach { (k,v) -> put(k,v) }
     put("schema",FORMAT)
+    val extra = kept?.get("groups") as? JsonObject
     put("groups",buildJsonObject {
+        extra?.forEach { (name,raw) -> put(name,raw) }
         parts.forEach { (part,values) ->
-            put(part.name,buildJsonObject { values.forEach { (k,v) -> put(k,v) } })
+            put(part.name,buildJsonObject {
+                values.forEach { (k,v) -> put(k,v) }
+                (extra?.get(part.name) as? JsonObject)?.forEach { (k,v) -> put(k,v) }
+            })
         }
     })
 }
 
-internal fun decodeStyle(data: JsonObject): Map<SyncPart,StyleValues> {
-    if (data.keys != setOf("schema","groups") || data["schema"] != JsonPrimitive(FORMAT) ||
-        data.toString().length > 65536) throw InvalidStyles()
+internal fun decodeStyle(data: JsonObject): StyleGroups = readStyle(data).known
+
+internal fun readStyle(data: JsonObject): StyleDoc {
+    if (data["schema"] != JsonPrimitive(FORMAT) || data.toString().length > 65536) throw InvalidStyles()
     val groups = data["groups"] as? JsonObject ?: throw InvalidStyles()
-    return groups.entries.associate { (name,raw) ->
-        val part = SyncPart.entries.find { it.name == name } ?: throw InvalidStyles()
-        val obj = raw as? JsonObject ?: throw InvalidStyles()
-        part to obj.mapValues { (k,v) ->
-            if (v !is JsonPrimitive || !v.isString || StyleRules.part(k) != part ||
-                !StyleRules.valid(k,v.content)) throw InvalidStyles()
-            v.content
+    val known = mutableMapOf<SyncPart,StyleValues>()
+    val unknown = mutableMapOf<String,JsonElement>()
+    for ((name,raw) in groups) {
+        val part = SyncPart.entries.find { it.name == name }
+        val obj = raw as? JsonObject
+        if (part == null || obj == null) { unknown[name] = raw; continue }
+        val (good,other) = obj.entries.partition { (k,v) ->
+            v is JsonPrimitive && v.isString && StyleRules.part(k) == part && StyleRules.valid(k,v.content)
         }
+        known[part] = good.associate { it.key to (it.value as JsonPrimitive).content }
+        if (other.isNotEmpty()) unknown[name] = JsonObject(other.associate { it.key to it.value })
     }
+    val rest = data - setOf("schema","groups")
+    val kept = if (rest.isEmpty() && unknown.isEmpty()) null
+        else JsonObject(rest + ("groups" to JsonObject(unknown)))
+    return StyleDoc(known,kept)
 }
 
 private const val SENDER_PLATFORM = "eclipse_tv_2_sender"
@@ -279,6 +302,8 @@ class EclipseCloud @Inject constructor(
         val auto = style.enabled()
         val imported = SyncPart.entries.filter { prefs.getBoolean("_imported_$it",false) }.toSet()
         val previous = prefs.getString("_baseline",null)
+        // Settings from a newer version. This TV leaves its own value alone.
+        var held = emptySet<String>()
         fun unchanged() {
             checkSession(style)
             if (generation != style.changed || selected != style.parts() || auto != style.enabled()) throw Changed()
@@ -293,14 +318,14 @@ class EclipseCloud @Inject constructor(
             val (copy,plan,planBefore) = withTimeout(25000L) {
                 withContext(Dispatchers.IO) {
                     val saved = previous?.let {
-                        try { decodeStyle(Json.parseToJsonElement(it).jsonObject) }
-                        catch (_: Exception) {
-                            if (action == SyncAction.MERGE) throw StyleConflict()
-                            emptyMap()
-                        }
+                        // Without a readable base this TV starts over from the cloud copy.
+                        try { readStyle(Json.parseToJsonElement(it).jsonObject).known }
+                        catch (_: Exception) { emptyMap() }
                     }.orEmpty()
                     val remote = pull(style,PLATFORM)
-                    val current = remote?.let { decodeStyle(it.settingsJson) }.orEmpty()
+                    val cloud = remote?.let { readStyle(it.settingsJson) }
+                    val current = cloud?.known.orEmpty()
+                    held = cloud?.keptKeys.orEmpty()
                     val created = prefs.getBoolean("_created",false)
                     val base = if (created) StyleRules.leftOver(saved,current) else saved
                     // An explicit review must see the same legacy candidates as the
@@ -312,15 +337,16 @@ class EclipseCloud @Inject constructor(
                         else -> selected
                     }.filter { it !in current && it !in base }
                     val old = if (candidates.isNotEmpty()) pull(style,LEGACY_PLATFORM) else null
-                    val legacy = old?.let { decodeStyle(it.settingsJson).filterKeys { k -> k in candidates } }.orEmpty()
+                    val legacy = old?.let { readStyle(it.settingsJson).known.filterKeys { k -> k in candidates } }.orEmpty()
                     val fresh = StyleCopy(current,remote?.updatedAt,legacy,old?.updatedAt.takeIf { legacy.isNotEmpty() })
                     if (review != null && !review.stillCurrent(fresh,local,selected)) throw Changed()
                     if (action == null) return@withContext Triple(fresh.copy(sender = sender(style,fresh,false)),null,current)
-                    val planned = StyleRules.plan(selected,base,local,current,legacy,action,imported)
+                    val planned = StyleRules.plan(selected,base,local - held,current,legacy,action,imported,
+                        editedAfter(prefs.getLong("_edited",0L),remote?.updatedAt))
                     var result = fresh
                     if (action != SyncAction.RESTORE && planned.cloud != current) {
-                        val doc = encodeStyle(planned.cloud)
-                        if (decodeStyle(doc) != planned.cloud) throw InvalidStyles()
+                        val doc = encodeStyle(planned.cloud,cloud?.kept)
+                        if (readStyle(doc).known != planned.cloud) throw InvalidStyles()
                         withContext(Dispatchers.Main.immediate) { unchanged() }
                         push(style,PLATFORM,doc,remote?.updatedAt)
                         val verified = pull(style,PLATFORM) ?: throw Unverified()
@@ -355,21 +381,21 @@ class EclipseCloud @Inject constructor(
             val next = accepted.values.flatMap { it.entries }.associate { it.key to it.value }
             // Publish on Main so Android delivers the preference callbacks synchronously.
             // A separate disk commit waits for pending writes without blocking the TV UI.
-            if (action != SyncAction.UPLOAD && accepted.any { (part,data) -> local.group(part) != data }) {
+            if (action != SyncAction.UPLOAD && accepted.any { (part,data) -> (local - held).group(part) != data }) {
                 val edit = prefs.edit()
-                local.keys.filter { StyleRules.part(it) in accepted && it !in next }.forEach { edit.remove(it) }
+                local.keys.filter { StyleRules.part(it) in accepted && it !in next && it !in held }.forEach { edit.remove(it) }
                 next.forEach { (k,v) -> if (local[k] != v) style.set(edit,k,v) }
                 style.applyingCloud = true
                 try { edit.apply() } finally { style.applyingCloud = false }
             }
             fun verifyLocal(): StyleValues {
                 unchanged()
-                val actual = style.snapshot()
+                val actual = style.snapshot() - held
                 val failed = accepted.filter { (part,data) -> actual.group(part) != data }.keys
                 if (failed.isNotEmpty()) throw StorageFailure(failed)
                 return actual
             }
-            val localChanged = local != verifyLocal()
+            val localChanged = local - held != verifyLocal()
             if (action != SyncAction.UPLOAD && (review != null || localChanged)) style.refreshAppearance()
             if (review != null || baseline != previous || localChanged || !imported.containsAll(accepted.keys - plan.baseline.keys)) {
                 // Do not advance the merge base or last-success time on an unverified restore.
@@ -384,7 +410,7 @@ class EclipseCloud @Inject constructor(
                 receipt.remove("_created").putString("_baseline",baseline).putLong("_last",System.currentTimeMillis()).apply()
             }
             style.verified = true
-            style.message = syncSummary(action,selected,accepted,local,planBefore)
+            style.message = syncSummary(action,selected,accepted,local - held,planBefore)
         } catch (e: TimeoutCancellationException) {
             style.cloudCopy = null
             style.message = "Timed out. Refresh to check the cloud copy before trying again."
@@ -392,8 +418,6 @@ class EclipseCloud @Inject constructor(
             style.cloudCopy = null
             style.message = "Sync interrupted. Refresh to check the backup."
             throw e
-        } catch (_: StyleConflict) {
-            style.message = "Both copies changed. Review them and choose Save or Restore."
         } catch (_: Changed) {
             style.cloudCopy = null
             style.message = "The profile or settings changed. Refresh before continuing."
@@ -401,7 +425,7 @@ class EclipseCloud @Inject constructor(
             style.message = "Could not verify on this TV · " + e.parts.joinToString { it.title } + ". Retry Restore."
         } catch (_: InvalidStyles) {
             style.cloudCopy = null
-            style.message = "Unsupported backup. Check both TVs are running compatible versions."
+            style.message = "The cloud copy is from a newer Eclipse. Update Eclipse on this TV."
         } catch (_: Unverified) {
             style.cloudCopy = null
             style.message = "Cloud save could not be verified. Refresh before trying again."
@@ -441,9 +465,19 @@ internal fun EclipseCloudHost(auth: AuthManager, profiles: ProfileManager, servi
     LaunchedEffect(style,enabled,lifecycle) {
         if (enabled) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             val edits = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
-            launch { snapshotFlow { style.changed to style.syncRequest }.collect { edits.trySend(Unit) } }
+            launch {
+                var seen = style.changed
+                snapshotFlow { style.changed to style.syncRequest }.collect { (changed,_) ->
+                    // Remember when this TV last changed, to settle a setting changed on two devices.
+                    if (changed != seen) {
+                        seen = changed
+                        style.prefs.edit().putLong("_edited",System.currentTimeMillis()).apply()
+                    }
+                    edits.trySend(Unit)
+                }
+            }
             while (isActive) {
-                withTimeoutOrNull(if(style.verified)180000L else 25000L) { edits.receive() }
+                withTimeoutOrNull(if(style.verified)90000L else 25000L) { edits.receive() }
                 delay(1800L)
                 // Keep pending edits while the comparison dialog is open.
                 snapshotFlow { !style.busy && !style.reviewing }.first { it }

@@ -7,7 +7,6 @@ internal enum class SyncPart(val title: String) {
 }
 internal enum class SyncAction { MERGE, RESTORE, UPLOAD }
 internal typealias StyleValues = Map<String,String>
-internal class StyleConflict : Exception()
 
 // A row is measured repeatedly while scrolling. Cache only digests of recently used IDs.
 private val rowIds = object : LinkedHashMap<String, String>(128, .75f, true) {
@@ -80,7 +79,8 @@ internal object StyleRules {
 
     fun plan(selected: List<SyncPart>, base: Map<SyncPart,StyleValues>, local: StyleValues,
              current: Map<SyncPart,StyleValues>, legacy: Map<SyncPart,StyleValues>,
-             action: SyncAction, importedBefore: Set<SyncPart> = emptySet()): SyncPlan {
+             action: SyncAction, importedBefore: Set<SyncPart> = emptySet(),
+             localNewer: Boolean = false): SyncPlan {
         val accepted = mutableMapOf<SyncPart,StyleValues>()
         val updated = current.toMutableMap()
         val baseline = base.toMutableMap()
@@ -92,7 +92,7 @@ internal object StyleRules {
                 legacy[group] else current[group]
             if (action == SyncAction.RESTORE && source == null) continue
             val values = local.filterKeys { part(it) == group }
-            val result = reconcile(base[group],values,source,action)
+            val result = reconcile(base[group],values,source,action,localNewer)
             accepted[group] = result
             if (action != SyncAction.RESTORE) updated[group] = result
             if (group in updated) baseline[group] = result
@@ -100,14 +100,16 @@ internal object StyleRules {
         return SyncPlan(accepted,updated,baseline)
     }
 
-    // A missing baseline means a new TV. Prefer the existing cloud snapshot in that case.
-    fun reconcile(base: StyleValues?, local: StyleValues, cloud: StyleValues?, action: SyncAction): StyleValues {
+    /**
+     * A missing baseline means a new TV. Prefer the existing cloud snapshot in that case.
+     * When both devices changed the same setting, the later change wins. Never stop here: one
+     * undecided setting would keep every category from syncing until someone chose by hand.
+     */
+    fun reconcile(base: StyleValues?, local: StyleValues, cloud: StyleValues?, action: SyncAction,
+                  localNewer: Boolean = false): StyleValues {
         if (action == SyncAction.RESTORE) return requireNotNull(cloud)
         if (action == SyncAction.UPLOAD) return local
-        if (cloud == null) {
-            if (base != null) throw StyleConflict()
-            return local
-        }
+        if (cloud == null) return local
         if (base == null) return cloud
         return buildMap {
             for (key in base.keys + local.keys + cloud.keys) {
@@ -115,13 +117,18 @@ internal object StyleRules {
                     local[key] == cloud[key] -> local[key]
                     local[key] == base[key] -> cloud[key]
                     cloud[key] == base[key] -> local[key]
-                    else -> throw StyleConflict()
+                    localNewer -> local[key]
+                    else -> cloud[key]
                 }
                 if (value != null) put(key,value)
             }
         }
     }
 }
+
+/** False when either time is unknown, so the copy the other devices already share is kept. */
+internal fun editedAfter(edited: Long, cloud: String?): Boolean = edited > 0 && cloud != null &&
+    runCatching { edited > java.time.OffsetDateTime.parse(cloud).toInstant().toEpochMilli() }.getOrDefault(false)
 
 internal typealias StyleGroups = Map<SyncPart,StyleValues>
 

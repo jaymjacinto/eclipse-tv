@@ -7,6 +7,7 @@ import com.nuvio.tv.*
 import com.nuvio.tv.core.profile.ProtectedProfilePreferences
 import com.nuvio.tv.data.remote.supabase.SupabaseProfileSettingsBlob
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.*
@@ -893,7 +894,7 @@ internal class LiveStore(
         if(!enabled || sources.none { !it.onlyGuide }) return
         val page=cache.loadOpening(identity()) ?: return
         if(!enabled || page.groupKey == MOST_WATCHED || directory.isNotEmpty() || page.rows.any { it.key in options.hidden } ||
-            page.groupKey in options.hiddenGroups || (!options.rememberGroup && page.groupKey!="all") ||
+            options.groupHidden(page.groupKey) || (!options.rememberGroup && page.groupKey!="all") ||
             page.groupKey != (if(options.rememberGroup) lastGroup else "all") ||
             (options.startup==2 && page.offset!=0)) return
         if(options.hideNoListings && page.rows.any { !it.hasListingNow(System.currentTimeMillis()) })return
@@ -930,6 +931,26 @@ internal class LiveStore(
                 }
             }
         }
+    }
+    // Visibility lists are built on demand from the whole lineup, never from the filtered guide.
+    private suspend fun loadedLineup():List<Channel>? {
+        if(lineup.isEmpty()) ensure(false)
+        return withTimeoutOrNull(12_000) { snapshotFlow { lineup }.first { it.isNotEmpty() } }
+    }
+    suspend fun categoryRows():List<CategoryRow>? {
+        val rows=loadedLineup() ?: return null
+        val cfg=options
+        val rec=recent
+        val visits=watchCounts()
+        return withContext(Dispatchers.Default) { categoryRows(rows,cfg,rec,System.currentTimeMillis(),visits) }
+    }
+    suspend fun channelsToManage(id:String):Group? {
+        val rows=loadedLineup() ?: return null
+        val cfg=options
+        val rec=recent
+        val visits=watchCounts()
+        val listed=directory.firstOrNull { it.key==id }
+        return withContext(Dispatchers.Default) { channelsToManage(rows,cfg,rec,System.currentTimeMillis(),visits,id,listed) }
     }
     fun close() { scope.cancel() }
     fun toggle() {

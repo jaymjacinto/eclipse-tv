@@ -43,6 +43,25 @@ internal fun EclipseChoice(label: String, modifier: Modifier = Modifier, selecte
     }
 }
 
+/** How the bar shares its width: the type size, the room around each name and whether the full wordmark fits. */
+internal data class BarFit(val size: Int, val pad: Float, val wordmark: Boolean)
+
+/**
+ * Picks the largest type that shows every name in full. [names] gives the total width of the names at a type
+ * size, and [room] the width left for the tabs with or without the full wordmark, all in dp. Names never shorten:
+ * a tight screen gives up the wordmark's lettering first, then type size.
+ */
+internal fun fitBar(count: Int, names: (Int) -> Float, room: (Boolean) -> Float): BarFit {
+    for (size in 14 downTo 9) for (wordmark in if (size == 14) listOf(true, false) else listOf(false)) {
+        val pad = (room(wordmark) - names(size)) / count
+        if (pad >= if (size > 11) 14f else 8f) return BarFit(size, pad, wordmark)
+    }
+    return BarFit(9, ((room(false) - names(9)) / count).coerceAtLeast(0f), false)
+}
+
+private val WORDMARK = 131.dp
+private val DISC = 44.dp
+
 @Composable
 internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requesters: Map<String, FocusRequester>,
 
@@ -64,6 +83,30 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
         else -> .58f
     }
     var inside by remember { mutableStateOf(false) }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(64)
+    val type = androidx.tv.material3.LocalTextStyle.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val settings = com.nuvio.tv.ui.navigation.Screen.Settings.route
+    val tabs = items.filterNot { it.route == settings } + items.filter { it.route == settings }
+    val names = tabs.map { it.label } + "Profiles"
+    // The tabs draw with the plain system type, the clock with the theme's.
+    fun width(text: String, size: Int, weight: FontWeight, base: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default) = with(density) {
+        measurer.measure(text, base.merge(androidx.compose.ui.text.TextStyle(fontSize = size.sp, fontWeight = weight)),
+            maxLines = 1, softWrap = false).size.width.toDp().value + 1f
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // Reserve the widest time, so the tabs never shift when the hour gains a digit.
+    val clockWidth = remember(density, type) {
+        val late = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 22); set(java.util.Calendar.MINUTE, 58) }
+        width(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(late.time), 14, FontWeight.SemiBold, type)
+    }
+    val fit = remember(names, maxWidth, density, type, clockWidth) {
+        // Side padding, gear and gaps around the tabs.
+        val fixed = 28f * 2 + 12f + 4f * 4 + 44f + 2f + clockWidth + 8f + 2f * names.size
+        fitBar(names.size, { size -> names.sumOf { width(it, size, FontWeight.Bold).toDouble() }.toFloat() },
+            { wordmark -> maxWidth.value - fixed - (if (wordmark) WORDMARK else DISC).value })
+    }
+    fun tab(label: String) = Modifier.width((width(label, fit.size, FontWeight.Bold) + fit.pad).dp)
     Row(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity() * visibility.value }
         .then(if (veil == 0f) Modifier else Modifier.background(
             androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -91,12 +134,13 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
         }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         // The brand belongs to the bar and must remain visible independently of D-pad focus.
         var brandFocus by remember { mutableStateOf(false) }
-        Box(Modifier.width(131.dp).height(36.dp).focusProperties { canFocus=enabled }
+        Box(Modifier.width(if (fit.wordmark) WORDMARK else DISC).height(36.dp).focusProperties { canFocus=enabled }
             .onFocusChanged { brandFocus=it.isFocused }
             .background(if(brandFocus)Lagoon.copy(.15f) else Color.Transparent,RoundedCornerShape(9.dp))
             .border(2.dp,if(brandFocus)Lagoon else Color.Transparent,RoundedCornerShape(9.dp))
             .clickable(onClickLabel="About Eclipse",onClick=onAbout),contentAlignment=Alignment.Center) {
-            com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(125.dp).height(35.dp))
+            if (fit.wordmark) com.nuvio.tv.ui.components.BrandWordmark(Modifier.width(125.dp).height(35.dp))
+            else com.nuvio.tv.ui.components.BrandDisc(Modifier.size(35.dp))
         }
         Spacer(Modifier.width(12.dp))
         Row(
@@ -106,16 +150,11 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            val settings = com.nuvio.tv.ui.navigation.Screen.Settings.route
-            items.filterNot { it.route == settings }.forEach { item ->
-                EclipseTab(transparent,item.label, Modifier.weight(if (item.route == com.nuvio.tv.ui.navigation.Screen.CollectionHub.route) 1.37f else 1f).focusRequester(requesters.getValue(item.route))
+            tabs.forEach { item ->
+                EclipseTab(transparent,item.label, fit.size, tab(item.label).focusRequester(requesters.getValue(item.route))
                     .focusProperties { canFocus = enabled }, !inside && selected == item.route) { onSelect(item.route) }
             }
-            items.firstOrNull { it.route == settings }?.let { item ->
-                EclipseTab(transparent,item.label, Modifier.weight(if (item.route == com.nuvio.tv.ui.navigation.Screen.CollectionHub.route) 1.37f else 1f).focusRequester(requesters.getValue(item.route))
-                    .focusProperties { canFocus = enabled }, !inside && selected == item.route) { onSelect(item.route) }
-            }
-            EclipseTab(transparent,"Profiles", Modifier.weight(1f).focusProperties { canFocus = enabled }, action = onProfile)
+            EclipseTab(transparent,"Profiles", fit.size, tab("Profiles").focusProperties { canFocus = enabled }, action = onProfile)
         }
         QuickGear(enabled,transparent) { onSelect(com.nuvio.tv.ui.navigation.Screen.Settings.route) }
         val clock by produceState(initialValue = "") {
@@ -125,12 +164,13 @@ internal fun EclipseTopBar(items: List<DrawerItem>, selected: String?, requester
                 kotlinx.coroutines.delay(60000 - System.currentTimeMillis() % 60000)
             }
         }
-        Text(clock, color = Spotlight.white, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 2.dp))
+        Text(clock, color = Spotlight.white, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 2.dp).widthIn(min = clockWidth.dp))
+    }
     }
 }
 
 @Composable
-private fun EclipseTab(clear:Boolean,label: String, modifier: Modifier, selected: Boolean = false, action: () -> Unit) {
+private fun EclipseTab(clear:Boolean,label: String, type: Int, modifier: Modifier, selected: Boolean = false, action: () -> Unit) {
     var focus by remember { mutableStateOf(false) }
     val lit = focus || selected
     val tint = Lagoon
@@ -160,7 +200,7 @@ private fun EclipseTab(clear:Boolean,label: String, modifier: Modifier, selected
             style = androidx.compose.ui.text.TextStyle(shadow = if(clear && !focus)
                 androidx.compose.ui.graphics.Shadow(Color.Black.copy(.82f),androidx.compose.ui.geometry.Offset(0f,1f),3f) else null),
             fontWeight = if (lit) FontWeight.Bold else FontWeight.SemiBold,
-            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            fontSize = type.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
     }
 }
 

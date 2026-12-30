@@ -19,13 +19,13 @@ internal fun ProviderManager(tv:LiveStore, start:String?, close:()->Unit) {
     LaunchedEffect(tv.directory,ready) {
         if(ready && original==null) {
             val opt=tv.options
-            val all=tv.directory.map { it.key }.filter { it.startsWith("list:") } + opt.hiddenGroups
+            val all=tv.directory.map { it.key }.filter { it.startsWith("list:") } + opt.hiddenGroups.filterNot(::hiddenShortcut)
             val ranks=opt.categoryOrder.withIndex().associate { it.value to it.index }
             original=all.distinct().sortedBy { ranks[it] ?: Int.MAX_VALUE }
         }
     }
     LiveDialog(close,width=756.dp) {
-        LiveText("Manage provider groups",size=22.sp,weight=FontWeight.Bold)
+        LiveText("Arrange groups",size=22.sp,weight=FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         val initial=original
         if(initial.isNullOrEmpty()){

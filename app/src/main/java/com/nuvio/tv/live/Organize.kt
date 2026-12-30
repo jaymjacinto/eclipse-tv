@@ -51,19 +51,35 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
     val dir=opt.directory
     var sheet by remember { mutableStateOf("") }
     fun save(next:DirectoryOptions)=tv.change(opt.copy(directory=next))
-    Heading("Channel names")
-    LiveSwitch("Auto-clean channel names",dir.cleanChannels){save(dir.copy(cleanChannels=it))}
-    Line("Extra cleanup words",if(dir.terms.isEmpty())"Set words  ›" else "${dir.terms.size} words  ›"){sheet="Words"}
-    LiveSwitch("Also clean group names",dir.cleanGroups){save(dir.copy(cleanGroups=it))}
+    Heading("Order")
+    val moved=opt.order.isNotEmpty() || dir.order.isNotEmpty()
+    val orders = listOf("Playlist","Name","Number","Most Watched")
+    ChoiceLine("Channel order", if (moved) orders + "Custom" else orders,
+        if (dir.watchOrder) 3 else if (moved) 4 else opt.sort,
+        "Most Watched ranks channels by visits, including Favorites. " +
+            if (moved) "Custom restores your moves. Playlist, Name and Number clear them." else "Unwatched channels stay at the end.") {
+        when (it) {
+            3 -> save(dir.copy(watchOrder=true))
+            4 -> save(dir.copy(watchOrder=false))
+            else -> tv.change(opt.copy(sort=it, order=emptyList(), directory=dir.copy(order=emptyMap(), watchOrder=false)))
+        }
+    }
+    if (!dir.watchOrder) LiveSwitch("Favorites by Most Watched",dir.watchFavorites){save(dir.copy(watchFavorites=it))}
+    LiveSwitch("Number from 1 in each group",dir.sequential){save(dir.copy(sequential=it))}
+    Heading("Names")
+    LiveSwitch("Clean channel names",dir.cleanChannels){save(dir.copy(cleanChannels=it))}
+    LiveSwitch("Clean group names",dir.cleanGroups){save(dir.copy(cleanGroups=it))}
     LiveSwitch("Clean On Demand group names",dir.cleanVod){save(dir.copy(cleanVod=it))}
-    Heading("Visibility")
+    Line("Extra cleanup words",if(dir.terms.isEmpty())"Set words  ›" else "${dir.terms.size} words  ›"){sheet="Words"}
+    Heading("Duplicates & visibility")
+    LiveSwitch("Group duplicate channels",opt.merge){tv.change(opt.copy(merge=it))}
+    if(opt.merge)ChoiceLine("Check backup streams",listOf("Off","Only when idle","While watching"),dir.checks,
+        "Check alternate streams for the highlighted station. While watching can use a second provider connection. Use Off for single-stream plans."){save(dir.copy(checks=it))}
     LiveSwitch("Hide stray episodes",dir.hideStrays){save(dir.copy(hideStrays=it))}
     Line("Hidden channels","${opt.hidden.size}  ›"){sheet="Hidden channels"}
-    Line("Hidden groups","${opt.hiddenGroups.size}  ›"){sheet="Hidden groups"}
-    Line("My groups","${opt.custom.size}  ›"){sheet="My groups"}
-    Heading("Manage changes")
+    Heading("Start over")
     Line("Clear or reset…"){sheet="Manage changes"}
-    Text("Hold OK on a guide row to rename, renumber, copy or move a channel.",color=dim,fontSize=13.sp)
+    Text("Hold OK on a channel in the guide to rename, renumber, move or hide it.",color=dim,fontSize=13.sp)
     fun close(){sheet=""}
     when(sheet){
         "" -> Unit
@@ -80,7 +96,7 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
             }else Text("Use up to 48 terms and 512 characters.",color=ice,fontSize=14.sp)
             Line("Cancel","",action=::close)
         }
-        "Hidden channels","Hidden groups","My groups" -> ManageList(tv,sheet,::close)
+        "Hidden channels" -> ManageList(tv,sheet,::close)
         else -> ResetChanges(tv,::close)
     }
 }
@@ -88,13 +104,11 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
 @Composable private fun ManageList(tv:LiveStore,title:String,close:()->Unit){
     val opt=tv.options
     val custom=title=="My groups"
-    val groups=title=="Hidden groups"
     val rows=tv.lineup
     val entries by produceState<List<Pair<String,String>>?>(null,title,opt,rows){
         value=withContext(Dispatchers.Default){
             when {
                 custom -> opt.custom.map { (name,keys) -> name to ((opt.groupNames["custom:"+name] ?: name)+"  ·  "+keys.size) }
-                groups -> opt.hiddenGroups.map { it to (playlistPart(it).let { n->if(n.isEmpty())"" else "$n · " }+opt.groupLabel(it)) }
                 else -> {
                     val names=rows.filter { it.key in opt.hidden }.associate { it.key to (opt.channelNames[it.key] ?: opt.directory.channel(it.main.name)) }
                     opt.hidden.map { it to (names[it] ?: "Unavailable channel · "+it.take(6)) }
@@ -113,13 +127,12 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
         if(list.isNullOrEmpty())Text(if(list==null)"Checking…" else "No items here.",color=dim,fontSize=14.sp)
         else LazyColumn(Modifier.heightIn(max=305.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             if(!custom)item{Line("Show all",list.size.toString()){
-                tv.change(if(groups)opt.copy(hiddenGroups=emptySet()) else opt.copy(hidden=emptySet()));close()
+                tv.change(opt.copy(hidden=emptySet()));close()
             }}
             items(list,key={it.first}){(id,label)->
                 Line(label,if(custom)"Delete…" else "Show"){
                     when {
                         custom->remove=id
-                        groups->tv.change(opt.copy(hiddenGroups=opt.hiddenGroups-id))
                         else->tv.change(opt.copy(hidden=opt.hidden-id))
                     }
                 }
@@ -132,7 +145,7 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
             Line("Cancel",""){remove=null}
             Line("Delete group",""){
                 val key="custom:"+id
-                tv.change(opt.copy(custom=opt.custom-id,groupNames=opt.groupNames-key,categoryOrder=opt.categoryOrder-key))
+                tv.change(opt.copy(custom=opt.custom-id,groupNames=opt.groupNames-key,categoryOrder=opt.categoryOrder-key,hiddenGroups=opt.hiddenGroups-hiddenKey(key)))
                 remove=null
             }
         }
@@ -163,41 +176,70 @@ internal fun guideDetails(info:LiveStore.GuideInfo):String {
     }
 }
 
+/** Every category with a switch. The same choices as Manage visibility in the guide, saved on close. */
+@Composable private fun CategoryPanel(tv:LiveStore,close:()->Unit){
+    var rows by remember { mutableStateOf<List<CategoryRow>?>(null) }
+    var checked by remember { mutableStateOf(false) }
+    var hidden by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(tv) {
+        val list=if(tv.enabled) tv.categoryRows() else null
+        hidden=list.orEmpty().filterNot { it.shown }.mapTo(hashSetOf()) { it.id }
+        rows=list
+        checked=true
+    }
+    fun done() {
+        rows?.let { tv.change(tv.options.withCategories(it,hidden)) }
+        close()
+    }
+    val first=remember { FocusRequester() }
+    LiveDialog(::done,width=490.dp){
+        Text("Show or hide groups",color=Color.White,fontWeight=FontWeight.Bold,fontSize=21.sp)
+        Spacer(Modifier.height(10.dp))
+        Line("Done","✓",Modifier.focusRequester(first),::done)
+        LaunchedEffect(Unit){withFrameNanos{};runCatching{first.requestFocus()}}
+        Spacer(Modifier.height(4.dp))
+        val list=rows
+        if(list==null) Text(when {
+            !tv.enabled -> "Turn on Live TV to load your groups."
+            checked -> "Your channels are still loading. Try again in a moment."
+            else -> "Loading groups…"
+        },color=dim,fontSize=14.sp)
+        else LazyColumn(Modifier.heightIn(max=305.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            item{
+                val any=hidden.isNotEmpty()
+                Line(if(any)"Show all" else "Hide all",""){hidden=if(any)emptySet() else list.mapTo(hashSetOf()){it.id}}
+            }
+            items(list,key={it.id}){row->
+                val label=playlistPart(row.id).let { if(it.isEmpty())"" else "$it · " }+row.group.title
+                LiveSwitch(label,row.id !in hidden){hidden=if(it)hidden-row.id else hidden+row.id}
+            }
+        }
+    }
+}
+
 @Composable internal fun GroupSettings(tv:LiveStore,manage:()->Unit){
     val opt=tv.options
     val dir=opt.directory
+    var sheet by remember { mutableStateOf("") }
     fun save(next:DirectoryOptions)=tv.change(opt.copy(directory=next))
-    Heading("Sidebar")
-    Line("Manage provider groups","Edit  ›", action=manage)
-    LiveSwitch("Show Favorites",dir.favorites){save(dir.copy(favorites=it))}
-    LiveSwitch("Show Recently watched",dir.recent){save(dir.copy(recent=it))}
-    LiveSwitch("Show Most Watched",dir.mostWatched){save(dir.copy(mostWatched=it))}
-    LiveSwitch("Show All channels",dir.all){save(dir.copy(all=it))}
-    LiveSwitch("Group by playlist",dir.byPlaylist){save(dir.copy(byPlaylist=it))}
-    LiveSwitch("Show channel counts",dir.counts){save(dir.copy(counts=it))}
-    LiveSwitch("Show group icons",dir.icons){save(dir.copy(icons=it))}
-    LiveSwitch("Remember last group",opt.rememberGroup){tv.change(opt.copy(rememberGroup=it))}
+    val off=shortcutNames.count { opt.groupHidden(it.first) }+opt.hiddenGroups.count { it!=hiddenKey("sports") }
+    Heading("Groups")
+    Line("Show or hide groups",if(off==0)"All shown  ›" else "$off hidden  ›"){sheet="Show"}
+    Line("Arrange groups",action=manage)
     val custom=opt.categoryOrder.isNotEmpty()
-    ChoiceLine("Group order",listOf("Playlist","Name","Channel count","Custom"),if(custom)3 else opt.groupSort,
-        "Custom opens the group editor. Saved moves take priority in custom order."){
-        if(it==3)manage() else tv.change(opt.copy(groupSort=it,categoryOrder=emptyList()))
+    val orders=listOf("Playlist","Name","Channel count")
+    ChoiceLine("Group order",if(custom)orders+"Custom" else orders,if(custom)3 else opt.groupSort,
+        if(custom)"Custom is the order you arranged. Choosing another order clears it." else "Use Arrange groups to set your own order."){
+        if(it<3)tv.change(opt.copy(groupSort=it,categoryOrder=emptyList()))
     }
-    Heading("Channels in a group")
-    LiveSwitch("Group duplicate channels",opt.merge){tv.change(opt.copy(merge=it))}
-    if(opt.merge)ChoiceLine("Channel checks",listOf("Off","Only when idle","While watching"),dir.checks,
-        "Check alternate streams for the highlighted station. While watching can use a second provider connection. Use Off for single-stream plans."){save(dir.copy(checks=it))}
-    val moved=opt.order.isNotEmpty() || dir.order.isNotEmpty()
-    val orders = listOf("Playlist","Name","Number","Most Watched")
-    ChoiceLine("Channel order", if (moved) orders + "Custom" else orders,
-        if (dir.watchOrder) 3 else if (moved) 4 else opt.sort,
-        "Most Watched ranks channels by visits, including Favorites. " +
-            if (moved) "Custom restores your moves. Playlist, Name and Number clear them." else "Unwatched channels stay at the end.") {
-        when (it) {
-            3 -> save(dir.copy(watchOrder=true))
-            4 -> save(dir.copy(watchOrder=false))
-            else -> tv.change(opt.copy(sort=it, order=emptyList(), directory=dir.copy(order=emptyMap(), watchOrder=false)))
-        }
+    LiveSwitch("Group by playlist",dir.byPlaylist){save(dir.copy(byPlaylist=it))}
+    Line("My groups","${opt.custom.size}  ›"){sheet="My groups"}
+    Heading("Sidebar")
+    LiveSwitch("Keep sidebar open",opt.pinned){tv.change(opt.copy(pinned=it))}
+    LiveSwitch("Channel counts",dir.counts){save(dir.copy(counts=it))}
+    LiveSwitch("Group icons",dir.icons){save(dir.copy(icons=it))}
+    when(sheet){
+        "Show" -> CategoryPanel(tv){sheet=""}
+        "My groups" -> ManageList(tv,sheet){sheet=""}
     }
-    if (!dir.watchOrder) LiveSwitch("Favorites by Most Watched",dir.watchFavorites){save(dir.copy(watchFavorites=it))}
-    LiveSwitch("Number from 1 in each group",dir.sequential){save(dir.copy(sequential=it))}
 }

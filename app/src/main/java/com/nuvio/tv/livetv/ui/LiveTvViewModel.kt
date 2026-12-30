@@ -117,6 +117,7 @@ internal fun List<LiveChannel>.rowKey(i:Int):String = when(this) {
     is SearchRows -> keyAt(i)
     else -> get(i).key
 }
+internal fun List<LiveChannel>.keys():Set<String> = indices.mapTo(HashSet(size*2)){rowKey(it)}
 internal fun List<LiveChannel>.position(key:String?):Int =
     if(this is ChannelRows) group.index(key) else if(this is SearchRows) position(key) else indexOfFirst { it.key==key }
 
@@ -218,12 +219,11 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     }
     private val menu by derivedStateOf {
         val groups=store.directory
-        val builtIns=listOf("favorites" to "Favorites","recent" to "Recent",MOST_WATCHED to "Most Watched","all" to "All channels","sports" to "Live & upcoming")
-        val shortcuts=builtIns.filter { cfg.directory.visible(it.first) }.map { (id,name) ->
+        val shortcuts=shortcutNames.filter { !cfg.groupHidden(it.first) }.map { (id,name) ->
             val count=if(store.opening?.groupKey==id)store.opening?.total else groups.firstOrNull { it.key==id }?.rows?.size
             ChannelGroup(id,name,count ?: 0,true)
         }
-        val items=shortcuts + groups.filter { it.key.startsWith("list:") || it.key.startsWith("custom:") }.map { ChannelGroup(it.key,cfg.groupNames[it.key] ?: if(it.key.startsWith("list:")) cfg.groupLabel(it.key) else it.title,
+        val items=shortcuts + groups.filter { it.key.startsWith("list:") || it.key.startsWith("custom:") }.map { ChannelGroup(it.key,cfg.groupTitle(it),
             if(it.key==store.opening?.groupKey) store.opening?.total ?: it.rows.size else it.rows.size,
             !it.key.startsWith("list:") && !it.key.startsWith("custom:")) }
         Triple(listOf(ChannelGroup(ChannelGroup.SEARCH,"Search",0,true))+items,
@@ -234,7 +234,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         val groups=store.directory
         val fallback=if(cfg.directory.all) "all" else groups.firstOrNull { it.key.startsWith("list:") && it.rows.isNotEmpty() }?.key
             ?: groups.firstOrNull { cfg.directory.visible(it.key) && it.rows.isNotEmpty() }?.key ?: "sports"
-        val group=groups.firstOrNull { it.key==selected && cfg.directory.visible(it.key) }
+        val group=groups.firstOrNull { it.key==selected && !cfg.groupHidden(it.key) }
             ?: groups.firstOrNull { it.key==fallback } ?: all
         group to fallback
     }
@@ -302,21 +302,24 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
         val group=store.directory.firstOrNull{it.key==selected && it.index(channel.key)>=0} ?: g
         store.rememberPosition(group,group.index(channel.key))
     }
-    fun channelsWithHidden():List<LiveChannel> {
+    /** The open group with its hidden channels back in their usual places, ready to be shown again. */
+    suspend fun channelsWithHidden():List<LiveChannel> {
         val visible=uiState.value.channels
-        val hidden=store.lineup.asSequence().filter { it.key in cfg.hidden &&
-            (selected=="all" || selected.removePrefix("list:") in it.groups ||
-                selected=="favorites" && it.key in cfg.favorites || selected=="recent" && it.key in store.recent ||
-                it.key in cfg.custom[selected.removePrefix("custom:")].orEmpty()) }.map{it.toLive(0,cfg)}.toList()
-        if(hidden.isEmpty()) return visible
-        return object:AbstractList<LiveChannel>() {
-            override val size=visible.size+hidden.size
-            override fun get(index:Int)=if(index<visible.size)visible[index] else hidden[index-visible.size]
-        }
+        val searching=selected==ChannelGroup.SEARCH
+        val group=store.channelsToManage(if(searching)"all" else uiState.value.selectedGroupId) ?: return visible
+        val prefs=cfg
+        val term=query
+        return if(searching) withContext(Dispatchers.Default) { searchRows(group,prefs,term,0) { ensureActive() } }
+            else ChannelRows(group,prefs)
     }
     fun saveVisibility(rows:List<LiveChannel>,hidden:Set<String>){
-        val keys=rows.mapTo(hashSetOf()){it.key}
+        val keys=rows.keys()
         store.change(cfg.copy(hidden=(cfg.hidden-keys)+(hidden intersect keys)))
+    }
+    suspend fun categoriesWithHidden():List<CategoryRow> = store.categoryRows().orEmpty()
+    fun saveCategories(rows:List<CategoryRow>,hidden:Set<String>){
+        store.change(cfg.withCategories(rows,hidden))
+        if(cfg.groupHidden(selected)) selectGroup("all")
     }
     fun markFullscreenOpened(){returning=true}
     fun consumeReturningFromFullscreen()=returning.also{returning=false}
@@ -336,7 +339,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     }
     fun hideChannel(c:LiveChannel)=store.change(cfg.copy(hidden=cfg.hidden+c.key))
     fun hideGroup(id:String){
-        store.change(cfg.copy(hiddenGroups=cfg.hiddenGroups+id))
+        store.change(cfg.copy(hiddenGroups=cfg.hiddenGroups+hiddenKey(id)))
         if(selected==id)selectGroup("all")
     }
     fun refresh()=store.refresh()
@@ -368,7 +371,7 @@ internal class LiveTvViewModel(context:Context,private val store:LiveStore,priva
     }
     fun moveInGroup(id:String,c:LiveChannel,d:Int)=custom(id){it.move(c.key,d)}
     fun deleteGroup(id:String){
-        store.change(cfg.copy(custom=cfg.custom-id.removePrefix("custom:"),groupNames=cfg.groupNames-id))
+        store.change(cfg.copy(custom=cfg.custom-id.removePrefix("custom:"),groupNames=cfg.groupNames-id,hiddenGroups=cfg.hiddenGroups-hiddenKey(id)))
         if(selected==id)selectGroup("all")
     }
     fun channelByKey(key:String?):LiveChannel? {

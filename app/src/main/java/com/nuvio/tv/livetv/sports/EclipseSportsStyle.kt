@@ -71,23 +71,11 @@ internal fun EclipseSportsOptions() {
         }
     }
     var section by remember {mutableIntStateOf(0)}
-    val groups=listOf("Layout","Channels","Playback","Scores & alerts","Profile")
-    Column(Modifier.fillMaxWidth().background(SportsLook.Card, SportsLook.Shape).padding(10.dp),
-        verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        groups.chunked(3).forEachIndexed { row, labels ->
-            Row(horizontalArrangement=Arrangement.spacedBy(3.dp)) {
-                labels.forEachIndexed { idx,label ->
-                    val page = row * 3 + idx
-                    SportsTab(label,section==page) { section=page }
-                }
-            }
-        }
+    val groups=listOf("Layout","Channels","Playback","Scores & alerts")
+    Row(Modifier.fillMaxWidth().background(SportsLook.Card, SportsLook.Shape).padding(8.dp),
+        horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+        groups.forEachIndexed { page,label -> SportsTab(label,section==page) { section=page } }
     }
-    LiveSwitch("Auto select source",settings.autoSelectSource) { enabled ->
-        save { it.copy(gameAutoplayChoice=if(enabled) SportsAutoplayMode.IMMEDIATE else SportsAutoplayMode.OFF) }
-    }
-    LiveText(if(settings.autoSelectSource) "Press OK to watch. Hold OK to choose a channel."
-        else "Press OK on a game to choose your channel.",color=Color.LightGray,size=13.sp,maxLines=2)
     fun updateLocal(key:String,value:String) { disk.edit().putString(key,value).apply() }
     when(section) {
         0 -> {
@@ -124,17 +112,21 @@ internal fun EclipseSportsOptions() {
             sources.forEach { source -> LiveSwitch(source.label,tv.isSportsOnly(source)){tv.setSportsOnly(source,it)} }
         }
         2 -> {
+            LiveSwitch("Auto select source",settings.autoSelectSource) { enabled ->
+                save { it.copy(gameAutoplayChoice=if(enabled) SportsAutoplayMode.IMMEDIATE else SportsAutoplayMode.OFF) }
+            }
+            LiveText(if(settings.autoSelectSource) "Press OK to watch. Hold OK to choose a channel."
+                else "Press OK on a game to choose your channel.",color=Color.LightGray,size=13.sp,maxLines=2)
             LiveSwitch("Video window",settings.videoWindow){b->save{it.copy(videoWindow=b)}}
             if(settings.autoSelectSource) LiveSwitch("Check streams before playing",settings.gameAutoplay==SportsAutoplayMode.CHECK) { check ->
                 save { it.copy(gameAutoplayChoice=if(check) SportsAutoplayMode.CHECK else SportsAutoplayMode.IMMEDIATE) }
             }
             if(settings.gameAutoplay==SportsAutoplayMode.CHECK)
                 ChoiceLine("Channels to check",(1..5).map{it.toString()},(settings.gameAutoplayChecks-1).coerceIn(0,4)){n->save{it.copy(gameAutoplayChecks=n+1)}}
-            LiveSwitch("Reconnect and switch feeds",tv.options.retry){tv.change(tv.options.copy(retry=it))}
             LiveSwitch("Show highlights",settings.showHighlights){b->save{it.copy(showHighlights=b)}}
             LiveSwitch("Show condensed games",settings.showCondensed){b->save{it.copy(showCondensed=b)}}
         }
-        3 -> {
+        else -> {
             LiveSwitch("Show scores",!settings.hideScores){b->save{it.copy(hideScores=!b)}}
             val delays=listOf(0,10,15,30,45,60,90,120)
             ChoiceLine("Score delay",delays.map{if(it==0)"Off" else "$it seconds"},delays.indexOf(settings.scoreDelaySeconds).coerceAtLeast(0)){n->save{it.copy(scoreDelaySeconds=delays[n])}}
@@ -145,12 +137,6 @@ internal fun EclipseSportsOptions() {
             val times=listOf(0,5,10,15,30,60)
             ChoiceLine("Remind me",times.map{if(it==0)"At kickoff" else "$it min before"},times.indexOf(settings.remindMinutes).coerceAtLeast(0)){n->save{it.copy(remindMinutes=times[n])}}
             LiveSwitch("Switch to a game when it starts",settings.autoSwitch){b->save{it.copy(autoSwitch=b)}}
-        }
-        else -> {
-            var open by remember { mutableStateOf(false) }
-            Line("Eclipse Sync","›"){open=true}
-            LiveText("Manage your followed teams, Sports preferences and TV sources.",color=Color.LightGray,size=14.sp,maxLines=3)
-            if(open) com.nuvio.tv.EclipseSyncDialog {open=false}
         }
     }
 }

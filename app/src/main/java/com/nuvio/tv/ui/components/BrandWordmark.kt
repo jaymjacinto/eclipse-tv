@@ -54,6 +54,11 @@ fun BrandWordmark(
     )
 }
 
+/** The eclipse from the wordmark on its own, for places without room for the lettering. */
+@Composable
+internal fun BrandDisc(modifier: Modifier = Modifier) =
+    Box(modifier.paint(totalityPainter(false), contentScale = ContentScale.Fit))
+
 @Composable
 private fun totalityPainter(wordmark: Boolean): Painter {
     val glow = painterResource(R.drawable.totality_light)

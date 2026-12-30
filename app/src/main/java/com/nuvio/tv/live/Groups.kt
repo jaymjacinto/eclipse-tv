@@ -51,7 +51,7 @@ internal fun groups(rows: List<Channel>, prefs: Choices, recent: List<String>, n
             c.shows.firstOrNull { it.end>now && it.start<now+DAY && it.sports() }?.let { c to it.start }
         }
         add(Group("sports","Live & upcoming",sports.sortedBy { it.second }.map { it.first }))
-        prefs.custom.forEach { (name,keys) -> add(Group("custom:$name",name,keys.mapNotNull(::lookup))) }
+        prefs.custom.forEach { (name,keys) -> if(!prefs.groupHidden("custom:$name")) add(Group("custom:$name",name,keys.mapNotNull(::lookup))) }
         for((id,keys) in cfg.copies) {
             val target=categories[id.removePrefix("list:")] ?: continue
             val seen=target.mapTo(hashSetOf()) { it.key }
@@ -67,7 +67,7 @@ internal fun groups(rows: List<Channel>, prefs: Choices, recent: List<String>, n
             2 -> categories.entries.sortedByDescending { it.value.size }
             else -> categories.entries.toList()
         }
-        entries.forEach { (name,channels) -> if("list:$name" !in prefs.hiddenGroups && "list:"+baseGroup(name) !in prefs.hiddenGroups) add(Group("list:$name",name,channels)) }
+        entries.forEach { (name,channels) -> if(!prefs.groupHidden("list:$name")) add(Group("list:$name",name,channels)) }
     }.let { groups ->
         val ranks=prefs.categoryOrder.withIndex().associate { it.value to it.index }
         val orderedGroups=if(ranks.isEmpty())groups.drop(4) else groups.drop(4).sortedBy { ranks[it.key] ?: Int.MAX_VALUE }

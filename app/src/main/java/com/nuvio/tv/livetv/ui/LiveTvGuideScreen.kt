@@ -197,6 +197,11 @@ internal fun LiveTvGuideScreen(
     var visibilityMode by remember { mutableStateOf(false) }
     var visibilityChannels by remember { mutableStateOf<List<LiveChannel>>(emptyList()) }
     var pendingHidden by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // The same for the category list. Null while categories are browsed as usual.
+    var categoryRows by remember { mutableStateOf<List<com.nuvio.tv.live.CategoryRow>?>(null) }
+    var hiddenCategories by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var categoryStart by remember { mutableStateOf<String?>(null) }
+    var openingVisibility by remember { mutableStateOf(false) }
     // A channel to move the cursor to once it's in the list (after a group switch, etc).
     var highlightKey by remember { mutableStateOf<String?>(null) }
     val groupsListState = rememberLazyListState()
@@ -293,6 +298,54 @@ internal fun LiveTvGuideScreen(
             runCatching { groupsFocus.requestFocus() }
         }
     }
+    fun manageChannels(key:String?) {
+        if(openingVisibility || visibilityMode) return
+        openingVisibility=true
+        scope.launch {
+            try {
+                val list=viewModel.channelsWithHidden()
+                if(list.isEmpty()) return@launch
+                val saved=liveStore.options.hidden
+                visibilityChannels=list
+                pendingHidden=list.keys().filterTo(hashSetOf()) { it in saved }
+                visibilityMode=true
+                if(list.position(key)>=0) highlightKey=key else {row=0;listState.requestScrollToItem(0)}
+                gridFocus.requestFocusAfterFrames(1)
+            } finally { openingVisibility=false }
+        }
+    }
+    fun manageCategories(id:String?) {
+        if(openingVisibility || categoryRows!=null) return
+        openingVisibility=true
+        pendingGroupId=null
+        scope.launch {
+            try {
+                val list=viewModel.categoriesWithHidden()
+                if(list.isEmpty()) return@launch
+                hiddenCategories=list.filterNot { it.shown }.mapTo(hashSetOf()) { it.id }
+                categoryStart=id
+                groupsOpen=true
+                categoryRows=list
+            } finally { openingVisibility=false }
+        }
+    }
+    fun saveCategories() {
+        val list=categoryRows ?: return
+        viewModel.saveCategories(list,hiddenCategories)
+        categoryRows=null
+        // The sidebar keeps focus so the result is visible. A hidden selection falls back to another group.
+        scope.launch {
+            groupsOpen=true
+            repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+            val providers=ui.groups.filterNot { it.special }
+            val index=providers.indexOfFirst { it.id==ui.selectedGroupId }
+            if(index>=0 && groupsListState.layoutInfo.visibleItemsInfo.none { it.index==index }) {
+                groupsListState.scrollToItem(index)
+                androidx.compose.runtime.withFrameNanos { }
+            }
+            if(!runCatching { groupsFocus.requestFocus() }.getOrDefault(false)) runCatching { gridFocus.requestFocus() }
+        }
+    }
     // Moving through the group column shows that group straight away (Search opens on OK).
     LaunchedEffect(pendingGroupId) {
         val id = pendingGroupId ?: return@LaunchedEffect
@@ -358,6 +411,11 @@ internal fun LiveTvGuideScreen(
     }
 
     val focusedChannel = channels.getOrNull(row)
+    // With every channel hidden there is no row to hold OK on, so the empty guide offers the way back.
+    val groupEmptied by androidx.compose.runtime.produceState(false,channels.isEmpty(),ui.selectedGroupId,user.hiddenChannels,liveStore.lineup) {
+        value=channels.isEmpty() && !epgUnassignedOnly && ui.selectedGroupId!=ChannelGroup.SEARCH && user.hiddenChannels.isNotEmpty() &&
+            liveStore.lineup.isNotEmpty() && liveStore.channelsToManage(ui.selectedGroupId)?.rows.orEmpty().any { it.key in user.hiddenChannels }
+    }
     // Cancel visible-row metadata lookups while tuning or recovering video.
     // Give the first segments a head start before resuming background work.
     if (!playback.isBuffering && !sidebarExpanded && !liveStore.addonLoading && liveStore.addonCount > 0) {
@@ -456,6 +514,7 @@ internal fun LiveTvGuideScreen(
 
     fun activate() {
         if (!ui.hasSources) { onOpenSettings(); return }
+        if (focusedChannel==null && groupEmptied) { manageChannels(null); return }
         if(focusedChannel==null && hideUnlisted && ui.selectedGroupId!=ChannelGroup.SEARCH && !epgUnassignedOnly) {
             setFilter(false)
             return
@@ -576,7 +635,8 @@ internal fun LiveTvGuideScreen(
 
             // ---------------------------------------------------------------- groups + guide
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal=24.dp)) {
-                val showGroups=groupsOpen || settings.pinned
+                val managing=categoryRows
+                val showGroups=groupsOpen || settings.pinned || managing!=null
                 val groupWidth=(maxWidth*.245f).coerceIn(210.dp,292.dp)
                 val slots=guideSlots(settings.rowDensity)
                 val ruler=32.dp
@@ -584,7 +644,15 @@ internal fun LiveTvGuideScreen(
                     ((constraints.maxHeight - ruler.roundToPx()) / slots).coerceAtLeast(1).toDp()
                 }.coerceAtLeast(guideMinHeight(settings.rowDensity).dp)
                 Row(Modifier.fillMaxSize()) {
-                if (showGroups) GroupColumn(
+                if (managing!=null) CategoryVisibility(
+                    width = groupWidth,
+                    rows = managing,
+                    hidden = hiddenCategories,
+                    start = categoryStart ?: ui.selectedGroupId,
+                    showCounts = settings.showGroupCounts,
+                    change = { hiddenCategories = it },
+                    save = ::saveCategories
+                ) else if (showGroups) GroupColumn(
                     width = groupWidth,
                     groups = ui.groups,
                     collapsed = liveStore.shortcutsCollapsed,
@@ -607,7 +675,7 @@ internal fun LiveTvGuideScreen(
                             scope.launch { gridFocus.requestFocusAfterFrames(1) }
                         }
                     },
-                    onGroupMenu = { g -> if (!g.special) groupMenu = g },
+                    onGroupMenu = { g -> if (g.special) manageCategories(g.id) else groupMenu = g },
                     onTools = {
                         pendingGroupId=null
                         groupsOpen=false
@@ -632,6 +700,7 @@ internal fun LiveTvGuideScreen(
                             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             if(!showGroups) Icon(Icons.Outlined.Menu,null,tint=slate,modifier=Modifier.size(18.dp))
                             LiveText(when {
+                                visibilityMode -> "Show or hide"
                                 epgUnassignedOnly -> "Unassigned"
                                 showGroups -> "Today"
                                 else -> selectedGroupTitle
@@ -664,7 +733,7 @@ internal fun LiveTvGuideScreen(
                             .onFocusChanged {
                                 gridFocused = it.hasFocus || it.isFocused
                                 // Back on the channels: the group list slides away.
-                                if (gridFocused) {groupsOpen=false;pendingGroupId=null} else press.cancel()
+                                if (gridFocused && categoryRows==null) {groupsOpen=false;pendingGroupId=null} else press.cancel()
                             }
                             .onPreviewKeyEvent { event ->
                                 // A held key steps evenly, whatever rate the remote repeats at.
@@ -690,7 +759,7 @@ internal fun LiveTvGuideScreen(
                                         event.key == Key.DirectionDown -> moveRow(1, held)
                                         event.key == Key.PageUp || event.key == Key.ChannelUp -> moveRow(-8)
                                         event.key == Key.PageDown || event.key == Key.ChannelDown -> moveRow(8)
-                                        event.key == Key.DirectionLeft -> pendingHidden = channels.map { it.key }.toSet()
+                                        event.key == Key.DirectionLeft -> pendingHidden = channels.keys()
                                         event.key == Key.DirectionRight -> pendingHidden = emptySet()
                                         event.key == Key.Back -> {
                                             val current = channels.getOrNull(row)
@@ -736,6 +805,11 @@ internal fun LiveTvGuideScreen(
                             .focusable()
                     ) {
                         when {
+                            channels.isEmpty() && groupEmptied -> EmptyGuideMessage(
+                                title = "Every channel here is hidden",
+                                body = "Choose which ones to show again.",
+                                action = "Press OK to manage visibility"
+                            )
                             !ui.hasSources -> EmptyGuideMessage(
                                 title = "No channels yet",
                                 body = "Check your playlists and TV add-ons in Settings › Live TV › Sources.",
@@ -812,18 +886,25 @@ internal fun LiveTvGuideScreen(
             }
             Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal=28.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(20.dp)) {
-                if(toolsFocused) {
+                if(visibilityMode || categoryRows!=null) {
+                    KeyHint("OK","Show or hide")
+                    KeyHint("←","Hide all")
+                    KeyHint("→","Show all")
+                    KeyHint("Back","Save")
+                } else if(toolsFocused) {
                     KeyHint("OK","Select")
                     KeyHint("Back","Guide")
                 } else if(groupsOpen) {
                     KeyHint("←","Guide tools")
                     KeyHint("OK","Open")
+                    KeyHint("Hold OK","Options")
                     KeyHint("→","Guide")
                     KeyHint("Back","Close")
                 } else {
                     KeyHint("←","Categories")
                     KeyHint("OK",when {
                         !ui.hasSources -> "Set up"
+                        groupEmptied && channels.isEmpty() -> "Manage visibility"
                         channels.isEmpty() && hideUnlisted -> "Show all"
                         else -> "Watch"
                     })
@@ -837,25 +918,6 @@ internal fun LiveTvGuideScreen(
                     java.text.SimpleDateFormat("EEE, MMM d", locale).format(java.util.Date(now))
                 }
                 LiveText(dayLabel, size = 13.sp, color = slate)
-            }
-        }
-
-        if (visibilityMode) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 36.dp, bottom = 24.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(glass.copy(alpha = 0.96f))
-                    .border(1.dp, Color(0xff39494a), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                LiveText("Manage visibility", size = 15.sp, weight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                LiveText("OK: show or hide channel", color = slate, size = 13.sp)
-                LiveText("Left: hide all", color = slate, size = 13.sp)
-                LiveText("Right: show all", color = slate, size = 13.sp)
-                LiveText("Back: save and return", color = slate, size = 13.sp)
             }
         }
 
@@ -972,13 +1034,7 @@ internal fun LiveTvGuideScreen(
                 },
                 onManageVisibility = {
                     menuTarget = null
-                    val list = viewModel.channelsWithHidden()
-                    visibilityChannels = list
-                    pendingHidden = user.hiddenChannels intersect list.map { it.key }.toSet()
-                    visibilityMode = true
-                    row = list.indexOfFirst { it.key == target.channel.key }.coerceAtLeast(0)
-                    ensureRowVisible(row)
-                    scope.launch { gridFocus.requestFocusAfterFrames(1) }
+                    manageChannels(target.channel.key)
                 },
                 onHideGroup = {
                     viewModel.hideGroup(target.channel.groupId)
@@ -1042,7 +1098,7 @@ internal fun LiveTvGuideScreen(
             ActionMenuDialog(
                 title = g.title,
                 actions = buildList {
-                    if(!isCustom) add("Manage provider groups" to { groupMenu=null;editGroups=g.id })
+                    if(!isCustom) add("Arrange groups" to { groupMenu=null;editGroups=g.id })
                     add("Rename group" to {
                         groupMenu = null
                         textPrompt = TextPrompt(
@@ -1061,7 +1117,8 @@ internal fun LiveTvGuideScreen(
                             onConfirm = { name -> viewModel.createGroupWith(name, null) }
                         )
                     })
-                    if (!isCustom) add("Hide group" to { viewModel.hideGroup(g.id); groupMenu = null })
+                    add("Hide group" to { viewModel.hideGroup(g.id); groupMenu = null })
+                    add("Manage visibility" to { groupMenu = null; manageCategories(g.id) })
                     if (isCustom) add("Delete group" to { viewModel.deleteGroup(g.id); groupMenu = null })
                 },
                 onDismiss = { groupMenu = null }
@@ -1531,9 +1588,9 @@ private fun GroupColumn(
                 val active = g.id == selectedId
                 val target = if (active) Modifier.focusRequester(focusRequester) else Modifier
                 if (g.id == ChannelGroup.SEARCH) {
-                    GroupSearchButton(target) { onSelect(g) }
+                    GroupSearchButton(target, { onGroupMenu(g) }) { onSelect(g) }
                 } else {
-                    GroupItem(g,active,showCounts,target,{ onFocusGroup(g) },{ onSelect(g) },null)
+                    GroupItem(g,active,showCounts,target,{ onFocusGroup(g) },{ onSelect(g) },{ onGroupMenu(g) })
                 }
             }
         }
@@ -1558,16 +1615,76 @@ private fun GroupColumn(
                     modifier = if (selected) Modifier.focusRequester(focusRequester) else Modifier,
                     onFocused = { onFocusGroup(g) },
                     onClick = { onSelect(g) },
-                    onLongClick = if (g.special) null else ({ onGroupMenu(g) })
+                    onLongClick = { onGroupMenu(g) }
                 )
             }
         }
     }
 }
 
+@Composable
+private fun VisibilityEye(visible: Boolean) = Icon(
+    imageVector = if (visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+    contentDescription = if (visible) "Shown" else "Hidden",
+    tint = if (visible) mint else slate,
+    modifier = Modifier.size(20.dp)
+)
+
+/** The sidebar with every category in it, hidden ones dimmed. The same keys as Manage visibility for channels. */
+@Composable
+private fun CategoryVisibility(
+    width: Dp,
+    rows: List<com.nuvio.tv.live.CategoryRow>,
+    hidden: Set<String>,
+    start: String,
+    showCounts: Boolean,
+    change: (Set<String>) -> Unit,
+    save: () -> Unit
+) {
+    val first = remember(rows) { rows.indexOfFirst { it.id == start }.coerceAtLeast(0) }
+    val listState = rememberLazyListState((first - 4).coerceAtLeast(0))
+    val requester = remember { FocusRequester() }
+    var at by remember { mutableIntStateOf(first) }
+    // Holding OK on a shortcut opens this list. The rest of that press must not change the first category.
+    var fresh by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxHeight().width(width).padding(end = 8.dp, bottom = 12.dp).onPreviewKeyEvent { e ->
+        val down = e.type == KeyEventType.KeyDown
+        when (e.key) {
+            Key.DirectionLeft -> { if (down) change(rows.mapTo(hashSetOf()) { it.id }); true }
+            Key.DirectionRight -> { if (down) change(emptySet()); true }
+            Key.Back -> { if (down) save(); true }
+            // Stay in the list until the choices are saved.
+            Key.DirectionUp -> at == 0
+            Key.DirectionDown -> at == rows.lastIndex
+            Key.Menu -> true
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.ButtonA -> {
+                if (down && e.nativeKeyEvent.repeatCount == 0) fresh = true
+                !fresh
+            }
+            else -> false
+        }
+    }) {
+        LiveText("Show or hide", Modifier.padding(start = 12.dp, bottom = 6.dp, top = 6.dp), size = 15.sp, weight = FontWeight.SemiBold)
+        LazyColumn(Modifier.dpadHoldScroll(listState).fillMaxSize(), listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                val label = com.nuvio.tv.live.playlistPart(row.id)
+                if (label.isNotEmpty() && label != com.nuvio.tv.live.playlistPart(rows[index - 1].id)) {
+                    LiveText(label, Modifier.padding(start = 10.dp, top = 9.dp, bottom = 4.dp), mint, 13.sp, FontWeight.SemiBold)
+                }
+                GroupItem(row.group, false, showCounts, if (index == first) Modifier.focusRequester(requester) else Modifier,
+                    { at = index }, { change(if (row.id in hidden) hidden - row.id else hidden + row.id) }, null,
+                    visible = row.id !in hidden)
+                if (row.group.special && rows.getOrNull(index + 1)?.group?.special == false)
+                    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp).height(1.dp).background(Color.White.copy(alpha = .14f)))
+            }
+        }
+    }
+    LaunchedEffect(Unit) { requester.requestFocusAfterFrames(1) }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun GroupSearchButton(modifier: Modifier, onClick: () -> Unit) {
+private fun GroupSearchButton(modifier: Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
     val colors = liveCellColors(focused = focused, idle = Color.Transparent, idleText = slate)
@@ -1582,7 +1699,8 @@ private fun GroupSearchButton(modifier: Modifier, onClick: () -> Unit) {
             .combinedClickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null,
-                onClick = onClick
+                onClick = onClick,
+                onLongClick = onLongClick
             )
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1602,7 +1720,9 @@ private fun GroupItem(
     modifier: Modifier,
     onFocused: () -> Unit,
     onClick: () -> Unit,
-    onLongClick: (() -> Unit)?
+    onLongClick: (() -> Unit)?,
+    /** In Manage visibility: true = shown, false = hidden. Null otherwise. */
+    visible: Boolean? = null
 ) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(8.dp)
@@ -1615,6 +1735,7 @@ private fun GroupItem(
         modifier = modifier
             .fillMaxWidth()
             .height(if (group.special) 31.dp else 35.dp)
+            .then(if (visible == false) Modifier.alpha(.45f) else Modifier)
             .clip(shape)
             .background(colors.background)
             .border(2.dp, colors.border, shape)
@@ -1664,7 +1785,10 @@ private fun GroupItem(
             weight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             marquee = focused
         )
-        if (showCount && group.id != ChannelGroup.SEARCH) {
+        if (visible != null) {
+            Spacer(Modifier.width(8.dp))
+            VisibilityEye(visible)
+        } else if (showCount && group.id != ChannelGroup.SEARCH) {
             LiveText(java.text.NumberFormat.getIntegerInstance().format(group.count), color = if(focused) mint else slate, size = 12.sp)
         }
     }

@@ -303,7 +303,7 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
     fun dismiss() { dialog=""; adding?.invoke() }
     fun edit(src: Source) { draft=src; dialog="edit" }
     var page by remember(tv){mutableIntStateOf(0)}
-    val sections=listOf("Sources","Guide & display","Sports","Channels","Groups","Playback","Updates","Eclipse Sync")
+    val sections=listOf("Sources","Guide","Groups","Channels","Playback","Sports")
     var expanded by rememberSaveable(tv) { mutableStateOf(false) }
     val tabs=remember { List(sections.size) { FocusRequester() } }
     val details=remember { FocusRequester() }
@@ -320,7 +320,6 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
         Row(Modifier.weight(1f),horizontalArrangement=Arrangement.spacedBy(14.dp)){
             Column(Modifier.width(194.dp).fillMaxHeight().focusGroup(),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 LiveSwitch("Show Live TV",tv.enabled){tv.toggle()}
-                LiveSwitch("Show Sports",tv.sportsVisible,tv::showSports)
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(dim.copy(.22f)))
                 Spacer(Modifier.height(7.dp))
@@ -396,69 +395,46 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
                                 Text("EPGShare01 · "+tv.publicGuideCount+" extra channels on now"+
                                     tv.publicGuideStatus.takeIf { it.isNotBlank() }?.let { "\n"+it }.orEmpty(),
                                     color=dim,fontSize=13.sp,maxLines=4)
-                            if(tv.enabled) Line("Refresh add-ons",if(tv.addonLoading)"Loading…" else "›") {
-                                if(!tv.addonLoading)tv.addonRefresh++
-                            }
                         }
-                        Heading("Program guide")
-                        val badge=when {
-                            failures>0 -> "$guides  ·  $failures failed"
-                            tv.guideBusy -> "$guides  ·  Updating"
-                            else -> guides.toString()
+                        if(guides>0) {
+                            Heading("Program guides")
+                            Line("XMLTV guides",when {
+                                failures>0 -> "$guides  ·  $failures failed"
+                                tv.guideBusy -> "$guides  ·  Updating"
+                                else -> guides.toString()
+                            }+if(expanded)"   ▴" else "   ▾") { expanded=!expanded }
+                            if(expanded) tv.sources.forEachIndexed { i,source -> if(source.onlyGuide)key(i){sourceRow(i,source)} }
                         }
-                        Line("XMLTV guides",if(guides==0)"Add  ＋" else badge+if(expanded)"   ▴" else "   ▾") {
-                            if(guides>0)expanded=!expanded
-                            else if(tv.ready && !tv.busy){item=-1;edit(Source("","",onlyGuide=true))}
+                        Heading("Updates")
+                        ChoiceLine("Update the guide",listOf("Manually","Every hour","Every 4 hours","Every 12 hours"),if(opt.auto)opt.refresh+1 else 0){
+                            tv.change(if(it==0)opt.copy(auto=false) else opt.copy(auto=true,refresh=it-1))
                         }
-                        if(expanded && guides>0){
-                            tv.sources.forEachIndexed { i,source -> if(source.onlyGuide)key(i){sourceRow(i,source)} }
-                            Line("Add XMLTV guide","＋"){
-                                if(tv.ready && !tv.busy){item=-1;edit(Source("","",onlyGuide=true))}
-                            }
-                        }
-                        if(tv.enabled && tv.sources.isNotEmpty()){
-                            Line("Refresh channels & guide",if(tv.busy || tv.guideBusy)"Updating…" else "Refresh"){
-                                if(!tv.busy && !tv.guideBusy)tv.refresh()
-                            }
-                            Line("Guide artwork coverage","View  ›"){dialog="coverage"}
+                        if(tv.enabled){
+                            val updating=tv.busy || tv.guideBusy || tv.addonLoading
+                            Line("Refresh channels & guide",if(updating)"Updating…" else "Refresh"){ if(!updating)tv.refresh() }
                         }
                     }
                     1->{
-                        Heading("Guide & display")
-                        Line("Program artwork",opt.artwork.summary + "  ›"){dialog="posters"}
+                        Heading("Layout")
                         Line("Row density",listOf("Compact","Standard","Comfortable")[opt.density]+"  ›"){ dialog="density" }
                         ChoiceLine("Text size",listOf("Small","Medium","Large"),opt.textSize){tv.change(opt.copy(textSize=it))}
                         ChoiceLine("Background",listOf("Charcoal","Match accent"),if(opt.profileTint)1 else 0){tv.change(opt.copy(profileTint=it==1))}
-                        LiveSwitch("Hide unlisted channels",opt.hideNoListings){tv.change(opt.copy(hideNoListings=it))}
-                        LiveSwitch("Program information",opt.details){tv.change(opt.copy(details=it))}
                         Heading("Channel list")
                         ChoiceLine("Channel logos",listOf("Off","Small","Medium","Large"),if(opt.logos)opt.logoSize+1 else 0){
                             tv.change(opt.copy(logos=it!=0,logoSize=(it-1).coerceAtLeast(0)))
                         }
                         LiveSwitch("Channel numbers",opt.numbers){tv.change(opt.copy(numbers=it))}
-                        LiveSwitch("Pin category sidebar",opt.pinned){tv.change(opt.copy(pinned=it))}
+                        Heading("Top of the guide")
+                        LiveSwitch("Live video preview",opt.preview){tv.change(opt.copy(preview=it))}
+                        LiveSwitch("Program information",opt.details){tv.change(opt.copy(details=it))}
+                        Line("Program artwork",opt.artwork.summary + "  ›"){dialog="posters"}
                     }
-                    2->com.nuvio.tv.livetv.sports.EclipseSportsOptions()
+                    2->GroupSettings(tv){tv.ensure(true);dialog="groups"}
                     3->ChannelSettings(tv)
-                    4->GroupSettings(tv){tv.ensure(true);dialog="groups"}
-                    5->PlaybackLines(tv)
-                    6->{
-                        Heading("Guide updates")
-                        LiveSwitch("Automatic updates",opt.auto){tv.change(opt.copy(auto=it))}
-                        if(opt.auto)ChoiceLine("Refresh guide",listOf("Hourly","Every 4 hours","Every 12 hours"),opt.refresh){
-                            tv.change(opt.copy(refresh=it))
-                        }
-                        if(tv.enabled){
-                            Line("Refresh guide now",if(tv.guideBusy)"Updating…" else "Refresh"){if(!tv.guideBusy)tv.refreshGuide()}
-                            Line("Refresh channels & guide",if(tv.busy)"Updating…" else "Refresh"){if(!tv.busy)tv.refresh()}
-                        } else Text("Turn on Show Live TV to refresh your guide.",color=dim,fontSize=13.sp)
-                    }
+                    4->PlaybackLines(tv)
                     else->{
-                        Heading("Eclipse Sync")
-                        Line("Open Eclipse Sync","›"){dialog="sync"}
-                        Text(if(style.account==null)"Sign in to sync your sources." else
-                            tv.sourceStatus,color=ice,fontSize=15.sp)
-                        Text("Manage playlists, guide settings, Sports and appearance in one place.",color=dim,fontSize=14.sp)
+                        LiveSwitch("Show Sports",tv.sportsVisible,tv::showSports)
+                        com.nuvio.tv.livetv.sports.EclipseSportsOptions()
                     }
                     }
                 }
@@ -555,7 +531,6 @@ internal fun LiveSettings(adding: (() -> Unit)? = null) {
             Line("Keep source","",action=::dismiss)
             Line("Remove","") { tv.replace(tv.sources.filterIndexed { i,_ -> i!=item }); dismiss() }
         }
-        "sync" -> EclipseSyncDialog { dialog="" }
     }
 }
 
@@ -566,7 +541,7 @@ private fun PlaybackLines(tv:LiveStore){
     ChoiceLine("Start on",listOf("Last selection","Play last channel","First channel"),opt.startup){
         tv.change(opt.copy(startup=it))
     }
-    LiveSwitch("Live video preview",opt.preview){tv.change(opt.copy(preview=it))}
+    LiveSwitch("Remember last group",opt.rememberGroup){tv.change(opt.copy(rememberGroup=it))}
     Heading("Player")
     ChoiceLine("Hide controls after",listOf("3 seconds","4 seconds","8 seconds"),opt.duration){tv.change(opt.copy(duration=it))}
     LiveSwitch("Reconnect & try backups",opt.retry){tv.change(opt.copy(retry=it))}
