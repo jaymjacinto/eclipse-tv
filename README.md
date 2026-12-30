@@ -2,15 +2,24 @@
   <img src="assets/eclipse/banner.png" width="100%" alt="Eclipse for Android TV and Google TV">
 </p>
 
-# Eclipse TV 1.3.2
+# Eclipse TV 1.3.3
 
-**Build 1206 · Android TV and Google TV**
+**Build 1219 · Android TV and Google TV**
 
-[Download this source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/release/1.3.2-1206.zip) · [Build and test notes](RELEASE-1.3.2.md) · [Sports Hub notes](SPORTS-HUB.md)
+[Download this source ZIP](https://github.com/jaymjacinto/eclipse-tv/archive/refs/heads/release/1.3.3-1219.zip) · [Build and test notes](RELEASE-1.3.3.md) · [Sports Hub notes](SPORTS-HUB.md)
 
-This is the matching source for build 1206. It follows [1.3.1](https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.1-1203).
+This is the matching source for build 1219. It follows [1.3.2](https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.2-1206).
 
 ## Changes
+
+- Direct Live TV channels no longer repeat the last seconds after a reconnect, and save up more video on shaky connections.
+- Very large guides load. Guide downloads leave room for the channel that is playing.
+- A hidden app gives its connection back to the provider.
+- Full names in the top menu on smaller TVs, regrouped Live TV settings, and Manage visibility for categories.
+- Appearance sync settles a setting changed on two devices: the later change wins.
+- Phone setup pages have a private address, links ask before installing an add-on, and plugin code needs a secure or home address.
+
+## Changes in 1.3.2
 
 - One press of OK or Play/Pause pauses or resumes a movie or episode.
 - Up from the buttons on a movie or series page reaches Read more, which opens the full description.
@@ -41,7 +50,7 @@ CI_USE_DEBUG_SIGNING=true bash ./gradlew :app:assembleFullRelease \
 
 The preview uses a separate application ID and disables in-app updates. For a connected build, supply your own public device app IDs for `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID` and `MDBLIST_CLIENT_ID`, plus `ECLIPSE_WORKER` with your HTTPS workers.dev origin. Set these in your environment or in an untracked `local.dev.properties` file. See [example configuration](local.example.properties) and [Worker setup](worker/Setup-Sync.md). Keep service secrets on the server.
 
-To build the unsigned universal APK for Eclipse TV 1.3.2 (1206), leave the local FFmpeg decoder option off and run
+To build the unsigned universal APK for Eclipse TV 1.3.3 (1219), leave the local FFmpeg decoder option off and run
 
 ```sh
 bash ./gradlew :app:assembleFullRelease -PeclipseUniversalOnly=true -PeclipseUnsigned=true

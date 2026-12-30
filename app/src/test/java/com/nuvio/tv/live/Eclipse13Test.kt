@@ -68,8 +68,8 @@ class Eclipse13Test {
     @Test fun releaseFitsLegacyFeed(){
         // The feed limits length, while the announcement policy allows short updates.
         assertTrue(eclipseReleaseNotes.isNotBlank() && eclipseReleaseNotes.length <= 4000)
-        assertTrue(eclipseReleaseNotes.startsWith("Eclipse TV 1.3.2\n"))
-        assertTrue(eclipseReleaseNotes.contains("https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.2-1206"))
+        assertTrue(eclipseReleaseNotes.startsWith("Eclipse TV 1.3.3\n"))
+        assertTrue(eclipseReleaseNotes.contains("https://github.com/jaymjacinto/eclipse-tv/tree/release/1.3.3-1219"))
         assertTrue(releasePages.all { it.title.isNotBlank() && it.body.isNotBlank() })
         assertTrue(shouldShowRelease(10,11,1133,1150))
         assertTrue(shouldShowRelease(10,11,1143,1149))
